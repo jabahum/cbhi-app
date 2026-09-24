@@ -1,0 +1,207 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"io"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
+)
+
+type enrollPolicyMemberRequest struct {
+	Payment                 *model.EnrollmentPayment `json:"payment"`
+	MemberID                int64                    `json:"member_id"`
+	RelationshipType        *int64                   `json:"relationship_type"`
+	PrincipalPolicyMemberID *int64                   `json:"principal_policy_member_id"`
+	IsPrincipal             *bool                    `json:"is_principal"`
+	EffectiveDate           string                   `json:"effective_date"`
+	ExpiryDate              *string                  `json:"expiry_date"`
+	Status                  string                   `json:"status"`
+	PolicyID                int64                    `json:"policy_id"`
+	CreatedBy               string                   `json:"created_by"`
+	UpdatedBy               string                   `json:"updated_by"`
+}
+
+func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
+	var request enrollPolicyMemberRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return
+	}
+	request.Status = strings.TrimSpace(request.Status)
+	request.CreatedBy = strings.TrimSpace(request.CreatedBy)
+	if request.MemberID <= 0 || request.PolicyID <= 0 || request.Status == "" || request.CreatedBy == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_id, policy_id, status and created_by are required"})
+		return
+	}
+	if boolValue(request.IsPrincipal, false) {
+		request.RelationshipType = nil
+		request.PrincipalPolicyMemberID = nil
+	} else if request.RelationshipType == nil || request.PrincipalPolicyMemberID == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
+		return
+	}
+	effectiveDate, err := parseDate(request.EffectiveDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "effective_date must use YYYY-MM-DD"})
+		return
+	}
+	expiryDate, err := parseOptionalDate(request.ExpiryDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
+		return
+	}
+	if expiryDate != nil && expiryDate.Before(effectiveDate) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
+		return
+	}
+	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
+		return
+	}
+	if boolValue(request.IsPrincipal, false) {
+		if err := request.Payment.Validate(); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+	} else if request.Payment != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
+		return
+	}
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	request.CreatedBy = principal.Username
+	created, err := h.policyMembers.Enroll(r.Context(), &model.PolicyMember{Payment: request.Payment, MemberID: request.MemberID, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: boolValue(request.IsPrincipal, false), EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID, CreatedBy: request.CreatedBy})
+	if writeEnrollmentPaymentError(w, err) {
+		return
+	}
+	if errors.Is(err, repository.ErrPolicyMemberAlreadyExists) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, repository.ErrInvalidPrincipalPolicyMember) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if err != nil {
+		slog.Error("enroll policy member", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to enroll member in policy"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func (h *Handler) ListPolicyPrincipals(w http.ResponseWriter, r *http.Request) {
+	policyID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || policyID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy id must be a positive integer"})
+		return
+	}
+	if !h.requireEnrollmentPolicy(w, r, policyID) {
+		return
+	}
+	items, err := h.policyMembers.ListPrincipals(r.Context(), policyID)
+	if err != nil {
+		slog.Error("list policy principals", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list policy principals"})
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *Handler) ListMemberPolicyEnrollments(w http.ResponseWriter, r *http.Request) {
+	memberID, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || memberID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member id must be a positive integer"})
+		return
+	}
+	items, err := h.policyMembers.ListByMember(r.Context(), memberID)
+	if err != nil {
+		slog.Error("list member policy enrollments", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list member policy enrollments"})
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}
+
+func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy member id must be a positive integer"})
+		return
+	}
+	var request enrollPolicyMemberRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	request.Status = strings.TrimSpace(request.Status)
+	request.UpdatedBy = strings.TrimSpace(request.UpdatedBy)
+	if request.PolicyID <= 0 || request.Status == "" || request.UpdatedBy == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_id, status and updated_by are required"})
+		return
+	}
+	isPrincipal := boolValue(request.IsPrincipal, false)
+	if isPrincipal {
+		request.RelationshipType = nil
+		request.PrincipalPolicyMemberID = nil
+	} else if request.RelationshipType == nil || request.PrincipalPolicyMemberID == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "principal_policy_member_id and relationship_type are required for a non-principal member"})
+		return
+	}
+	effectiveDate, err := parseDate(request.EffectiveDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "effective_date must use YYYY-MM-DD"})
+		return
+	}
+	expiryDate, err := parseOptionalDate(request.ExpiryDate)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
+		return
+	}
+	if expiryDate != nil && expiryDate.Before(effectiveDate) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
+		return
+	}
+	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
+		return
+	}
+	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
+	switch {
+	case errors.Is(err, repository.ErrPolicyMemberAlreadyExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrInvalidPrincipalPolicyMember):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrPolicyMemberNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrPrincipalHasDependants):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+	case err != nil:
+		slog.Error("update policy member", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to update member enrollment"})
+	default:
+		writeJSON(w, http.StatusOK, updated)
+	}
+}
+
+func (h *Handler) ListRelationshipTypes(w http.ResponseWriter, r *http.Request) {
+	items, err := h.policyMembers.ListRelationshipTypes(r.Context())
+	if err != nil {
+		slog.Error("list relationship types", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list relationship types"})
+		return
+	}
+	writeJSON(w, http.StatusOK, items)
+}

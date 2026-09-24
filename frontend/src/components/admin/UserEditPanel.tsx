@@ -1,0 +1,57 @@
+import { RegistrationForm } from "../layout/Registration";
+import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormEvent, useEffect, useState } from "react";
+import { Button, InlineNotification, MultiSelect, Select, SelectItem, TextInput } from "@carbon/react";
+import { ArrowRight, Email, Identification, Security, User } from "@carbon/icons-react";
+import { OrganisationHierarchyPicker } from "./OrganisationHierarchyPicker";
+import { listAccessibleOrganisationUnits, type OrganisationUnit, listRoles, replaceUserRoles, updateUser, type APIRole } from "../../api/users";
+
+export type EditableUser = { organisationUnitID?: number; uuid: string; username: string; firstName: string; middleName: string; lastName: string; email: string; phoneNumber: string; gender: string; rawStatus: string; isActive: boolean; roles: string[] };
+
+export function UserEditPanel({ user, updatedBy, onClose, onUpdated }: { user: EditableUser; updatedBy: string; onClose: () => void; onUpdated: () => void }) {
+  const [activeSection, setActiveSection] = useState("edit-user-account");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [roles, setRoles] = useState<APIRole[]>([]);
+  const [loadingRoles, setLoadingRoles] = useState(true);
+  const [selectedRoles, setSelectedRoles] = useState<string[]>(user.roles);
+  const [units, setUnits] = useState<OrganisationUnit[]>([]);
+  const [selectedUnit, setSelectedUnit] = useState<number | null>(user.organisationUnitID || null);
+  const [unitsError, setUnitsError] = useState("");
+  const [loadingUnits, setLoadingUnits] = useState(true);
+  function loadUnits() {
+    setLoadingUnits(true); setUnitsError("");
+    listAccessibleOrganisationUnits().then(setUnits).catch((cause: Error) => setUnitsError(cause.message)).finally(() => setLoadingUnits(false));
+  }
+  useEffect(() => { loadUnits(); }, []);
+  const steps = [["edit-user-account", "Account information", "Username and access"], ["edit-user-personal", "Personal information", "Name and gender"], ["edit-user-contact", "Contact information", "Email and phone details"], ["edit-user-status", "Status and review", "Verify and save changes"]];
+
+  useEffect(() => { listRoles().then(setRoles).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingRoles(false)); }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault(); if (saving) return; setError(""); if (!selectedUnit || !units.some((unit) => unit.id === selectedUnit)) { setError("Select an available organisation."); return; } setSaving(true);
+    const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); const optional = (key: string) => value(key) || null;
+    try {
+      const status = value("status");
+      await updateUser(user.uuid, { username: value("username"), first_name: optional("first_name"), middle_name: optional("middle_name"), last_name: optional("last_name"), email: value("email"), phone_number: optional("phone_number"), gender: optional("gender"), status, is_active: status === "active", updated_by: updatedBy, organisation_unit_id: selectedUnit });
+      await replaceUserRoles(user.uuid, selectedRoles, updatedBy);
+      onUpdated();
+    } catch (cause) { setError(cause instanceof Error ? cause.message : "User update failed."); }
+    finally { setSaving(false); }
+  }
+
+  return <div className="member-create-panel user-registration-panel">
+    <RegistrationHeader eyebrow={<> User management </>} title={<> Edit system user </>} description={<> Update all captured account and profile details for {user.username}. </>} onClose={onClose} />
+    {error && <InlineNotification kind="error" lowContrast title="Could not update user" subtitle={error} onClose={() => setError("")} />}
+    <RegistrationForm className=" user-registration-form" onSubmit={submit}>
+      <aside className="member-step-rail" aria-label="User edit sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol></aside>
+      <div className="member-form-sections">
+        <FormSection id="edit-user-account" title={<> Account information </>} icon={<Security size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-username" name="username" labelText="Username" defaultValue={user.username} required /><OrganisationHierarchyPicker units={units} selectedID={selectedUnit} onSelect={setSelectedUnit} loading={loadingUnits} error={unitsError} onRetry={loadUnits} /><MultiSelect<APIRole> className="user-role-dropdown" id="edit-user-roles" titleText="Roles" label={loadingRoles ? "Loading roles…" : "Select roles"} items={roles} itemToString={(role) => role?.role_name ?? ""} selectedItems={roles.filter((role) => selectedRoles.includes(role.role_name))} onChange={({ selectedItems }) => setSelectedRoles((selectedItems ?? []).map((role) => role.role_name))} disabled={loadingRoles} size="sm" /></div></FormSection>
+        <FormSection id="edit-user-personal" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-first-name" name="first_name" labelText="First name" defaultValue={user.firstName} /><TextInput size="sm" id="edit-user-middle-name" name="middle_name" labelText="Middle name" defaultValue={user.middleName} /><TextInput size="sm" id="edit-user-last-name" name="last_name" labelText="Last name" defaultValue={user.lastName} /><Select size="sm" id="edit-user-gender" name="gender" labelText="Sex" defaultValue={user.gender}><SelectItem value="" text="Select sex" /><SelectItem value="male" text="Male" /><SelectItem value="female" text="Female" /></Select></div></FormSection>
+        <FormSection id="edit-user-contact" title={<> Contact information </>} icon={<Email size={19} />}><div className="member-section-grid"><TextInput size="sm" id="edit-user-email" name="email" type="email" labelText="Email address" defaultValue={user.email} required /><TextInput size="sm" id="edit-user-phone" name="phone_number" type="tel" labelText="Phone number" defaultValue={user.phoneNumber} /></div></FormSection>
+        <FormSection id="edit-user-status" title={<> Account status </>} icon={<Identification size={19} />}><div className="member-section-grid"><Select size="sm" id="edit-user-status-value" name="status" labelText="Status" defaultValue={user.rawStatus || (user.isActive ? "active" : "inactive")}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div></FormSection>
+      </div>
+      <FormActions><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingRoles || loadingUnits || !!unitsError || !selectedUnit || selectedRoles.length === 0}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+    </RegistrationForm>
+  </div>;
+}

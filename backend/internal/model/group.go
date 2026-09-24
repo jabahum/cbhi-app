@@ -1,0 +1,50 @@
+package model
+
+import (
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+)
+
+type Group struct {
+	ID                 int64       `json:"id"`
+	UUID               pgtype.UUID `json:"uuid"`
+	GroupNumber        string      `json:"group_number"`
+	GroupName          string      `json:"group_name"`
+	GroupTypeID        int64       `json:"group_type_id"`
+	RegistrationDate   *time.Time  `json:"registration_date,omitempty"`
+	RegistrationNumber *string     `json:"registration_number,omitempty"`
+	PhoneNumber        *string     `json:"phone_number,omitempty"`
+	Email              *string     `json:"email,omitempty"`
+	Status             string      `json:"status"`
+	CreatedAt          time.Time   `json:"created_at"`
+	CreatedBy          string      `json:"created_by"`
+	UpdatedAt          time.Time   `json:"updated_at"`
+	UpdatedBy          *string     `json:"updated_by,omitempty"`
+	IsCurrent          bool        `json:"is_current"`
+}
+
+type GroupAddress struct {
+	Country            *string
+	SubRegion          *string
+	District           *string
+	County             *string
+	SubCounty          *string
+	Parish             *string
+	Village            *string
+	PlotNumber         *string
+	PostalAddress      *string
+	Latitude           *float64
+	Longitude          *float64
+	IsPrimary          bool
+	Status             string
+	EffectiveStartDate time.Time
+	EffectiveEndDate   *time.Time
+}
+
+type GroupRegistration struct {
+	Group     Group
+	GroupType string
+	Address   GroupAddress
+	Members   []GroupMemberAssignment
+}

@@ -1,0 +1,91 @@
+package handler
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"github.com/moh-uganda/cbhi/backend/internal/service"
+)
+
+type assignGroupMemberRequest struct {
+	GroupNumber      string  `json:"group_number"`
+	MemberID         int64   `json:"member_id"`
+	MemberNumber     string  `json:"member_number"`
+	MemberRole       *string `json:"member_role"`
+	MembershipNumber *string `json:"membership_number"`
+	JoinDate         string  `json:"join_date"`
+	ExitDate         *string `json:"exit_date"`
+	IsCurrent        *bool   `json:"is_current"`
+	CreatedBy        string  `json:"created_by"`
+}
+
+func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
+	var request assignGroupMemberRequest
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return
+	}
+
+	assignment, err := parseGroupMemberAssignment(request, request.CreatedBy)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+
+	created, err := h.groupMembers.Assign(r.Context(), assignment)
+	if errors.Is(err, service.ErrInvalidGroupMember) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	switch {
+	case errors.Is(err, repository.ErrGroupNotFound):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group not found"})
+		return
+	case errors.Is(err, repository.ErrGroupMemberNotFound):
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member not found"})
+		return
+	case errors.Is(err, repository.ErrGroupMemberAlreadyExists):
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
+		return
+	case err != nil:
+		slog.Error("assign group member", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to assign member to group"})
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+func parseGroupMemberAssignment(request assignGroupMemberRequest, defaultCreatedBy string) (*model.GroupMemberAssignment, error) {
+	joinDate, err := parseDate(request.JoinDate)
+	if err != nil {
+		return nil, fmt.Errorf("join_date must use YYYY-MM-DD")
+	}
+	exitDate, err := parseOptionalDate(request.ExitDate)
+	if err != nil {
+		return nil, fmt.Errorf("exit_date must use YYYY-MM-DD")
+	}
+	createdBy := request.CreatedBy
+	if createdBy == "" {
+		createdBy = defaultCreatedBy
+	}
+	return &model.GroupMemberAssignment{
+		GroupNumber: request.GroupNumber, MemberID: request.MemberID, MemberNumber: request.MemberNumber,
+		GroupMember: model.GroupMember{
+			MemberRole: request.MemberRole, MembershipNumber: request.MembershipNumber,
+			JoinDate: joinDate, ExitDate: exitDate,
+			IsCurrent: boolValue(request.IsCurrent, true), CreatedBy: createdBy,
+		},
+	}, nil
+}

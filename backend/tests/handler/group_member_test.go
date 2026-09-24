@@ -1,0 +1,49 @@
+package handler_test
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/moh-uganda/cbhi/backend/internal/handler"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+)
+
+type groupMemberAssignerStub struct {
+	assignment *model.GroupMemberAssignment
+}
+
+func (s *groupMemberAssignerStub) Assign(_ context.Context, assignment *model.GroupMemberAssignment) (*model.GroupMember, error) {
+	s.assignment = assignment
+	assignment.GroupMember.ID = 1
+	return &assignment.GroupMember, nil
+}
+
+func TestAssignGroupMember(t *testing.T) {
+	t.Parallel()
+
+	assigner := &groupMemberAssignerStub{}
+	h := handler.NewWithGroupMemberAssigner(assigner)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/group-members", strings.NewReader(`{
+		"group_number":"GRP-001",
+		"member_number":"MEM-001",
+		"member_role":"Chairperson",
+		"membership_number":"GM-001",
+		"join_date":"2026-08-14",
+		"created_by":"admin"
+	}`))
+	response := httptest.NewRecorder()
+	h.AssignGroupMember(response, request)
+
+	if response.Code != http.StatusCreated {
+		t.Fatalf("expected status %d, got %d: %s", http.StatusCreated, response.Code, response.Body.String())
+	}
+	if assigner.assignment == nil || assigner.assignment.GroupNumber != "GRP-001" || assigner.assignment.MemberNumber != "MEM-001" {
+		t.Fatal("assignment was not passed to service")
+	}
+	if !assigner.assignment.GroupMember.IsCurrent {
+		t.Fatal("expected is_current to default to true")
+	}
+}

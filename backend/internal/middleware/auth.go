@@ -1,0 +1,69 @@
+package middleware
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+)
+
+type TokenVerifier interface {
+	Verify(string) (model.Principal, error)
+}
+
+type principalContextKey struct{}
+
+func Authenticate(tokens TokenVerifier) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			parts := strings.Fields(r.Header.Get("Authorization"))
+			if len(parts) != 2 || !strings.EqualFold(parts[0], "Bearer") {
+				writeAuthError(w, http.StatusUnauthorized, "bearer access token is required")
+				return
+			}
+			principal, err := tokens.Verify(parts[1])
+			if err != nil {
+				writeAuthError(w, http.StatusUnauthorized, "access token is invalid or expired")
+				return
+			}
+			ctx := context.WithValue(r.Context(), principalContextKey{}, principal)
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+}
+
+func RequireRoles(roles ...string) func(http.Handler) http.Handler {
+	allowed := make(map[string]struct{}, len(roles))
+	for _, role := range roles {
+		allowed[strings.ToLower(strings.TrimSpace(role))] = struct{}{}
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			principal, ok := PrincipalFromContext(r.Context())
+			if !ok {
+				writeAuthError(w, http.StatusUnauthorized, "authentication is required")
+				return
+			}
+			for _, role := range principal.Roles {
+				if _, ok := allowed[strings.ToLower(strings.TrimSpace(role))]; ok {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+			writeAuthError(w, http.StatusForbidden, "you do not have permission to access this resource")
+		})
+	}
+}
+
+func PrincipalFromContext(ctx context.Context) (model.Principal, bool) {
+	principal, ok := ctx.Value(principalContextKey{}).(model.Principal)
+	return principal, ok
+}
+
+func writeAuthError(w http.ResponseWriter, status int, message string) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(map[string]string{"error": message})
+}

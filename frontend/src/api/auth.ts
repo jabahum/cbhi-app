@@ -1,0 +1,27 @@
+import { getJSON } from "./client";
+
+export type AuthUser = {
+  user_id: number;
+  user_uuid: string;
+  username: string;
+  roles: string[];
+};
+
+export type LoginResult = {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: AuthUser;
+};
+
+export function login(identifier: string, password: string) {
+  return getJSON<LoginResult>("/api/v1/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier, password }),
+  });
+}
+
+export function getCurrentUser() {
+  return getJSON<AuthUser>("/api/v1/auth/me");
+}

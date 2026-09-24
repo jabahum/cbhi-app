@@ -1,0 +1,109 @@
+package repository
+
+import (
+	"context"
+	"errors"
+	"fmt"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+)
+
+var ErrNoActivePolicyEnrollment = errors.New("member has no active enrollment in the selected policy")
+var ErrEncounterProviderNotFound = errors.New("no active provider is configured for the policy organisation")
+var ErrEncounterAlreadyExists = errors.New("member already has an encounter for today")
+
+type EncounterRepository struct{ db DBTX }
+
+func NewEncounterRepository(db DBTX) *EncounterRepository { return &EncounterRepository{db: db} }
+
+func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncounter) (*model.ServiceEncounter, error) {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("start encounter: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin encounter transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	// Lock the member before checking and inserting. This serializes concurrent
+	// start requests for the same member and prevents double-click duplicates.
+	var memberID int64
+	err = tx.QueryRow(ctx, `SELECT id FROM member WHERE number = $1 FOR UPDATE`, input.MemberNumber).Scan(&memberID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoActivePolicyEnrollment
+	}
+	if err != nil {
+		return nil, fmt.Errorf("lock encounter member: %w", err)
+	}
+	var duplicate bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS (
+		SELECT 1 FROM service_encounter
+		JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
+		WHERE policy_member.member_id = $1 AND service_encounter.encounter_date = CURRENT_DATE
+	)`, memberID).Scan(&duplicate); err != nil {
+		return nil, fmt.Errorf("check existing encounter: %w", err)
+	}
+	if duplicate {
+		return nil, ErrEncounterAlreadyExists
+	}
+
+	var policyMemberID, organisationID int64
+	err = tx.QueryRow(ctx, `SELECT policy_member.id, scheme.organisation_unit_id
+		FROM policy_member
+		JOIN policy ON policy.id = policy_member.policy_id
+		JOIN scheme ON scheme.id = policy.scheme_id
+		JOIN member ON member.id = policy_member.member_id
+		WHERE policy_member.member_id = $1 AND policy.id = $2
+			AND LOWER(member.status) = 'active' AND member.is_current = TRUE AND member.deceased = FALSE
+			AND LOWER(policy_member.status) = 'active'
+			AND policy_member.effective_date <= CURRENT_DATE
+			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= CURRENT_DATE)
+			AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
+			AND (policy.expiry_date IS NULL OR policy.expiry_date >= CURRENT_DATE)
+		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID).
+		Scan(&policyMemberID, &organisationID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrNoActivePolicyEnrollment
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve encounter enrollment: %w", err)
+	}
+
+	var providerID int64
+	var providerName string
+	err = tx.QueryRow(ctx, `SELECT provider.id, organisation_unit_hierrachy.org_unit_name
+		FROM provider JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = provider.organisation_unit_id
+		WHERE provider.organisation_unit_id = $1 AND LOWER(provider.status) = 'active'
+		ORDER BY CASE WHEN LOWER(provider.accreditation_status) = 'accredited' THEN 0 ELSE 1 END,
+			provider.id LIMIT 1`, organisationID).Scan(&providerID, &providerName)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrEncounterProviderNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("resolve encounter provider: %w", err)
+	}
+
+	item := &model.ServiceEncounter{ProviderName: providerName}
+	err = tx.QueryRow(ctx, `INSERT INTO service_encounter (
+		encounter_number, policy_member_id, provider_id, encounter_type,
+		encounter_date, status, notes, created_by)
+	VALUES ('ENC-' || TO_CHAR(clock_timestamp(), 'YYYYMMDDHH24MISSMS') || '-' ||
+		UPPER(SUBSTRING(gen_random_uuid()::text, 1, 8)), $1, $2, $3,
+		CURRENT_DATE, 'IN_PROGRESS', $4, $5)
+	RETURNING id, encounter_number, policy_member_id, provider_id, encounter_type,
+		encounter_date, started_at, completed_at, status, notes, created_at, created_by`,
+		policyMemberID, providerID, input.EncounterType, input.Notes, input.CreatedBy).
+		Scan(&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
+			&item.EncounterType, &item.EncounterDate, &item.StartedAt,
+			&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy)
+	if err != nil {
+		return nil, fmt.Errorf("start service encounter: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit encounter transaction: %w", err)
+	}
+	return item, nil
+}

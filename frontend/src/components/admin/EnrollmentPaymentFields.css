@@ -1,0 +1,28 @@
+.member-section-grid.enrollment-payment-grid {
+  grid-column: 1 / -1;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: start;
+}
+
+.member-section-grid.enrollment-payment-grid > * {
+  min-width: 0;
+}
+
+@media (max-width: 620px) {
+  .member-section-grid.enrollment-payment-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.member-section-grid .member-enrollment-options {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 24px;
+}
+
+.member-section-grid .member-enrollment-options > .cds--form-item {
+  flex: 0 0 auto;
+  margin: 0;
+}

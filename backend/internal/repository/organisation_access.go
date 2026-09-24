@@ -1,0 +1,81 @@
+package repository
+
+import (
+	"context"
+	"fmt"
+)
+
+// UNION deduplicates overlapping memberships and terminates even if parent links cycle.
+const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
+ SELECT unit.id FROM user_organization membership
+ JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+ WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
+ AND membership.effective_from <= CURRENT_DATE
+ AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+ AND unit.status = 'ACTIVE'
+ UNION
+ SELECT unit.id FROM organisation_unit_hierrachy unit
+ WHERE unit.status = 'ACTIVE' AND EXISTS (
+ SELECT 1 FROM user_role assignment JOIN role ON role.id = assignment.role_id
+ WHERE assignment.user_id = $1 AND LOWER(role.role_name) = 'imis administrator'
+ AND assignment.effective_start_date <= CURRENT_TIMESTAMP
+ AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
+ )
+ UNION
+ SELECT child.id FROM organisation_unit_hierrachy child
+ JOIN accessible parent ON child.parent_id = parent.id
+ WHERE child.status = 'ACTIVE'
+) `
+
+type OrganisationUnit struct {
+	ID       int64  `json:"id"`
+	UID      string `json:"org_unit_uid"`
+	Name     string `json:"org_unit_name"`
+	Level    int    `json:"hierarchy_level"`
+	ParentID *int64 `json:"parent_id"`
+}
+
+func (r *OrganisationRepository) AccessibleUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
+	return r.listUnits(ctx, userID, accessibleOrganisationUnits)
+}
+
+func (r *OrganisationRepository) listUnits(ctx context.Context, userID int64, scope string) ([]OrganisationUnit, error) {
+	rows, err := r.db.Query(ctx, scope+`
+ SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id
+ FROM organisation_unit_hierrachy unit JOIN accessible ON accessible.id = unit.id
+ ORDER BY unit.hierarchy_level, unit.org_unit_name, unit.id`, userID)
+	if err != nil {
+		return nil, fmt.Errorf("list accessible organisation units: %w", err)
+	}
+	defer rows.Close()
+	units := make([]OrganisationUnit, 0)
+	for rows.Next() {
+		var unit OrganisationUnit
+		if err := rows.Scan(&unit.ID, &unit.UID, &unit.Name, &unit.Level, &unit.ParentID); err != nil {
+			return nil, err
+		}
+		units = append(units, unit)
+	}
+	return units, rows.Err()
+}
+
+func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unitID int64) (bool, error) {
+	var allowed bool
+	err := r.db.QueryRow(ctx, accessibleOrganisationUnits+`SELECT EXISTS(SELECT 1 FROM accessible WHERE id = $2)`, userID, unitID).Scan(&allowed)
+	return allowed, err
+}
+
+// Assigned units and their active descendants. UNION deduplicates overlapping
+// assignments and terminates even if parent links contain a cycle.
+const assignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
+ SELECT unit.id FROM user_organization membership
+ JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+ WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
+ AND membership.effective_from <= CURRENT_DATE
+ AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+ AND unit.status = 'ACTIVE'
+ UNION
+ SELECT child.id FROM organisation_unit_hierrachy child
+ JOIN accessible parent ON child.parent_id = parent.id
+ WHERE child.status = 'ACTIVE'
+) `

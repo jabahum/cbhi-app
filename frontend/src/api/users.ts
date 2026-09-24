@@ -1,0 +1,58 @@
+import { getJSON } from "./client";
+
+export type APIUser = {
+ organisation_unit_id?: number;
+ organisation_unit_name?: string;
+  id: number;
+  uuid: string;
+  username: string;
+  first_name?: string;
+  middle_name?: string;
+  last_name?: string;
+  email: string;
+  phone_number?: string;
+  gender?: string;
+  member_id?: number;
+  location_id?: number;
+  status: string;
+  is_active: boolean;
+  created_at: string;
+  updated_at: string;
+  roles: string[];
+};
+
+export function listUsers() {
+  return getJSON<APIUser[]>("/api/v1/users");
+}
+
+export type APIRole = { id: number; role_name: string };
+export function listRoles() { return getJSON<APIRole[]>("/api/v1/roles"); }
+
+export type CreateUserPayload = {
+  username: string; password: string; first_name: string | null; middle_name: string | null; last_name: string | null;
+  email: string; phone_number: string | null; gender: string | null; status: string; is_active: boolean;
+  created_by: string; role_name: string; is_primary: boolean; organisation_unit_id: number;
+};
+
+export type UpdateUserPayload = Omit<CreateUserPayload, "password" | "role_name" | "created_by" | "is_primary" | "organisation_unit_id"> & { updated_by: string; organisation_unit_id?: number };
+
+export function createUser(payload: CreateUserPayload) {
+  return getJSON<APIUser>("/api/v1/users", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+}
+
+export function updateUser(uuid: string, payload: UpdateUserPayload) {
+  return getJSON<APIUser>(`/api/v1/users/${uuid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+}
+
+export function assignUserRole(uuid: string, roleName: string, assignedBy: string) {
+  return getJSON<{ role_name: string }>(`/api/v1/users/${uuid}/role`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_name: roleName, assigned_by: assignedBy }) });
+}
+
+export function replaceUserRoles(uuid: string, roleNames: string[], assignedBy: string) {
+  return getJSON<{ roles: string[] }>(`/api/v1/users/${uuid}/roles`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_names: roleNames, assigned_by: assignedBy }) });
+}
+
+export type OrganisationUnit = { id: number; org_unit_name: string; hierarchy_level: number; parent_id: number | null };
+export function listAccessibleOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/organisation-units"); }
+
+export function listSchemeOrganisationUnits() { return getJSON<OrganisationUnit[]>("/api/v1/schemes/organisation-units"); }

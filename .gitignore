@@ -1,0 +1,30 @@
+# Local environment configuration (keep example files)
+.env
+.env.*
+!.env.example
+!.env.sample
+!.env.template
+
+# Frontend dependencies, builds, and caches
+
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Go build and test outputs
+/backend/bin/
+*.test
+coverage/
+coverage.out
+coverage.html
+
+# Temporary files and logs
+tmp/
+*.log
+
+# Editor and operating system files
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

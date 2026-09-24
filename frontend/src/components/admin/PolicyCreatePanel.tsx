@@ -1,0 +1,68 @@
+import { RegistrationForm } from "../layout/Registration";
+import { FormActions, FormNavigation, FormSection, RegistrationHeader } from "../layout/Registration";
+import { FormEvent, useEffect, useState } from "react";
+import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
+import { ArrowRight, Gift, Information, Plan as Security } from "@carbon/icons-react";
+import "./PolicyCreatePanel.css";
+import { listSchemes, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
+
+function currentLocalDate() {
+  const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+}
+
+export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, scheme }: { scheme?: Pick<SchemeRecord, "id" | "name">; initial?: PackageDetails; createdBy: string; onClose: () => void; onCreated: () => void }) {
+  const [schemes, setSchemes] = useState<Pick<SchemeRecord, "id" | "name">[]>(scheme ? [scheme] : []); const [loading, setLoading] = useState(!scheme); const [saving, setSaving] = useState(false); const [error, setError] = useState(""); const [activeSection, setActiveSection] = useState("package-information");
+  const [catalog, setCatalog] = useState<ServiceOption[]>([]);
+  const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
+  const [schemeID, setSchemeID] = useState(scheme ? String(scheme.id) : initial ? String(initial.scheme_id) : "");
+  const [loadingServices, setLoadingServices] = useState(false);
+  const [servicesError, setServicesError] = useState("");
+  const [serviceRetry, setServiceRetry] = useState(0);
+  useEffect(() => { if (scheme) return; listSchemes().then((items) => setSchemes(items.filter((item) => item.is_active))).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false)); }, []);
+  useEffect(() => {
+    let cancelled = false;
+    setCatalog([]); setSelectedServices([]); setServicesError("");
+    if (!schemeID) { setLoadingServices(false); return; }
+    setLoadingServices(true);
+    listSchemeServices(Number(schemeID)).then((items) => { if (!cancelled) {
+      const existing = initial && String(initial.scheme_id) === schemeID ? initial.services.map((s) => ({ id: s.service_id, service_name: s.service_name, service_code: s.service_code })) : [];
+      setCatalog([...items, ...existing.filter((s) => !items.some((i) => i.id === s.id))]); setSelectedServices(existing);
+    } })
+      .catch((cause: Error) => { if (!cancelled) setServicesError(cause.message); })
+      .finally(() => { if (!cancelled) setLoadingServices(false); });
+    return () => { cancelled = true; };
+  }, [schemeID, serviceRetry]);
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (saving) return; setError(""); setSaving(true); const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); const effectiveDate = value("effective_date"); const expiryDate = value("expiry_date"); if (expiryDate && expiryDate < effectiveDate) { setError("Expiry date cannot precede effective date."); setSaving(false); return; } try {
+    if (loadingServices || servicesError || selectedServices.length === 0) throw new Error("Select at least one service for this package.");
+    const services = selectedServices.map((service) => ({ service_id: service.id }));
+    const premiums = [{ premium_amount: Number(value("premium")), payment_frequency: value("frequency"), max_dependants: Number(value("dependants")), status: "ACTIVE" }];
+    const save = initial ? (payload: Record<string, unknown>) => updatePackage(initial.id, payload) : registerPolicy;
+    await save({ services, premiums, policy_code: value("policy_code"), name: value("name"), description: value("description") || null, scheme_id: scheme?.id ?? Number(schemeID), effective_date: effectiveDate, expiry_date: expiryDate || null, status: "ACTIVE", created_by: createdBy }); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Package registration failed."); } finally { setSaving(false); } }
+  const steps = [["package-information", "Package information"], ["package-premiums", "Premium"]];
+  return <div className="member-create-panel entity-registration-panel"><RegistrationHeader eyebrow={<> Package management </>} title={initial ? "Edit package" : "Create package"} description={<> Define the package, included services, and premium. </>} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not create package" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" entity-registration-form" onSubmit={submit}>
+    <FormNavigation steps={steps} activeSection={activeSection} onSelect={setActiveSection} label="Package form sections" />
+    <div className="member-form-sections">
+      <FormSection id="package-information" title="Package information" icon={<Gift size={19} />}>
+        <div className="member-section-grid package-heading-grid">
+          <Select size="sm" id="policy-scheme" name="scheme_id" labelText="Scheme" value={schemeID} onChange={(event) => { setSchemeID(event.target.value); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || loading || saving} required><SelectItem value="" text={loading ? "Loading schemes…" : "Select scheme"} />{schemes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}</Select>
+          <TextInput size="sm" id="policy-name" name="name" labelText="Package name" defaultValue={initial?.name} required />
+          <TextInput size="sm" id="policy-code" name="policy_code" labelText="Package code" defaultValue={initial?.policy_code} required />
+          <MultiSelect<ServiceOption> id="package-included-services" titleText="Services" label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
+          <TextInput size="sm" id="policy-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={initial?.effective_date?.slice(0,10) ?? currentLocalDate()} required />
+          <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
+          <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />
+        </div>
+        {servicesError && <><InlineNotification kind="error" lowContrast title="Could not load provider services" subtitle={servicesError} hideCloseButton /><Button kind="ghost" size="sm" onClick={() => setServiceRetry((value) => value + 1)}>Retry</Button></>}
+        {schemeID && !loadingServices && !servicesError && catalog.length === 0 && <p>No current provider services are available for this scheme. Add services under its provider before creating a package.</p>}
+      </FormSection>
+      <FormSection id="package-premiums" title="Premium" icon={<Information size={19} />}>
+          <div className="member-section-grid package-premium-grid">
+          <TextInput size="sm" id={`premium`} name={`premium`} labelText="Premium amount" type="number" min={0} max="9999999999999.99" step="0.01" defaultValue={initial?.premiums?.[0]?.premium_amount} required />
+          <Select size="sm" id={`frequency`} name={`frequency`} labelText="Payment frequency" defaultValue={initial?.premiums?.[0]?.payment_frequency ?? "ANNUALLY"} required><SelectItem value="MONTHLY" text="Monthly" /><SelectItem value="QUARTERLY" text="Quarterly" /><SelectItem value="SEMI_ANNUALLY" text="Semi-annually" /><SelectItem value="ANNUALLY" text="Annually" /></Select>
+          <TextInput size="sm" id={`dependants`} name={`dependants`} labelText="Maximum dependants" type="number" min={0} max={2147483647} step="1" defaultValue={initial?.premiums?.[0]?.max_dependants ?? 0} required />
+        </div>
+      </FormSection></div>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || loadingServices || !!servicesError || schemes.length === 0 || selectedServices.length === 0}>{saving ? "Saving…" : initial ? "Save changes" : "Create package"}</Button></FormActions>
+  </RegistrationForm></div>;
+}

@@ -1,0 +1,71 @@
+package service_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/service"
+	"golang.org/x/crypto/bcrypt"
+)
+
+type authRepositoryStub struct {
+	user  *model.User
+	roles []string
+}
+
+func (s *authRepositoryStub) FindUserByIdentifier(context.Context, string) (*model.User, error) {
+	return s.user, nil
+}
+func (s *authRepositoryStub) ListActiveRoleNames(context.Context, int64) ([]string, error) {
+	return s.roles, nil
+}
+
+func TestAuthServiceLogin(t *testing.T) {
+	t.Parallel()
+	hash, err := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)
+	if err != nil {
+		t.Fatal(err)
+	}
+	repository := &authRepositoryStub{
+		user:  &model.User{ID: 7, UUID: pgtype.UUID{Bytes: [16]byte{1, 2, 3}, Valid: true}, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true},
+		roles: []string{"Administrator"},
+	}
+	auth := service.NewAuthService(repository, service.NewTokenManager("01234567890123456789012345678901", 15*time.Minute))
+
+	result, err := auth.Login(context.Background(), "admin", "correct-password")
+	if err != nil {
+		t.Fatalf("login: %v", err)
+	}
+	if result.AccessToken == "" || result.User.UserID != 7 || len(result.User.Roles) != 1 {
+		t.Fatalf("unexpected login result: %#v", result)
+	}
+}
+
+func TestAuthServiceRejectsWrongPassword(t *testing.T) {
+	t.Parallel()
+	hash, _ := bcrypt.GenerateFromPassword([]byte("correct-password"), bcrypt.MinCost)
+	auth := service.NewAuthService(&authRepositoryStub{user: &model.User{
+		ID: 7, Username: "admin", PasswordHash: string(hash), Status: "active", IsActive: true,
+	}}, service.NewTokenManager("01234567890123456789012345678901", time.Minute))
+	_, err := auth.Login(context.Background(), "admin", "wrong-password")
+	if !errors.Is(err, service.ErrAuthenticationFailed) {
+		t.Fatalf("expected authentication failure, got %v", err)
+	}
+}
+
+func TestTokenManagerRejectsTamperedToken(t *testing.T) {
+	t.Parallel()
+	tokens := service.NewTokenManager("01234567890123456789012345678901", time.Minute)
+	token, err := tokens.Issue(model.Principal{UserID: 1, UserUUID: "uuid", Username: "admin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = tokens.Verify(token + "tampered")
+	if !errors.Is(err, service.ErrInvalidToken) {
+		t.Fatalf("expected invalid token, got %v", err)
+	}
+}
