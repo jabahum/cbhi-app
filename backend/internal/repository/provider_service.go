@@ -19,7 +19,7 @@ func NewProviderServiceRepository(db DBTX) *ProviderServiceRepository {
 
 const userProviderScope = ` FROM provider p
  JOIN organisation_unit_hierrachy unit ON unit.id = p.organisation_unit_id
- WHERE LOWER(p.status) = 'active' AND unit.status = 'ACTIVE'
+ WHERE p.is_current=TRUE AND unit.is_current=TRUE AND LOWER(p.status) = 'active' AND unit.status = 'ACTIVE'
  AND EXISTS (SELECT 1 FROM user_organization membership
  WHERE membership.user_id = $1 AND membership.organisation_unit_id = p.organisation_unit_id
  AND membership.status = 'ACTIVE' AND membership.effective_from <= CURRENT_DATE
@@ -47,7 +47,7 @@ func (r *ProviderServiceRepository) List(ctx context.Context, userID int64) ([]m
  SELECT ps.id,ps.provider_id,permitted.org_unit_name,ps.service_id,s.service_name,s.service_code,
  ps.service_cost,ps.effective_from::text,ps.effective_to::text,ps.status,ps.remarks
  FROM provider_service ps JOIN permitted ON permitted.id=ps.provider_id JOIN service s ON s.id=ps.service_id
- ORDER BY s.service_name,ps.effective_from DESC,ps.id DESC`, userID)
+ WHERE ps.is_current=TRUE AND s.is_current=TRUE ORDER BY s.service_name,ps.effective_from DESC,ps.id DESC`, userID)
 	if err != nil {
 		return nil, err
 	}
@@ -82,7 +82,7 @@ func (r *ProviderServiceRepository) Create(ctx context.Context, userID int64, us
 		return nil, err
 	}
 	if input.ServiceID > 0 {
-		err = tx.QueryRow(ctx, `SELECT id,service_name,service_code FROM service WHERE id=$1 AND LOWER(status)='active' FOR SHARE`, input.ServiceID).Scan(&item.ServiceID, &item.ServiceName, &item.ServiceCode)
+		err = tx.QueryRow(ctx, `SELECT id,service_name,service_code FROM service WHERE is_current=TRUE AND id=$1 AND LOWER(status)='active' FOR SHARE`, input.ServiceID).Scan(&item.ServiceID, &item.ServiceName, &item.ServiceCode)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrServiceUnavailable
 		}

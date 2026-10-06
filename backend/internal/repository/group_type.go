@@ -43,7 +43,7 @@ func (r *GroupTypeRepository) Search(ctx context.Context, filters model.GroupTyp
 		SELECT id, uuid, type_code, type_name, description, status,
 			created_at, created_by, updated_at, updated_by
 		FROM group_type
-		WHERE ($1::text IS NULL
+		WHERE is_current=TRUE AND ($1::text IS NULL
 			OR type_code ILIKE '%' || $1 || '%'
 			OR type_name ILIKE '%' || $1 || '%'
 			OR description ILIKE '%' || $1 || '%')

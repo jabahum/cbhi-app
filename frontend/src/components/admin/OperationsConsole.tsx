@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
 import { Button, InlineNotification, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Checkmark, Code, Renew } from "@carbon/icons-react";
+import { deletableResources } from "../../api/delete";
 import { requestJSON } from "../../api/client";
 
 type Endpoint = {
-  method: "GET" | "POST" | "PUT";
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  adminOnly?: boolean;
   path: string;
   name: string;
   group: string;
@@ -13,6 +15,7 @@ type Endpoint = {
 };
 
 const allEndpoints: Endpoint[] = [
+  ...deletableResources.map((resource): Endpoint => ({ method: "DELETE", path: `/api/v1/${resource}/${resource === "users" ? "USER_UUID" : "1"}`, name: `Delete ${resource}`, group: "Delete records", description: "Delete the selected record while retaining it in the database. Enter its ID in the request path.", adminOnly: !["members", "groups", "group-members", "policy-members", "encounters", "service-utilizations"].includes(resource) })),
   { method: "GET", path: "/health", name: "Health check", group: "System", description: "Check whether the API is running." },
   { method: "GET", path: "/api/v1/status", name: "System status", group: "System", description: "Read the application and database status." },
   { method: "GET", path: "/api/v1/auth/me", name: "Current user", group: "Authentication", description: "Inspect the authenticated user and assigned roles." },
@@ -43,7 +46,7 @@ const allEndpoints: Endpoint[] = [
 ];
 
 export function OperationsConsole({ searchQuery, canAdminister = false }: { searchQuery: string; canAdminister?: boolean }) {
-  const endpoints = useMemo(() => allEndpoints.filter((endpoint) => canAdminister || !["Schemes", "Packages", "Services", "Users"].includes(endpoint.group)), [canAdminister]);
+  const endpoints = useMemo(() => allEndpoints.filter((endpoint) => canAdminister || (!endpoint.adminOnly && !["Schemes", "Packages", "Services", "Users"].includes(endpoint.group))), [canAdminister]);
   const [selectedIndex, setSelectedIndex] = useState(1);
   const selected = endpoints[selectedIndex];
   const [path, setPath] = useState(selected.path);
@@ -67,6 +70,7 @@ export function OperationsConsole({ searchQuery, canAdminister = false }: { sear
   }
 
   async function execute() {
+    if (selected.method === "DELETE" && !window.confirm("Delete this record? It will be retained in the database.")) return;
     setRunning(true);
     setError("");
     setResponse("");
@@ -80,7 +84,7 @@ export function OperationsConsole({ searchQuery, canAdminister = false }: { sear
         method: selected.method,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(parsedBody),
-      } : undefined);
+      } : { method: selected.method });
       setStatus(result.status);
       setResponse(JSON.stringify(result.data, null, 2));
     } catch (cause) {
@@ -101,7 +105,7 @@ export function OperationsConsole({ searchQuery, canAdminister = false }: { sear
       <section className="transaction-panel">
         <header><div><span className={`method ${selected.method.toLowerCase()}`}>{selected.method}</span><h2>{selected.name}</h2></div><p>{selected.description}</p></header>
         <TextInput id="operation-path" labelText="Request path" value={path} onChange={(event) => setPath(event.target.value)} />
-        {selected.method === "POST" && <TextArea id="operation-body" labelText="JSON request body" rows={12} value={body} onChange={(event) => setBody(event.target.value)} />}
+        {(selected.method === "POST" || selected.method === "PUT") && <TextArea id="operation-body" labelText="JSON request body" rows={12} value={body} onChange={(event) => setBody(event.target.value)} />}
         <Button className="execute-button" renderIcon={running ? Renew : ArrowRight} disabled={running || !path} onClick={execute}>{running ? "Running transaction…" : "Run transaction"}</Button>
         {error && <InlineNotification kind="error" lowContrast title="Transaction failed" subtitle={error} onClose={() => setError("")} />}
         {(response || status) && <div className="operation-response"><header><span><Checkmark size={16} />Request completed</span>{status && <b>HTTP {status}</b>}</header><pre>{response}</pre></div>}

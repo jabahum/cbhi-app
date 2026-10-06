@@ -125,6 +125,7 @@ type Authenticator interface {
 }
 
 type Handler struct {
+	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
 	providerServices     ProviderServiceManager
 	db                   *pgxpool.Pool
@@ -194,6 +195,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	memberService := service.NewMemberService(memberRepository)
 	return &Handler{
 		db:                   db,
+		softDeleter:          repository.NewSoftDeleteRepository(db),
 		insuranceCards:       memberRepository,
 		providerServices:     repository.NewProviderServiceRepository(db),
 		locations:            repository.NewLocationRepository(db),

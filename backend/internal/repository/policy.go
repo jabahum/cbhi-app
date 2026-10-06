@@ -23,7 +23,7 @@ const policyColumns = `policy.id, policy.policy_code, policy.name, policy.descri
 func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
 	rows, err := r.db.Query(ctx, `SELECT `+policyColumns+` FROM policy
 		JOIN scheme ON scheme.id = policy.scheme_id
-		ORDER BY policy.created_at DESC, policy.id DESC`)
+		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE ORDER BY policy.created_at DESC, policy.id DESC`)
 	if err != nil {
 		return nil, fmt.Errorf("list policies: %w", err)
 	}
@@ -50,7 +50,7 @@ func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
 		byID[items[i].ID] = i
 		items[i].Premiums = []model.PolicyPremium{}
 	}
-	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
+	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
 	if err != nil {
 		return nil, fmt.Errorf("list package premiums: %w", err)
 	}
@@ -70,14 +70,14 @@ func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
 func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Policy, error) {
 	item, err := scanPolicy(r.db.QueryRow(ctx, `SELECT `+policyColumns+` FROM policy
 		JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy.id = $1`, id))
+		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyNotFound
 	}
 	if err != nil {
 		return nil, fmt.Errorf("find policy: %w", err)
 	}
-	rows, err := r.db.Query(ctx, `SELECT ps.service_id,s.service_name,s.service_code,ps.coverage_percentage,ps.copayment_amount,ps.quantity_limit,ps.amount_limit,ps.requires_authorization,ps.waiting_period_days,ps.status,ps.unit_price FROM policy_service ps JOIN service s ON s.id=ps.service_id WHERE ps.policy_id=$1 AND LOWER(ps.status)='active' ORDER BY ps.id`, id)
+	rows, err := r.db.Query(ctx, `SELECT ps.service_id,s.service_name,s.service_code,ps.coverage_percentage,ps.copayment_amount,ps.quantity_limit,ps.amount_limit,ps.requires_authorization,ps.waiting_period_days,ps.status,ps.unit_price FROM policy_service ps JOIN service s ON s.id=ps.service_id WHERE ps.is_current=TRUE AND s.is_current=TRUE AND ps.policy_id=$1 AND LOWER(ps.status)='active' ORDER BY ps.id`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +95,7 @@ func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Polic
 	if err != nil {
 		return nil, err
 	}
-	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
+	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -178,7 +178,7 @@ func scanPolicy(row rowScanner) (*model.Policy, error) {
 }
 
 func (r *PolicyRepository) ListServices(ctx context.Context) ([]model.ServiceOption, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, service_code, service_name FROM service WHERE LOWER(status) = 'active' ORDER BY service_name, id`)
+	rows, err := r.db.Query(ctx, `SELECT id, service_code, service_name FROM service WHERE is_current=TRUE AND LOWER(status) = 'active' ORDER BY service_name, id`)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +199,7 @@ const offeredSchemeServices = ` FROM provider_service ps
  JOIN provider p ON p.id = ps.provider_id
  JOIN scheme sc ON sc.organisation_unit_id = p.organisation_unit_id
  JOIN service s ON s.id = ps.service_id
- WHERE sc.id = $1 AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
+ WHERE sc.is_current=TRUE AND ps.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE AND sc.id = $1 AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
  AND LOWER(ps.status) = 'active' AND ps.effective_from <= CURRENT_DATE
  AND (ps.effective_to IS NULL OR ps.effective_to >= CURRENT_DATE) `
 
@@ -232,7 +232,7 @@ func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schem
 const enrollmentPolicyScope = ` FROM policy
  JOIN scheme ON scheme.id=policy.scheme_id
  JOIN accessible ON accessible.id=scheme.organisation_unit_id
- WHERE LOWER(policy.status)='active' AND LOWER(scheme.status)='active' AND scheme.is_active=TRUE `
+ WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND LOWER(policy.status)='active' AND LOWER(scheme.status)='active' AND scheme.is_active=TRUE `
 
 func (r *PolicyRepository) ListEnrollmentPolicies(ctx context.Context, userID int64) ([]model.Policy, error) {
 	rows, err := r.db.Query(ctx, schemeOrganisationUnits+`SELECT `+policyColumns+enrollmentPolicyScope+` ORDER BY policy.name,policy.id`, userID)
@@ -270,7 +270,7 @@ func (r *PolicyRepository) Update(ctx context.Context, item *model.Policy) (*mod
 	}
 	defer tx.Rollback(ctx)
 	var id int64
-	if err = tx.QueryRow(ctx, `SELECT id FROM policy WHERE id=$1 FOR UPDATE`, item.ID).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
+	if err = tx.QueryRow(ctx, `SELECT id FROM policy WHERE is_current=TRUE AND id=$1 FOR UPDATE`, item.ID).Scan(&id); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyNotFound
 	} else if err != nil {
 		return nil, err
@@ -294,7 +294,7 @@ func (r *PolicyRepository) Update(ctx context.Context, item *model.Policy) (*mod
 		return nil, err
 	}
 	for _, s := range item.Services {
-		tag, err := tx.Exec(ctx, `UPDATE policy_service SET status='ACTIVE' WHERE policy_id=$1 AND service_id=$2`, item.ID, s.ServiceID)
+		tag, err := tx.Exec(ctx, `UPDATE policy_service SET status='ACTIVE' WHERE is_current=TRUE AND policy_id=$1 AND service_id=$2`, item.ID, s.ServiceID)
 		if err != nil {
 			return nil, err
 		}
@@ -318,7 +318,7 @@ func replaceChangedPremium(ctx context.Context, tx pgx.Tx, item *model.Policy) e
 	p := item.Premiums[0]
 	var current model.PolicyPremium
 	err := tx.QueryRow(ctx, `SELECT premium_amount,payment_frequency,max_dependants FROM policy_premium
- WHERE policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency, &current.MaxDependants)
+ WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency, &current.MaxDependants)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
@@ -326,7 +326,7 @@ func replaceChangedPremium(ctx context.Context, tx pgx.Tx, item *model.Policy) e
 		return nil
 	}
 	today := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
-	if _, err = tx.Exec(ctx, `UPDATE policy_premium SET expiry_date=$2::text::date,status='INACTIVE' WHERE policy_id=$1 AND LOWER(status)='active'`, item.ID, today); err != nil {
+	if _, err = tx.Exec(ctx, `UPDATE policy_premium SET expiry_date=$2::text::date,status='INACTIVE' WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active'`, item.ID, today); err != nil {
 		return err
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,max_dependants,effective_date,expiry_date,status,created_by) VALUES($1,$2,$3,$4,$5::text::date,NULL,'ACTIVE',$6)`, item.ID, p.PremiumAmount, p.PaymentFrequency, p.MaxDependants, today, item.CreatedBy)

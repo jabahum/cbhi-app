@@ -12,19 +12,19 @@ const accessibleOrganisationUnits = `WITH RECURSIVE accessible(id) AS (
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
  AND membership.effective_from <= CURRENT_DATE
  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.status = 'ACTIVE'
+ AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
  UNION
  SELECT unit.id FROM organisation_unit_hierrachy unit
- WHERE unit.status = 'ACTIVE' AND EXISTS (
+ WHERE unit.is_current=TRUE AND unit.status = 'ACTIVE' AND EXISTS (
  SELECT 1 FROM user_role assignment JOIN role ON role.id = assignment.role_id
- WHERE assignment.user_id = $1 AND LOWER(role.role_name) = 'imis administrator'
+ WHERE role.is_current=TRUE AND assignment.user_id = $1 AND LOWER(role.role_name) = 'imis administrator'
  AND assignment.effective_start_date <= CURRENT_TIMESTAMP
  AND (assignment.effective_end_date IS NULL OR assignment.effective_end_date > CURRENT_TIMESTAMP)
  )
  UNION
  SELECT child.id FROM organisation_unit_hierrachy child
  JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.status = 'ACTIVE'
+ WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
 ) `
 
 type OrganisationUnit struct {
@@ -73,9 +73,9 @@ const assignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
  AND membership.effective_from <= CURRENT_DATE
  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.status = 'ACTIVE'
+ AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
  UNION
  SELECT child.id FROM organisation_unit_hierrachy child
  JOIN accessible parent ON child.parent_id = parent.id
- WHERE child.status = 'ACTIVE'
+ WHERE child.is_current=TRUE AND child.status = 'ACTIVE'
 ) `

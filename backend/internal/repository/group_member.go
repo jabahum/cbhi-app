@@ -26,14 +26,14 @@ func NewGroupMemberRepository(db DBTX) *GroupMemberRepository {
 
 func (r *GroupMemberRepository) Assign(ctx context.Context, assignment *model.GroupMemberAssignment) (*model.GroupMember, error) {
 	var groupID int64
-	if err := r.db.QueryRow(ctx, `SELECT id FROM "group" WHERE group_number = $1`, assignment.GroupNumber).Scan(&groupID); errors.Is(err, pgx.ErrNoRows) {
+	if err := r.db.QueryRow(ctx, `SELECT id FROM "group" WHERE is_current=TRUE AND group_number = $1`, assignment.GroupNumber).Scan(&groupID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("find group: %w", err)
 	}
 
 	var memberID int64
-	memberLookup := r.db.QueryRow(ctx, `SELECT id FROM member WHERE id = $1 OR ($1 <= 0 AND number = $2)`, assignment.MemberID, assignment.MemberNumber)
+	memberLookup := r.db.QueryRow(ctx, `SELECT id FROM member WHERE is_current=TRUE AND id = $1 OR ($1 <= 0 AND number = $2)`, assignment.MemberID, assignment.MemberNumber)
 	if err := memberLookup.Scan(&memberID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupMemberNotFound
 	} else if err != nil {

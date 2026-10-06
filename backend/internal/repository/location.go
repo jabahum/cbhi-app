@@ -71,7 +71,7 @@ func (r *LocationRepository) FindByUUID(ctx context.Context, uuid pgtype.UUID) (
 			subcounty, division, parish, village, created_by, created_at,
 			updated_by, updated_at
 		FROM location
-		WHERE uuid = $1`
+		WHERE is_current=TRUE AND uuid = $1`
 
 	location, err := scanLocation(r.db.QueryRow(ctx, query, uuid))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -89,7 +89,7 @@ func (r *LocationRepository) FindByCode(ctx context.Context, code string) (*mode
 			subcounty, division, parish, village, created_by, created_at,
 			updated_by, updated_at
 		FROM location
-		WHERE code = $1`
+		WHERE is_current=TRUE AND code = $1`
 
 	location, err := scanLocation(r.db.QueryRow(ctx, query, code))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -106,7 +106,7 @@ func (r *LocationRepository) List(ctx context.Context) ([]model.Location, error)
 		SELECT id, uuid, code, country, sub_region, district, county,
 			subcounty, division, parish, village, created_by, created_at,
 			updated_by, updated_at
-		FROM location
+		FROM location WHERE is_current=TRUE
 		ORDER BY country, district NULLS FIRST, county NULLS FIRST,
 			subcounty NULLS FIRST, parish NULLS FIRST, village NULLS FIRST`
 
@@ -133,19 +133,19 @@ func (r *LocationRepository) List(ctx context.Context) ([]model.Location, error)
 func (r *LocationRepository) ListPage(ctx context.Context, page, pageSize int, search string) ([]model.Location, int64, error) {
 	search = strings.TrimSpace(search)
 	var total int64
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM location WHERE $1 = '' OR
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM location WHERE is_current=TRUE AND ($1 = '' OR
 		code ILIKE '%' || $1 || '%' OR country ILIKE '%' || $1 || '%' OR
 		COALESCE(sub_region, '') ILIKE '%' || $1 || '%' OR COALESCE(district, '') ILIKE '%' || $1 || '%' OR
 		COALESCE(county, '') ILIKE '%' || $1 || '%' OR COALESCE(subcounty, '') ILIKE '%' || $1 || '%' OR
-		COALESCE(parish, '') ILIKE '%' || $1 || '%' OR COALESCE(village, '') ILIKE '%' || $1 || '%'`, search).Scan(&total); err != nil {
+		COALESCE(parish, '') ILIKE '%' || $1 || '%' OR COALESCE(village, '') ILIKE '%' || $1 || '%')`, search).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count locations: %w", err)
 	}
 	rows, err := r.db.Query(ctx, `SELECT id, uuid, code, country, sub_region, district, county,
 		subcounty, division, parish, village, created_by, created_at, updated_by, updated_at
-		FROM location WHERE $1 = '' OR code ILIKE '%' || $1 || '%' OR country ILIKE '%' || $1 || '%' OR
+		FROM location WHERE is_current=TRUE AND ($1 = '' OR code ILIKE '%' || $1 || '%' OR country ILIKE '%' || $1 || '%' OR
 		COALESCE(sub_region, '') ILIKE '%' || $1 || '%' OR COALESCE(district, '') ILIKE '%' || $1 || '%' OR
 		COALESCE(county, '') ILIKE '%' || $1 || '%' OR COALESCE(subcounty, '') ILIKE '%' || $1 || '%' OR
-		COALESCE(parish, '') ILIKE '%' || $1 || '%' OR COALESCE(village, '') ILIKE '%' || $1 || '%'
+		COALESCE(parish, '') ILIKE '%' || $1 || '%' OR COALESCE(village, '') ILIKE '%' || $1 || '%')
 		ORDER BY country, district NULLS FIRST, county NULLS FIRST, subcounty NULLS FIRST, parish NULLS FIRST, village NULLS FIRST
 		LIMIT $2 OFFSET $3`, search, pageSize, (page-1)*pageSize)
 	if err != nil {
@@ -174,7 +174,7 @@ func (r *LocationRepository) Search(ctx context.Context, filters LocationSearchF
 			subcounty, division, parish, village, created_by, created_at,
 			updated_by, updated_at
 		FROM location
-		WHERE ($1::text IS NULL OR sub_region ILIKE '%' || $1 || '%')
+		WHERE is_current=TRUE AND ($1::text IS NULL OR sub_region ILIKE '%' || $1 || '%')
 			AND ($2::text IS NULL OR district ILIKE '%' || $2 || '%')
 			AND ($3::text IS NULL OR village ILIKE '%' || $3 || '%')
 		ORDER BY country, district NULLS FIRST, county NULLS FIRST,
@@ -218,7 +218,7 @@ func (r *LocationRepository) Update(ctx context.Context, location *model.Locatio
 			village = $10,
 			updated_by = $11,
 			updated_at = CURRENT_TIMESTAMP
-		WHERE uuid = $1
+		WHERE is_current=TRUE AND uuid = $1
 		RETURNING id, uuid, code, country, sub_region, district, county,
 			subcounty, division, parish, village, created_by, created_at,
 			updated_by, updated_at`
@@ -246,7 +246,7 @@ func (r *LocationRepository) Update(ctx context.Context, location *model.Locatio
 }
 
 func (r *LocationRepository) Delete(ctx context.Context, uuid pgtype.UUID) error {
-	commandTag, err := r.db.Exec(ctx, `DELETE FROM location WHERE uuid = $1`, uuid)
+	commandTag, err := r.db.Exec(ctx, `UPDATE location SET is_current=FALSE WHERE is_current=TRUE AND uuid = $1`, uuid)
 	if err != nil {
 		return fmt.Errorf("delete location: %w", err)
 	}

@@ -31,12 +31,12 @@ func (h *Handler) updateMemberRegistrationDetails(r *http.Request, memberID int6
 			_, err := h.db.Exec(r.Context(), `UPDATE group_member SET is_current=FALSE, updated_by=$2, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, updatedBy)
 			return err
 		}
-		tag, err := h.db.Exec(r.Context(), `UPDATE group_member SET group_id=(SELECT id FROM "group" WHERE group_number=$2), updated_by=$3, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, group.GroupNumber, updatedBy)
+		tag, err := h.db.Exec(r.Context(), `UPDATE group_member SET group_id=(SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), updated_by=$3, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, group.GroupNumber, updatedBy)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			_, err = h.db.Exec(r.Context(), `INSERT INTO group_member (group_id, member_id, member_role, join_date, is_current, created_by) VALUES ((SELECT id FROM "group" WHERE group_number=$2), $1, 'member', CURRENT_DATE, TRUE, $3)`, memberID, group.GroupNumber, updatedBy)
+			_, err = h.db.Exec(r.Context(), `INSERT INTO group_member (group_id, member_id, member_role, join_date, is_current, created_by) VALUES ((SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), $1, 'member', CURRENT_DATE, TRUE, $3)`, memberID, group.GroupNumber, updatedBy)
 		}
 		return err
 	}
@@ -73,7 +73,7 @@ func (h *Handler) GetMemberRegistrationDetails(w http.ResponseWriter, r *http.Re
 	}
 	group := memberGroupDetails{}
 	err = h.db.QueryRow(r.Context(), `SELECT "group".group_number FROM group_member JOIN "group" ON "group".id = group_member.group_id
-		WHERE group_member.member_id = $1 AND group_member.is_current = TRUE ORDER BY group_member.id DESC LIMIT 1`, id).Scan(&group.GroupNumber)
+		WHERE group_member.member_id = $1 AND group_member.is_current = TRUE AND "group".is_current=TRUE ORDER BY group_member.id DESC LIMIT 1`, id).Scan(&group.GroupNumber)
 	if err == nil {
 		result.Group = &group
 	}

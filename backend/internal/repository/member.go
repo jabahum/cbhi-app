@@ -53,7 +53,7 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 		JOIN policy_member dependant_enrollment ON dependant_enrollment.principal_policy_member_id = principal.id
 		JOIN member dependant ON dependant.id = dependant_enrollment.member_id
 		LEFT JOIN relationship_type ON relationship_type.id = dependant_enrollment.relationship_type
-		WHERE principal.member_id = $1 AND principal.is_principal = TRUE
+		WHERE principal.is_current=TRUE AND dependant_enrollment.is_current=TRUE AND dependant.is_current=TRUE AND principal.member_id = $1 AND principal.is_principal = TRUE
 			AND LOWER(principal.status) = 'active' AND LOWER(dependant_enrollment.status) = 'active'
 		ORDER BY dependant.id, dependant_enrollment.id DESC`, principalMemberID)
 	if err != nil {
@@ -92,7 +92,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 	nin := normalizeSearchFilter(filters.NIN)
 	rows, err := r.db.Query(ctx, assignedOrganisationHierarchy+`
 		SELECT `+memberColumns+`,
-			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
+			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
             affiliation.scheme_name, affiliation.organisation_name
         FROM member
         JOIN LATERAL (
@@ -101,7 +101,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
           JOIN policy p ON p.id=pm.policy_id
           JOIN scheme s ON s.id=p.scheme_id
           JOIN organisation_unit_hierrachy unit ON unit.id=s.organisation_unit_id
-          WHERE pm.member_id=member.id AND LOWER(pm.status)='active'
+          WHERE pm.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE AND pm.member_id=member.id AND LOWER(pm.status)='active'
           AND unit.status='ACTIVE'
           AND EXISTS (SELECT 1 FROM accessible WHERE accessible.id=unit.id)
           ORDER BY pm.id DESC LIMIT 1
@@ -133,7 +133,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 
 func (r *MemberRepository) FindByID(ctx context.Context, id int64) (*model.Member, error) {
 	member, err := scanMember(r.db.QueryRow(ctx,
-		`SELECT `+memberColumns+` FROM member WHERE id = $1`, id))
+		`SELECT `+memberColumns+` FROM member WHERE is_current=TRUE AND id = $1`, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMemberNotFound
 	}
@@ -151,7 +151,7 @@ func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*m
 		occupation = $13, level_of_education = $14, photo_url = $15,
 		biometric_id = $16, status = $17, is_current = $18, updated_by = $19,
 		nationality = $20,
-		updated_at = CURRENT_TIMESTAMP WHERE id = $1
+		updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1
 		RETURNING `+memberColumns,
 		member.ID, member.Number, member.NationalIDNumber, member.FirstName,
 		member.LastName, member.Gender, member.DateOfBirth, member.Deceased,
@@ -192,13 +192,13 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	var relatedMemberID, relationshipTypeID int64
 	if relationship := registration.Relationship; relationship != nil {
 		relatedMemberID, err = findLookupID(ctx, tx,
-			`SELECT id FROM member WHERE number = $1`, relationship.RelatedMemberNumber,
+			`SELECT id FROM member WHERE is_current=TRUE AND number = $1`, relationship.RelatedMemberNumber,
 			ErrRelatedMemberNotFound)
 		if err != nil {
 			return nil, err
 		}
 		relationshipTypeID, err = findLookupID(ctx, tx,
-			`SELECT id FROM relationship_type WHERE code = $1`, relationship.RelationshipTypeCode,
+			`SELECT id FROM relationship_type WHERE is_current=TRUE AND code = $1`, relationship.RelationshipTypeCode,
 			ErrRelationshipTypeNotFound)
 		if err != nil {
 			return nil, err
@@ -283,7 +283,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 
 	if assignment := registration.GroupAssignment; assignment != nil {
 		groupID, err := findLookupID(ctx, tx,
-			`SELECT id FROM "group" WHERE group_number = $1`,
+			`SELECT id FROM "group" WHERE is_current=TRUE AND group_number = $1`,
 			assignment.GroupNumber,
 			ErrGroupNotFound,
 		)
@@ -344,7 +344,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			return nil, fmt.Errorf("generate enrolled member number: %w", err)
 		}
 		if _, err := tx.Exec(ctx, `UPDATE member SET number = $2, updated_by = $3,
-			updated_at = CURRENT_TIMESTAMP WHERE id = $1`, created.ID, created.Number, enrollment.CreatedBy); err != nil {
+			updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1`, created.ID, created.Number, enrollment.CreatedBy); err != nil {
 			return nil, fmt.Errorf("assign enrolled member number: %w", err)
 		}
 	}

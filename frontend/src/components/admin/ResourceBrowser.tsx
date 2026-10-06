@@ -1,10 +1,11 @@
+import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
 import { ListPage, ListPageFooter, PageHeading } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, OverflowMenu, OverflowMenuItem, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, OverflowMenuVertical, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
-import { listGroups, listMembers, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage, softDeleteMember } from "../../api/resources";
+import { listGroups, listMembers, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage } from "../../api/resources";
 import { GroupCreatePanel } from "./GroupCreatePanel";
 import { GroupEditPanel } from "./GroupEditPanel";
 import { MemberCreatePanel } from "./MemberCreatePanel";
@@ -43,6 +44,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
   const [notice, setNotice] = useState("");
+  const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [schemePackages, setSchemePackages] = useState<{ id: number; name: string } | null>(null);
@@ -112,19 +114,16 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     if (openOperations) onOpenOperations();
   }
 
-  async function deleteSelectedMembers() {
-    const members = selectedRows as unknown as MemberRecord[];
-    const names = members.map((member) => `${member.first_name} ${member.last_name}`.trim()).join(", ");
-    if (!window.confirm(`Remove ${names || `${members.length} selected member${members.length === 1 ? "" : "s"}`}? The member records will be retained for audit purposes.`)) return;
-    setError("");
+  async function deleteRows(records = selectedRows) {
+    if (deleting || !records.length || !window.confirm(`Delete ${records.length} selected ${singular}${records.length === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+    setDeleting(true); setError(""); setNotice("");
     try {
-      await Promise.all(members.map((member) => softDeleteMember(member, createdBy)));
-      setSelected([]);
-      setNotice(`${members.length} member${members.length === 1 ? "" : "s"} removed successfully.`);
+      const result = await deleteRecords(resource.toLowerCase() as DeletableResource, records.map((row) => row.id));
+      setSelected([]); setEditing(false); setSchemePackages(null);
+      if (result.deleted) setNotice(`${result.deleted} record${result.deleted === 1 ? "" : "s"} deleted.`);
       load();
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not remove the selected members.");
-    }
+      if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+    } finally { setDeleting(false); }
   }
 
   return <ListPage>
@@ -177,7 +176,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}
-      {resource === "Members" && <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={deleteSelectedMembers}>Remove</Button>}
+      <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button>
       {resource === "Groups" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Opening member assignment transaction.", true)}>Add members</Button>}
       {resource === "Organisations" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Facility users selected.")}>Manage users</Button>}
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}
@@ -185,6 +184,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     </>}</div>}
         <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && (usesPersistentActions ? <th aria-label="Row selection" /> : <th><Checkbox id={`${resource}-all`} labelText="Select all" hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>)}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}{managed && <th>Actions</th>}</tr></thead><tbody>{visible.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}{managed && <td onClick={(event) => event.stopPropagation()}>{resource === "Schemes" ? <OverflowMenu ariaLabel={`Actions for ${String(row.name)}`} iconDescription={`Actions for ${String(row.name)}`} size="sm" flipped>
           <OverflowMenuItem itemText="Edit" onClick={() => { setSelected([row.id]); setSchemePackages(null); setEditing(true); }} />
+          <OverflowMenuItem isDelete itemText="Delete" disabled={deleting} onClick={() => void deleteRows([row])} />
           <OverflowMenuItem itemText="Add package" onClick={() => { setSelected([row.id]); setEditing(false); setSchemePackages({ id: row.id, name: String(row.name) }); }} />
         </OverflowMenu> : <button className="row-menu" aria-label="Record actions" onClick={() => setSelected([row.id])}><OverflowMenuVertical size={18} /></button>}</td>}</tr>)}</tbody></table>
         {loading && <div className="resource-empty"><Icon size={28} /><p>Loading {displayResource.toLowerCase()} from the database…</p></div>}

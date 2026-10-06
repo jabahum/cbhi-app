@@ -23,7 +23,7 @@ func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
 	rows, err := r.db.Query(ctx, `SELECT id, uuid, group_number, group_name, group_type_id,
 		registration_date, registration_number, phone_number, email, status,
 		created_at, created_by, updated_at, updated_by, is_current
-		FROM "group" ORDER BY group_name, id`)
+		FROM "group" WHERE is_current=TRUE ORDER BY group_name, id`)
 	if err != nil {
 		return nil, fmt.Errorf("list groups: %w", err)
 	}
@@ -45,10 +45,10 @@ func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
 func (r *GroupRepository) Update(ctx context.Context, group *model.Group, groupType string) (*model.Group, error) {
 	updated, err := scanGroup(r.db.QueryRow(ctx, `UPDATE "group" SET
 		group_number = $2, group_name = $3,
-		group_type_id = (SELECT id FROM group_type WHERE type_name = $4),
+		group_type_id = (SELECT id FROM group_type WHERE is_current=TRUE AND type_name = $4),
 		registration_date = $5, registration_number = $6, phone_number = $7,
 		email = $8, status = $9, updated_by = $10, updated_at = CURRENT_TIMESTAMP,
-		is_current = $11 WHERE id = $1
+		is_current = $11 WHERE id = $1 AND is_current=TRUE
 		RETURNING id, uuid, group_number, group_name, group_type_id,
 		registration_date, registration_number, phone_number, email, status,
 		created_at, created_by, updated_at, updated_by, is_current`,
@@ -77,7 +77,7 @@ func (r *GroupRepository) Register(ctx context.Context, registration *model.Grou
 
 	var groupTypeID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM group_type WHERE type_name = $1`, registration.GroupType,
+		`SELECT id FROM group_type WHERE is_current=TRUE AND type_name = $1`, registration.GroupType,
 	).Scan(&groupTypeID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupTypeNotFound
 	} else if err != nil {

@@ -67,7 +67,7 @@ func (r *UserRepository) CreateWithRole(ctx context.Context, user *model.User, r
 
 	var roleID int64
 	if err := tx.QueryRow(ctx,
-		`SELECT id FROM role WHERE role_name = $1`,
+		`SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`,
 		role.RoleName,
 	).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrRoleNotFound
@@ -142,7 +142,7 @@ func (r *UserRepository) Create(ctx context.Context, user *model.User) (*model.U
 }
 
 func (r *UserRepository) FindByUUID(ctx context.Context, uuid pgtype.UUID) (*model.User, error) {
-	query := `SELECT ` + userColumns + ` FROM "user" WHERE uuid = $1`
+	query := `SELECT ` + userColumns + ` FROM "user" WHERE uuid = $1 AND is_current=TRUE`
 
 	user, err := scanUser(r.db.QueryRow(ctx, query, uuid))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -155,7 +155,7 @@ func (r *UserRepository) FindByUUID(ctx context.Context, uuid pgtype.UUID) (*mod
 }
 
 func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*model.User, error) {
-	query := `SELECT ` + userColumns + ` FROM "user" WHERE username = $1`
+	query := `SELECT ` + userColumns + ` FROM "user" WHERE username = $1 AND is_current=TRUE`
 
 	user, err := scanUser(r.db.QueryRow(ctx, query, username))
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -168,7 +168,7 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 }
 
 func (r *UserRepository) List(ctx context.Context) ([]model.User, error) {
-	query := `SELECT ` + userColumns + ` FROM "user" ORDER BY username`
+	query := `SELECT ` + userColumns + ` FROM "user" WHERE is_current=TRUE ORDER BY username`
 
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
@@ -229,7 +229,7 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 			gender = $12,
 			updated_by = $13,
 			updated_at = CURRENT_TIMESTAMP
-		WHERE uuid = $1
+		WHERE uuid = $1 AND is_current=TRUE
 		RETURNING ` + userColumns
 
 	updated, err := scanUser(db.QueryRow(ctx, query,
@@ -278,7 +278,7 @@ func (r *UserRepository) Update(ctx context.Context, user *model.User) (*model.U
 }
 
 func (r *UserRepository) Delete(ctx context.Context, uuid pgtype.UUID) error {
-	commandTag, err := r.db.Exec(ctx, `DELETE FROM "user" WHERE uuid = $1`, uuid)
+	commandTag, err := r.db.Exec(ctx, `UPDATE "user" SET is_current=FALSE WHERE uuid = $1 AND is_current=TRUE`, uuid)
 	if err != nil {
 		return fmt.Errorf("delete user: %w", err)
 	}

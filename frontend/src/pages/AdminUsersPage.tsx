@@ -1,3 +1,4 @@
+import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
 import { PageHeading } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
@@ -8,7 +9,7 @@ import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from
 import {
   Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, FolderOpen, Group, Help, Hospital, Location,
   Locked, Logout, OverflowMenuVertical, Password, Security,
-  Settings, UserMultiple, UserRole, Plan,
+  Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
@@ -90,6 +91,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [loadingUsers, setLoadingUsers] = useState(true);
   const [usersError, setUsersError] = useState("");
+  const [deletingUsers, setDeletingUsers] = useState(false);
   const [selected, setSelected] = useState<number[]>([]);
   const [sectionQuery, setSectionQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -167,6 +169,17 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const selectedUsers = users.filter((user) => selected.includes(user.id));
   const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
   const allVisibleSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selected.includes(user.id));
+
+  async function deleteSelectedUsers() {
+    if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
+    setDeletingUsers(true); setUsersError(""); setNotice("");
+    try {
+      const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));
+      setSelected([]); setEditingUser(false); loadUsers();
+      if (result.deleted) setNotice(`${result.deleted} user(s) deleted.`);
+      if (result.errors.length) setUsersError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+    } finally { setDeletingUsers(false); }
+  }
 
   function toggleUser(id: number, checked: boolean) {
     setSelected((current) => checked ? [...current, id] : current.filter((item) => item !== id));
@@ -256,7 +269,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               {canDisableUsers && <Button kind="ghost" size="sm" renderIcon={selectedUsers.every((user) => user.status === "Inactive") ? Security : Locked} onClick={() => setSelectedStatus(selectedUsers.every((user) => user.status === "Inactive") ? "Active" : "Inactive")}>{selectedUsers.every((user) => user.status === "Inactive") ? "Activate" : "Disable"}</Button>}
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Password} onClick={() => action(`Password reset instructions sent to ${selectedUser?.email}.`)}>Reset password</Button>}
               {selected.length === 1 && canManageRoles && <Button kind="ghost" size="sm" renderIcon={UserRole} onClick={() => setDetailTab("Roles")}>Manage roles</Button>}
-              <Button kind="ghost" size="sm" renderIcon={OverflowMenuVertical} onClick={() => action("More actions are available for the current selection.")}>More</Button>
+              <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button>
               <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
               </>}
             </div>

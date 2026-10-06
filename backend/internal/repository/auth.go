@@ -21,7 +21,7 @@ func NewAuthRepository(db DBTX) *AuthRepository { return &AuthRepository{db: db}
 func (r *AuthRepository) FindUserByIdentifier(ctx context.Context, identifier string) (*model.User, error) {
 	query := `SELECT ` + userColumns + `
 		FROM "user"
-		WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1)`
+		WHERE is_current=TRUE AND (LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1))`
 	user, err := scanUser(r.db.QueryRow(ctx, query, strings.TrimSpace(identifier)))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrInvalidCredentials
@@ -37,7 +37,7 @@ func (r *AuthRepository) ListActiveRoleNames(ctx context.Context, userID int64) 
 		SELECT DISTINCT role.role_name
 		FROM user_role
 		JOIN role ON role.id = user_role.role_id
-		WHERE user_role.user_id = $1
+		WHERE role.is_current=TRUE AND user_role.user_id = $1
 			AND user_role.effective_start_date <= CURRENT_TIMESTAMP
 			AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP)
 		ORDER BY role.role_name`

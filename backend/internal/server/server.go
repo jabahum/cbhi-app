@@ -15,7 +15,8 @@ import (
 func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.Server {
 	h := handler.New(db, tokens)
 	mux := http.NewServeMux()
-	protected := middleware.Authenticate(tokens)
+	authenticate := middleware.Authenticate(tokens)
+	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
 	}
@@ -23,7 +24,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	// Configuration resources require the scheme administrator role in addition
 	// to authentication. Handlers retain their organisation access checks.
 	handleSchemeAdmin := func(pattern string, next http.HandlerFunc) {
-		mux.Handle(pattern, protected(middleware.RequireRoles(model.RoleSchemeAdministrator)(next)))
+		mux.Handle(pattern, authenticate(middleware.RequireRoles(model.RoleSchemeAdministrator)(h.RequireCurrentUser(next))))
 	}
 
 	memberAccess := repository.NewMemberRepository(db)
@@ -90,6 +91,28 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	handleProtected("GET /api/v1/policies/{id}/principal-members", h.ListPolicyPrincipals)
 	handleProtected("POST /api/v1/group-members", h.AssignGroupMember)
 	handleProtected("GET /api/v1/auth/me", h.CurrentUser)
+
+	handleSchemeAdmin("DELETE /api/v1/users/{uuid}", h.DeleteResource("users"))
+	handleProtected("DELETE /api/v1/members/{id}", h.DeleteResource("members"))
+	handleProtected("DELETE /api/v1/groups/{id}", h.DeleteResource("groups"))
+	handleSchemeAdmin("DELETE /api/v1/group-types/{id}", h.DeleteResource("group-types"))
+	handleProtected("DELETE /api/v1/group-members/{id}", h.DeleteResource("group-members"))
+	handleSchemeAdmin("DELETE /api/v1/organisations/{id}", h.DeleteResource("organisations"))
+	handleSchemeAdmin("DELETE /api/v1/organisation-types/{id}", h.DeleteResource("organisation-types"))
+	handleSchemeAdmin("DELETE /api/v1/organisation-units/{id}", h.DeleteResource("organisation-units"))
+	handleSchemeAdmin("DELETE /api/v1/locations/{id}", h.DeleteResource("locations"))
+	handleSchemeAdmin("DELETE /api/v1/schemes/{id}", h.DeleteResource("schemes"))
+	handleSchemeAdmin("DELETE /api/v1/policies/{id}", h.DeleteResource("policies"))
+	handleProtected("DELETE /api/v1/policy-members/{id}", h.DeleteResource("policy-members"))
+	handleSchemeAdmin("DELETE /api/v1/policy-services/{id}", h.DeleteResource("policy-services"))
+	handleSchemeAdmin("DELETE /api/v1/policy-premiums/{id}", h.DeleteResource("policy-premiums"))
+	handleSchemeAdmin("DELETE /api/v1/providers/{id}", h.DeleteResource("providers"))
+	handleSchemeAdmin("DELETE /api/v1/provider-services/{id}", h.DeleteResource("provider-services"))
+	handleSchemeAdmin("DELETE /api/v1/services/{id}", h.DeleteResource("services"))
+	handleProtected("DELETE /api/v1/encounters/{id}", h.DeleteResource("encounters"))
+	handleProtected("DELETE /api/v1/service-utilizations/{id}", h.DeleteResource("service-utilizations"))
+	handleSchemeAdmin("DELETE /api/v1/roles/{id}", h.DeleteResource("roles"))
+	handleSchemeAdmin("DELETE /api/v1/relationship-types/{id}", h.DeleteResource("relationship-types"))
 
 	return &http.Server{
 		Addr:              address,

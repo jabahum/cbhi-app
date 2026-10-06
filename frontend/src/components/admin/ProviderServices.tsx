@@ -6,6 +6,7 @@ import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
 import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan, View, Renew } from "@carbon/icons-react";
+import { deleteRecord } from "../../api/delete";
 import { getJSON } from "../../api/client";
 import { listServices, type ServiceOption } from "../../api/resources";
 import "./ProviderServices.css";
@@ -28,6 +29,7 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
  const [activeSection, setActiveSection] = useState("priced-provider-section");
  const [open, setOpen] = useState(false);
  const [saving, setSaving] = useState(false);
+ const [deleting, setDeleting] = useState(false);
  const [mode, setMode] = useState("existing");
  const [selectedID, setSelectedID] = useState<number | null>(null);
  const [statusFilter, setStatusFilter] = useState("all");
@@ -43,6 +45,13 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
   finally { setLoading(false); }
  }, []);
  useEffect(() => { void load(); }, [load]);
+ async function deleteSelected() {
+  if (!selectedID || deleting || !window.confirm("Delete this provider service? Its record will be retained in the database.")) return;
+  setDeleting(true); setError("");
+  try { await deleteRecord("provider-services", selectedID); setSelectedID(null); setSuccess("Provider service deleted."); await load(); }
+  catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete service."); }
+  finally { setDeleting(false); }
+ }
  async function submit(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (saving) return; setFormError(""); setSaving(true);
   const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
@@ -105,6 +114,7 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
   <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
    <span>{selected ? "1 service selected" : "Select a service to view details"}</span>
    <Button kind="ghost" size="sm" renderIcon={Renew} disabled={loading} onClick={() => void load()}>Refresh</Button>
+   {selected && <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button>}
    {selected && <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedID(null)}>×</button>}
   </div>
   <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th><th>Actions</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedID === item.id ? "selected" : ""} onClick={() => setSelectedID(selectedID === item.id ? null : item.id)}>

@@ -23,7 +23,7 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 	var current, deceased bool
 	err := r.db.QueryRow(ctx, `SELECT id, COALESCE(number, ''),
 		CONCAT_WS(' ', first_name, last_name), status, is_current, deceased
-		FROM member WHERE number = $1`, memberNumber).Scan(&result.MemberID, &result.MemberNumber, &result.MemberName, &memberStatus, &current, &deceased)
+		FROM member WHERE is_current=TRUE AND number = $1`, memberNumber).Scan(&result.MemberID, &result.MemberNumber, &result.MemberName, &memberStatus, &current, &deceased)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrMemberNotFound
 	}
@@ -33,11 +33,11 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 	if err := r.db.QueryRow(ctx, `SELECT EXISTS (
 			SELECT 1 FROM service_encounter
 			JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-			WHERE policy_member.member_id = $1 AND service_encounter.encounter_date = $2
+			WHERE service_encounter.is_current=TRUE AND policy_member.member_id = $1 AND service_encounter.encounter_date = $2
 		), EXISTS (
 			SELECT 1 FROM service_encounter
 			JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-			WHERE policy_member.member_id = $1 AND service_encounter.encounter_date = $2
+			WHERE service_encounter.is_current=TRUE AND policy_member.member_id = $1 AND service_encounter.encounter_date = $2
 				AND service_encounter.status = 'IN_PROGRESS'
 		)`, result.MemberID, asOf).Scan(&result.HasEncounterToday, &result.EncounterActive); err != nil {
 		return nil, fmt.Errorf("find member encounter status: %w", err)
@@ -51,11 +51,12 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 		policy.name, policy.effective_date, policy.expiry_date
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
+ JOIN scheme ON scheme.id=policy.scheme_id AND scheme.is_current=TRUE
 		WHERE policy_member.member_id = $1
-			AND LOWER(policy_member.status) = 'active'
+			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= $2
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= $2)
-			AND LOWER(policy.status) = 'active'
+			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active'
 			AND policy.effective_date <= $2
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= $2)
 		ORDER BY policy.effective_date DESC, policy.id DESC`, result.MemberID, asOf)
@@ -103,9 +104,9 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 		JOIN policy_member ON policy_member.policy_id = policy_service.policy_id
 			AND policy_member.member_id = $1
 		WHERE policy_service.policy_id = $2
-			AND LOWER(policy_service.status) = 'active'
-			AND LOWER(service.status) = 'active'
-			AND LOWER(policy_member.status) = 'active'
+			AND policy_service.is_current=TRUE AND LOWER(policy_service.status) = 'active'
+			AND service.is_current=TRUE AND LOWER(service.status) = 'active'
+			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= $3
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= $3)
 			AND policy_member.effective_date + policy_service.waiting_period_days <= $3

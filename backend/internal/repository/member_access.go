@@ -12,7 +12,7 @@ func (r *MemberRepository) CanAccessMember(ctx context.Context, userID, memberID
  JOIN policy p ON p.id=pm.policy_id
  JOIN scheme s ON s.id=p.scheme_id
  JOIN accessible ON accessible.id=s.organisation_unit_id
- WHERE member.is_current=TRUE
+ WHERE member.is_current=TRUE AND pm.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE
  AND (( $2::bigint > 0 AND member.id=$2) OR ($2::bigint=0 AND $3::text<>'' AND member.number=$3))
  )`, userID, memberID, memberNumber).Scan(&allowed)
 	return allowed, err

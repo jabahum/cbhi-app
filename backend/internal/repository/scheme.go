@@ -24,7 +24,7 @@ const schemeOrganisationUnits = `WITH accessible(id) AS (
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
  AND membership.effective_from <= CURRENT_DATE
  AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
- AND unit.status = 'ACTIVE'
+ AND unit.is_current=TRUE AND unit.status = 'ACTIVE'
 ) `
 
 func (r *SchemeRepository) List(ctx context.Context, userID int64) ([]model.Scheme, error) {
@@ -35,12 +35,13 @@ func (r *SchemeRepository) List(ctx context.Context, userID int64) ([]model.Sche
 func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, page, pageSize int) ([]model.Scheme, int64, error) {
 	var total int64
 	if err := r.db.QueryRow(ctx, schemeOrganisationUnits+`SELECT COUNT(*) FROM scheme
- JOIN accessible ON accessible.id = scheme.organisation_unit_id`, userID).Scan(&total); err != nil {
+ JOIN accessible ON accessible.id = scheme.organisation_unit_id WHERE scheme.is_current=TRUE`, userID).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count schemes: %w", err)
 	}
 	rows, err := r.db.Query(ctx, schemeOrganisationUnits+`SELECT `+schemeColumns+` FROM scheme
         JOIN accessible ON accessible.id = scheme.organisation_unit_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = scheme.organisation_unit_id
+		WHERE scheme.is_current=TRUE
 		ORDER BY scheme.name, scheme.id LIMIT $2 OFFSET $3`, userID, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list schemes: %w", err)
@@ -109,7 +110,7 @@ func (r *SchemeRepository) Update(ctx context.Context, userID int64, item *model
  UPDATE scheme SET scheme_code=$3, name=$4, scheme_type=$5, description=$6,
  registration_number=$7, start_date=$8, end_date=$9, status=$10, is_active=$11,
  organisation_unit_id=$12
- WHERE id=$2 AND organisation_unit_id IN (SELECT id FROM accessible)
+ WHERE is_current=TRUE AND id=$2 AND organisation_unit_id IN (SELECT id FROM accessible)
  AND $12 IN (SELECT id FROM accessible)
  RETURNING *
  ) SELECT `+schemeColumns+` FROM changed AS scheme

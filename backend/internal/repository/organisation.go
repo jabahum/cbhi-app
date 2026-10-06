@@ -22,7 +22,7 @@ func (r *OrganisationRepository) List(ctx context.Context) ([]model.Organisation
 
 func (r *OrganisationRepository) ListPage(ctx context.Context, page, pageSize int) ([]model.Organisation, int64, error) {
 	var total int64
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM organization`).Scan(&total); err != nil {
+	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM organization WHERE is_current=TRUE`).Scan(&total); err != nil {
 		return nil, 0, fmt.Errorf("count organisations: %w", err)
 	}
 	rows, err := r.db.Query(ctx, `SELECT organization.id, organization.code, organization.name,
@@ -31,6 +31,7 @@ func (r *OrganisationRepository) ListPage(ctx context.Context, page, pageSize in
 		organization.phone_number, organization.email, organization.registration_date,
 		organization.created_by, organization.created_at
 		FROM organization JOIN organisation_type ON organisation_type.id = organization.type_id
+		WHERE organization.is_current=TRUE
 		ORDER BY organization.name, organization.id LIMIT $1 OFFSET $2`, pageSize, (page-1)*pageSize)
 	if err != nil {
 		return nil, 0, fmt.Errorf("list organisations: %w", err)
@@ -80,7 +81,7 @@ func (r *OrganisationRepository) Create(ctx context.Context, item *model.Organis
 }
 
 func (r *OrganisationRepository) ListTypes(ctx context.Context) ([]model.OrganisationType, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, code, name FROM organisation_type ORDER BY name`)
+	rows, err := r.db.Query(ctx, `SELECT id, code, name FROM organisation_type WHERE is_current=TRUE ORDER BY name`)
 	if err != nil {
 		return nil, fmt.Errorf("list organisation types: %w", err)
 	}

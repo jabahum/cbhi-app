@@ -39,7 +39,7 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
  WHEN 'SEMI_ANNUALLY' THEN INTERVAL '6 months' WHEN 'ANNUALLY' THEN INTERVAL '1 year'
  END - INTERVAL '1 day')::date, expiry_date, $3::date),
  $4::numeric > premium_amount * (1 + $5::bigint), max_dependants
- FROM policy_premium WHERE policy_id=$1 AND UPPER(status)='ACTIVE'
+ FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND UPPER(status)='ACTIVE'
  AND effective_date <= $2::date AND (expiry_date IS NULL OR expiry_date >= $2::date)
  AND UPPER(payment_frequency) IN ('MONTHLY','QUARTERLY','SEMI_ANNUALLY','ANNUALLY')
  ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.DependantsCovered).Scan(&premiumID, &amount, &end, &overpayment, &maxDependants)

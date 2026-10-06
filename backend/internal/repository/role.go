@@ -15,7 +15,7 @@ type RoleRepository struct{ db DBTX }
 func NewRoleRepository(db DBTX) *RoleRepository { return &RoleRepository{db: db} }
 
 func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
-	const query = `SELECT id, role_name FROM role ORDER BY role_name`
+	const query = `SELECT id, role_name FROM role WHERE is_current=TRUE ORDER BY role_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list roles: %w", err)
@@ -36,7 +36,7 @@ func (r *RoleRepository) List(ctx context.Context) ([]model.Role, error) {
 }
 
 func (r *RoleRepository) ListActiveByUser(ctx context.Context) (map[int64][]string, error) {
-	const query = `SELECT user_role.user_id, role.role_name FROM user_role JOIN role ON role.id = user_role.role_id WHERE user_role.effective_start_date <= CURRENT_TIMESTAMP AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP) ORDER BY user_role.user_id, user_role.is_primary DESC, role.role_name`
+	const query = `SELECT user_role.user_id, role.role_name FROM user_role JOIN role ON role.id = user_role.role_id WHERE role.is_current=TRUE AND user_role.effective_start_date <= CURRENT_TIMESTAMP AND (user_role.effective_end_date IS NULL OR user_role.effective_end_date > CURRENT_TIMESTAMP) ORDER BY user_role.user_id, user_role.is_primary DESC, role.role_name`
 	rows, err := r.db.Query(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("list active roles by user: %w", err)
@@ -68,7 +68,7 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var userID int64
-	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrUserNotFound
 	} else if err != nil {
 		return fmt.Errorf("find user for roles: %w", err)
@@ -76,7 +76,7 @@ func (r *RoleRepository) ReplaceActive(ctx context.Context, userUUID pgtype.UUID
 	roleIDs := make([]int64, 0, len(roleNames))
 	for _, roleName := range roleNames {
 		var roleID int64
-		if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+		if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 			return ErrRoleNotFound
 		} else if err != nil {
 			return fmt.Errorf("find role %q: %w", roleName, err)
@@ -108,12 +108,12 @@ func (r *RoleRepository) AssignPrimary(ctx context.Context, userUUID pgtype.UUID
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	var userID, roleID int64
-	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM "user" WHERE is_current=TRUE AND uuid = $1`, userUUID).Scan(&userID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrUserNotFound
 	} else if err != nil {
 		return fmt.Errorf("find user for role assignment: %w", err)
 	}
-	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE is_current=TRUE AND role_name = $1`, roleName).Scan(&roleID); errors.Is(err, pgx.ErrNoRows) {
 		return ErrRoleNotFound
 	} else if err != nil {
 		return fmt.Errorf("find assigned role: %w", err)

@@ -31,7 +31,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	// Lock the member before checking and inserting. This serializes concurrent
 	// start requests for the same member and prevents double-click duplicates.
 	var memberID int64
-	err = tx.QueryRow(ctx, `SELECT id FROM member WHERE number = $1 FOR UPDATE`, input.MemberNumber).Scan(&memberID)
+	err = tx.QueryRow(ctx, `SELECT id FROM member WHERE is_current=TRUE AND number = $1 FOR UPDATE`, input.MemberNumber).Scan(&memberID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoActivePolicyEnrollment
 	}
@@ -42,7 +42,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM service_encounter
 		JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-		WHERE policy_member.member_id = $1 AND service_encounter.encounter_date = CURRENT_DATE
+		WHERE service_encounter.is_current=TRUE AND policy_member.member_id = $1 AND service_encounter.encounter_date = CURRENT_DATE
 	)`, memberID).Scan(&duplicate); err != nil {
 		return nil, fmt.Errorf("check existing encounter: %w", err)
 	}
@@ -56,12 +56,12 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
 		JOIN member ON member.id = policy_member.member_id
-		WHERE policy_member.member_id = $1 AND policy.id = $2
+		WHERE scheme.is_current=TRUE AND policy_member.member_id = $1 AND policy.id = $2
 			AND LOWER(member.status) = 'active' AND member.is_current = TRUE AND member.deceased = FALSE
-			AND LOWER(policy_member.status) = 'active'
+			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= CURRENT_DATE
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= CURRENT_DATE)
-			AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
+			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= CURRENT_DATE)
 		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID).
 		Scan(&policyMemberID, &organisationID)
@@ -76,7 +76,7 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	var providerName string
 	err = tx.QueryRow(ctx, `SELECT provider.id, organisation_unit_hierrachy.org_unit_name
 		FROM provider JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = provider.organisation_unit_id
-		WHERE provider.organisation_unit_id = $1 AND LOWER(provider.status) = 'active'
+		WHERE provider.organisation_unit_id = $1 AND provider.is_current=TRUE AND LOWER(provider.status) = 'active'
 		ORDER BY CASE WHEN LOWER(provider.accreditation_status) = 'accredited' THEN 0 ELSE 1 END,
 			provider.id LIMIT 1`, organisationID).Scan(&providerID, &providerName)
 	if errors.Is(err, pgx.ErrNoRows) {

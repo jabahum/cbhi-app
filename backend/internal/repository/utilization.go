@@ -32,7 +32,7 @@ func (r *EncounterRepository) CurrentByMember(ctx context.Context, memberNumber 
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN provider ON provider.id = service_encounter.provider_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = provider.organisation_unit_id
-		WHERE member.number = $1 AND service_encounter.encounter_date = CURRENT_DATE
+		WHERE member.is_current=TRUE AND service_encounter.is_current=TRUE AND member.number = $1 AND service_encounter.encounter_date = CURRENT_DATE
 		ORDER BY CASE service_encounter.status WHEN 'IN_PROGRESS' THEN 0 ELSE 1 END,
 			service_encounter.started_at DESC LIMIT 1`, memberNumber).Scan(
 		&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
@@ -63,7 +63,7 @@ func (r *EncounterRepository) ListByMember(ctx context.Context, memberNumber str
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN provider ON provider.id = service_encounter.provider_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = provider.organisation_unit_id
-		WHERE member.number = $1
+		WHERE member.is_current=TRUE AND service_encounter.is_current=TRUE AND member.number = $1
 		ORDER BY service_encounter.encounter_date DESC, service_encounter.started_at DESC`, memberNumber)
 	if err != nil {
 		return nil, fmt.Errorf("list member encounters: %w", err)
@@ -99,7 +99,7 @@ func (r *EncounterRepository) Invoice(ctx context.Context, encounterID int64) (*
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN provider ON provider.id = service_encounter.provider_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = provider.organisation_unit_id
-		WHERE service_encounter.id = $1`, encounterID).Scan(
+		WHERE service_encounter.is_current=TRUE AND service_encounter.id = $1`, encounterID).Scan(
 		&item.ID, &item.EncounterNumber, &item.PolicyMemberID, &item.ProviderID,
 		&item.ProviderName, &item.EncounterType, &item.EncounterDate, &item.StartedAt,
 		&item.CompletedAt, &item.Status, &item.Notes, &item.CreatedAt, &item.CreatedBy,
@@ -132,7 +132,7 @@ func (r *EncounterRepository) ListUtilization(ctx context.Context, encounterID i
 		service_utilization.status, service_utilization.notes, service_utilization.created_at,
 		service_utilization.created_by FROM service_utilization
 		JOIN service ON service.id = service_utilization.service_id
-		WHERE service_utilization.encounter_id = $1 ORDER BY service_utilization.created_at, service_utilization.id`, encounterID)
+		WHERE service_utilization.is_current=TRUE AND service_utilization.encounter_id = $1 ORDER BY service_utilization.created_at, service_utilization.id`, encounterID)
 	if err != nil {
 		return nil, fmt.Errorf("list service utilization: %w", err)
 	}
@@ -166,7 +166,7 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 	var policyID, memberID int64
 	if err := tx.QueryRow(ctx, `SELECT service_encounter.status, policy_member.policy_id, policy_member.member_id
 		FROM service_encounter JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-		WHERE service_encounter.id = $1 FOR UPDATE`, input.EncounterID).Scan(&status, &policyID, &memberID); errors.Is(err, pgx.ErrNoRows) {
+		WHERE service_encounter.is_current=TRUE AND service_encounter.id = $1 FOR UPDATE`, input.EncounterID).Scan(&status, &policyID, &memberID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrEncounterNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("lock encounter: %w", err)
@@ -187,8 +187,8 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 		JOIN policy_member ON policy_member.policy_id = policy_service.policy_id
 		JOIN service_encounter ON service_encounter.policy_member_id = policy_member.id
 		WHERE policy_service.id = $1 AND policy_service.policy_id = $2
-			AND service_encounter.id = $3 AND LOWER(policy_service.status) = 'active'
-			AND LOWER(service.status) = 'active'
+			AND service_encounter.id = $3 AND policy_service.is_current=TRUE AND LOWER(policy_service.status) = 'active'
+			AND service.is_current=TRUE AND LOWER(service.status) = 'active'
 			AND policy_member.effective_date + policy_service.waiting_period_days <= CURRENT_DATE`, input.PolicyServiceID, policyID, input.EncounterID).
 		Scan(&serviceID, &coverage, &copayment, &quantityLimit, &amountLimit, &authorizationRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
@@ -211,7 +211,7 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 		FROM service_utilization
 		JOIN service_encounter ON service_encounter.id = service_utilization.encounter_id
 		JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-		WHERE service_utilization.policy_service_id = $1 AND policy_member.member_id = $2
+		WHERE service_utilization.is_current=TRUE AND service_encounter.is_current=TRUE AND service_utilization.policy_service_id = $1 AND policy_member.member_id = $2
 			AND service_utilization.status <> 'CANCELLED'`, input.PolicyServiceID, memberID).
 		Scan(&usedQuantity, &usedAmount); err != nil {
 		return nil, fmt.Errorf("calculate service usage: %w", err)
@@ -253,7 +253,7 @@ func (r *EncounterRepository) SetStatus(ctx context.Context, encounterID int64, 
 	var memberNumber string
 	err := r.db.QueryRow(ctx, `UPDATE service_encounter SET status = $2::varchar,
 		completed_at = CASE WHEN $2::varchar = 'COMPLETED' THEN CURRENT_TIMESTAMP ELSE completed_at END,
-		updated_at = CURRENT_TIMESTAMP, updated_by = $3 WHERE id = $1 AND status = 'IN_PROGRESS'
+		updated_at = CURRENT_TIMESTAMP, updated_by = $3 WHERE is_current=TRUE AND id = $1 AND status = 'IN_PROGRESS'
 		RETURNING (SELECT member.number FROM policy_member JOIN member ON member.id = policy_member.member_id WHERE policy_member.id = service_encounter.policy_member_id)`, encounterID, status, updatedBy).Scan(&memberNumber)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrEncounterNotInProgress
@@ -271,8 +271,8 @@ var ErrProviderTariffUnavailable = errors.New("no current service cost is config
 const encounterTariff = ` FROM provider_service tariff
  JOIN provider ON provider.id=tariff.provider_id
  JOIN service_encounter encounter ON encounter.provider_id=provider.id
- WHERE encounter.id=$1 AND tariff.service_id=$2
- AND LOWER(provider.status)='active' AND LOWER(tariff.status)='active'
+ WHERE encounter.is_current=TRUE AND tariff.is_current=TRUE AND provider.is_current=TRUE AND encounter.id=$1 AND tariff.service_id=$2
+ AND provider.is_current=TRUE AND LOWER(provider.status)='active' AND LOWER(tariff.status)='active'
  AND tariff.effective_from<=CURRENT_DATE
  AND (tariff.effective_to IS NULL OR tariff.effective_to>=CURRENT_DATE)
  ORDER BY tariff.effective_from DESC,tariff.id DESC LIMIT 1 `
@@ -291,11 +291,11 @@ func (r *EncounterRepository) ServiceOptions(ctx context.Context, encounterID in
  JOIN service s ON s.id=ps.service_id
  JOIN LATERAL (SELECT tariff.service_cost FROM provider_service tariff
  JOIN provider p ON p.id=tariff.provider_id
- WHERE tariff.provider_id=e.provider_id AND tariff.service_id=s.id
+ WHERE tariff.is_current=TRUE AND p.is_current=TRUE AND tariff.provider_id=e.provider_id AND tariff.service_id=s.id
  AND LOWER(p.status)='active' AND LOWER(tariff.status)='active'
  AND tariff.effective_from<=CURRENT_DATE AND (tariff.effective_to IS NULL OR tariff.effective_to>=CURRENT_DATE)
  ORDER BY tariff.effective_from DESC,tariff.id DESC LIMIT 1) price ON TRUE
- WHERE e.id=$1 AND e.status='IN_PROGRESS' AND LOWER(ps.status)='active' AND LOWER(s.status)='active'
+ WHERE e.is_current=TRUE AND pm.is_current=TRUE AND ps.is_current=TRUE AND s.is_current=TRUE AND e.id=$1 AND e.status='IN_PROGRESS' AND LOWER(ps.status)='active' AND LOWER(s.status)='active'
  AND pm.effective_date+ps.waiting_period_days<=CURRENT_DATE
  ORDER BY s.service_name,ps.id`, encounterID)
 	if err != nil {

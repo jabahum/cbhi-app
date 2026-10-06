@@ -35,14 +35,14 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 	var schemeCode string
 	if err := tx.QueryRow(ctx, `SELECT scheme.scheme_code
 		FROM policy JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy.id = $1`, item.PolicyID).Scan(&schemeCode); err != nil {
+		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, item.PolicyID).Scan(&schemeCode); err != nil {
 		return nil, fmt.Errorf("resolve policy numbering codes: %w", err)
 	}
 	if !item.IsPrincipal {
 		var valid bool
 		if item.PrincipalPolicyMemberID != nil {
 			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
-				WHERE id = $1 AND policy_id = $2 AND is_principal = TRUE)`,
+				WHERE is_current=TRUE AND id = $1 AND policy_id = $2 AND is_principal = TRUE)`,
 				*item.PrincipalPolicyMemberID, item.PolicyID).Scan(&valid)
 		}
 		if err != nil {
@@ -82,7 +82,7 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 	if err := tx.QueryRow(ctx, `UPDATE member SET
 		number = CASE WHEN COALESCE(number, '') = '' THEN $2 ELSE number END,
 		updated_by = $3, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $1 RETURNING COALESCE(number, '')`, created.MemberID,
+		WHERE is_current=TRUE AND id = $1 RETURNING COALESCE(number, '')`, created.MemberID,
 		generatedNumber, created.CreatedBy).Scan(&created.MemberNumber); err != nil {
 		return nil, fmt.Errorf("assign enrolled member number: %w", err)
 	}
@@ -102,7 +102,7 @@ func (r *PolicyMemberRepository) ListPrincipals(ctx context.Context, policyID in
 	rows, err := r.db.Query(ctx, `SELECT policy_member.id, member.id,
 		COALESCE(member.number, ''), CONCAT_WS(' ', member.first_name, member.last_name)
 		FROM policy_member JOIN member ON member.id = policy_member.member_id
-		WHERE policy_member.policy_id = $1 AND policy_member.is_principal = TRUE
+		WHERE policy_member.is_current=TRUE AND member.is_current=TRUE AND policy_member.policy_id = $1 AND policy_member.is_principal = TRUE
 			AND LOWER(policy_member.status) = 'active'
 		ORDER BY member.first_name, member.last_name`, policyID)
 	if err != nil {
@@ -129,7 +129,7 @@ func (r *PolicyMemberRepository) ListByMember(ctx context.Context, memberID int6
 		scheme.name, policy_member.dependants_covered FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy_member.member_id = $1
+		WHERE policy_member.is_current=TRUE AND policy.is_current=TRUE AND scheme.is_current=TRUE AND policy_member.member_id = $1
 		ORDER BY policy_member.effective_date DESC, policy_member.id DESC`, memberID)
 	if err != nil {
 		return nil, fmt.Errorf("list member policy enrollments: %w", err)
@@ -154,8 +154,8 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	var hasDependants bool
 	if err := r.db.QueryRow(ctx, `SELECT policy_id, EXISTS (
 		SELECT 1 FROM policy_member dependant
-		WHERE dependant.principal_policy_member_id = policy_member.id
-	) FROM policy_member WHERE id = $1`, item.ID).Scan(&currentPolicyID, &hasDependants); errors.Is(err, pgx.ErrNoRows) {
+		WHERE dependant.is_current=TRUE AND dependant.principal_policy_member_id = policy_member.id
+	) FROM policy_member WHERE is_current=TRUE AND id = $1`, item.ID).Scan(&currentPolicyID, &hasDependants); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
@@ -167,7 +167,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		var valid bool
 		if item.PrincipalPolicyMemberID != nil {
 			if err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
-				WHERE id = $1 AND id <> $2 AND policy_id = $3 AND is_principal = TRUE)`,
+				WHERE is_current=TRUE AND id = $1 AND id <> $2 AND policy_id = $3 AND is_principal = TRUE)`,
 				*item.PrincipalPolicyMemberID, item.ID, item.PolicyID).Scan(&valid); err != nil {
 				return nil, fmt.Errorf("validate principal policy member: %w", err)
 			}
@@ -180,7 +180,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 	err := r.db.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
 		principal_policy_member_id = $3, is_principal = $4, effective_date = $5,
 		expiry_date = $6, status = $7, policy_id = $8, updated_by = $9,
-		updated_at = CURRENT_TIMESTAMP WHERE id = $1
+		updated_at = CURRENT_TIMESTAMP WHERE is_current=TRUE AND id = $1
 	RETURNING id, member_id, relationship_type, principal_policy_member_id,
 		is_principal, effective_date, expiry_date, status, policy_id, created_at,
 		created_by, dependants_covered`, item.ID, item.RelationshipType, item.PrincipalPolicyMemberID,
@@ -203,7 +203,7 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 }
 
 func (r *PolicyMemberRepository) ListRelationshipTypes(ctx context.Context) ([]model.RelationshipType, error) {
-	rows, err := r.db.Query(ctx, `SELECT id, code, description, status FROM relationship_type WHERE LOWER(status) = 'active' ORDER BY code`)
+	rows, err := r.db.Query(ctx, `SELECT id, code, description, status FROM relationship_type WHERE is_current=TRUE AND LOWER(status) = 'active' ORDER BY code`)
 	if err != nil {
 		return nil, fmt.Errorf("list relationship types: %w", err)
 	}

@@ -1,3 +1,4 @@
+import { deleteRecord } from "../../api/delete";
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
@@ -63,6 +64,14 @@ export function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }:
     finally { setSaving(false); }
   }
 
+  async function deleteEnrollment() {
+    if (!selected || saving || !window.confirm("Delete this enrollment? Its record will be retained in the database.")) return;
+    setSaving(true); setError("");
+    try { await deleteRecord("policy-members", selected.id); onUpdated(); }
+    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete enrollment."); }
+    finally { setSaving(false); }
+  }
+
   const selectablePrincipals = principals.filter((item) => item.member_id !== member.id);
   const formKey = creating ? "new" : String(selected?.id ?? "none");
 
@@ -82,6 +91,7 @@ export function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }:
       {!principal && <><Select id="edit-enrollment-principal-member" name="principal_policy_member_id" labelText="Principal member" disabled={!selectedPolicy || loadingPrincipals} defaultValue={selected?.principal_policy_member_id ? String(selected.principal_policy_member_id) : ""} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : selectablePrincipals.length ? "Select principal member" : "No principal member enrolled in this package"} />{selectablePrincipals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="edit-enrollment-relationship" name="relationship_type" labelText="Relationship to principal" defaultValue={selected?.relationship_type ? String(selected.relationship_type) : ""} required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       <Select id="edit-enrollment-status" name="status" labelText="Status" defaultValue={selected?.status ?? "active"} required><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /><SelectItem value="suspended" text="Suspended" /></Select>
       {!creating && selected?.is_principal && <TextInput id="enrollment-covered-dependants" labelText="Dependants covered" value={String(selected.dependants_covered ?? 0)} readOnly />}
+      {!creating && selected && <Button type="button" kind="danger--ghost" disabled={saving} onClick={() => void deleteEnrollment()}>Delete enrollment</Button>}
       <Button type="submit" renderIcon={creating ? UserFollow : Save} disabled={saving || loading || !selectedPolicy || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))}>{saving ? "Saving…" : creating ? "Enroll member" : "Save enrollment"}</Button>
     </form>
   </div>;
