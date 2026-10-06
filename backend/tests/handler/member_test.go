@@ -191,3 +191,29 @@ func TestListMembersRequiresAuthentication(t *testing.T) {
 		t.Fatalf("got %d", w.Code)
 	}
 }
+
+// Registration ownership must come from authentication, not client input.
+type memberRegistrationTokenStub struct{}
+
+func (memberRegistrationTokenStub) Verify(string) (model.Principal, error) {
+	return model.Principal{UserID: 7, Username: "registrar"}, nil
+}
+
+func TestRegisterMemberUsesAuthenticatedCreator(t *testing.T) {
+	registrar := &memberRegistrarStub{}
+	h := handler.NewWithMemberRegistrar(registrar)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/members/register", strings.NewReader(`{
+ "first_name":"Alice","last_name":"Test","date_of_birth":"2000-01-01",
+ "created_by":"another-user","status":"active",
+ "address":{"address_type_code":"HOME","status":"active","effective_start_date":"2026-08-13T10:00:00+03:00"}
+ }`))
+	request.Header.Set("Authorization", "Bearer test")
+	response := httptest.NewRecorder()
+	middleware.Authenticate(memberRegistrationTokenStub{})(http.HandlerFunc(h.RegisterMember)).ServeHTTP(response, request)
+	if response.Code != http.StatusCreated {
+		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
+	}
+	if registrar.registration.Member.CreatedBy != "registrar" {
+		t.Fatalf("creator = %q, want authenticated registrar", registrar.registration.Member.CreatedBy)
+	}
+}

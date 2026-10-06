@@ -5,7 +5,7 @@ import { RegistrationModal } from "../layout/Registration";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, OverflowMenu, OverflowMenuItem, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, OverflowMenuVertical, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
-import { listGroups, listMembers, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage } from "../../api/resources";
+import { listGroups, listMembers, listMemberPolicyEnrollments, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage } from "../../api/resources";
 import { GroupCreatePanel } from "./GroupCreatePanel";
 import { GroupEditPanel } from "./GroupEditPanel";
 import { MemberCreatePanel } from "./MemberCreatePanel";
@@ -24,7 +24,7 @@ type ResourceName = "Members" | "Groups" | "Organisations" | "Schemes" | "Polici
 type Row = Record<string, unknown> & { id: number };
 
 const configs: Record<ResourceName, { description: string; columns: [string, string][]; icon: typeof Group; action: string }> = {
-  Members: { description: "View enrolled CBHI members and manage member registrations.", icon: UserMultiple, action: "Add member", columns: [["number", "Member number"], ["name", "Full name"], ["gender", "Sex"], ["phone", "Phone"], ["group_name", "Group"], ["scheme_name", "Scheme"], ["organisation_name", "Organisation"]] },
+  Members: { description: "View registered CBHI members and manage package enrollments.", icon: UserMultiple, action: "Add member", columns: [["number", "Member number"], ["name", "Full name"], ["gender", "Sex"], ["phone", "Phone"], ["group_name", "Group"], ["scheme_name", "Scheme"], ["organisation_name", "Organisation"]] },
   Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_number", "Group number"], ["group_name", "Group name"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
   Organisations: { description: "View facilities participating in the CBHI programme.", icon: Group, action: "Add facility", columns: [["code", "Code"], ["name", "Facility"], ["type_name", "Type"], ["phone_number", "Phone"], ["email", "Email"]] },
   Schemes: { description: "Manage insurance schemes under participating facilities.", icon: Plan, action: "Add scheme", columns: [["scheme_code", "Scheme code"], ["name", "Scheme"], ["scheme_type", "Type"], ["organisation_name", "Facility"]] },
@@ -53,6 +53,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [editing, setEditing] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [editingEnrollment, setEditingEnrollment] = useState(false);
+  const [enrolledMemberID, setEnrolledMemberID] = useState<number | null>(null);
   const [addingDependant, setAddingDependant] = useState(false);
   const [assigningGroup, setAssigningGroup] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -94,6 +95,20 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const singular = resource === "Organisations" ? "facility" : resource === "Policies" ? "package" : resource.toLowerCase().replace(/s$/, "");
   const selectedRows = rows.filter((row) => selected.includes(row.id));
   const selectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
+  const selectedMemberID = resource === "Members" ? selectedRow?.id : undefined;
+  const hasEnrollment = selectedMemberID !== undefined && enrolledMemberID === selectedMemberID;
+
+  useEffect(() => {
+    let cancelled = false;
+    setEnrolledMemberID(null);
+    if (selectedMemberID !== undefined) {
+      listMemberPolicyEnrollments(selectedMemberID)
+        .then((enrollments) => { if (!cancelled && enrollments.length > 0) setEnrolledMemberID(selectedMemberID); })
+        .catch((cause: Error) => { if (!cancelled) setError(cause.message); });
+    }
+    return () => { cancelled = true; };
+  }, [selectedMemberID, rows]);
+
   const allVisibleSelected = visible.length > 0 && visible.every((row) => selected.includes(row.id));
   const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes"].includes(resource);
 
@@ -134,7 +149,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Schemes" && schemePackages && <PolicyCreatePanel key={schemePackages.id} scheme={schemePackages} createdBy={createdBy} onClose={() => setSchemePackages(null)} onCreated={() => { setSchemePackages(null); setPackagesRevision((value) => value + 1); setNotice("Package created successfully."); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && creating} onClose={() => setCreating(false)} size="lg">
-      <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully and assigned a member number."); load(); }} />
+      <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully."); load(); }} />
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && creating} onClose={() => setCreating(false)} size="md">
       <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />
@@ -158,9 +173,12 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {selectedRow && <GroupEditPanel group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="memberEdit" open={resource === "Members" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="lg">
-      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onAddDependant={() => { setEditing(false); setAddingDependant(true); }} onEditEnrollment={() => { setEditing(false); setEditingEnrollment(true); }} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
+      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onAddDependant={() => { setEditing(false); setAddingDependant(true); }} onEditEnrollment={hasEnrollment ? () => { setEditing(false); setEditingEnrollment(true); } : undefined} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
     </RegistrationModal>
-    <RegistrationModal layout="edit" open={resource === "Members" && editingEnrollment && Boolean(selectedRow)} onClose={() => setEditingEnrollment(false)} size="md">
+    <RegistrationModal layout="edit" open={resource === "Members" && enrolling && Boolean(selectedRow)} onClose={() => setEnrolling(false)} size="md" aria-label="Enroll member in package">
+      {resource === "Members" && enrolling && selectedRow && <PolicyMemberEnrollPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setEnrolling(false)} onEnrolled={() => { setEnrolling(false); setNotice("Member enrolled in package successfully."); load(); }} />}
+    </RegistrationModal>
+    <RegistrationModal layout="edit" open={resource === "Members" && editingEnrollment && hasEnrollment} onClose={() => setEditingEnrollment(false)} size="md">
       {selectedRow && <PolicyMemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && addingDependant && Boolean(selectedRow)} onClose={() => setAddingDependant(false)} size="lg">
@@ -174,7 +192,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Schemes" && selectedRow && <><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setSchemePackages({ id: selectedRow.id, name: String(selectedRow.name) })}>Add package</Button></>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setEnrolling(true); setEditing(false); setEditingEnrollment(false); }}>Enroll in package</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}
-      {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
+      {resource === "Members" && hasEnrollment && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}
       <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button>
       {resource === "Groups" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Opening member assignment transaction.", true)}>Add members</Button>}
@@ -182,7 +200,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}
       <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
     </>}</div>}
-        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && (usesPersistentActions ? <th aria-label="Row selection" /> : <th><Checkbox id={`${resource}-all`} labelText="Select all" hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>)}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}{managed && <th>Actions</th>}</tr></thead><tbody>{visible.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}{managed && <td onClick={(event) => event.stopPropagation()}>{resource === "Schemes" ? <OverflowMenu ariaLabel={`Actions for ${String(row.name)}`} iconDescription={`Actions for ${String(row.name)}`} size="sm" flipped>
+        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && (usesPersistentActions ? <th aria-label="Row selection" /> : <th><Checkbox id={`${resource}-all`} labelText="Select all" hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>)}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}{managed && <th>Actions</th>}</tr></thead><tbody>{visible.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}{managed && <td onClick={(event) => event.stopPropagation()}>{resource === "Schemes" ? <OverflowMenu ariaLabel={`Actions for ${String(row.name)}`} iconDescription={`Actions for ${String(row.name)}`} size="sm" flipped>
           <OverflowMenuItem itemText="Edit" onClick={() => { setSelected([row.id]); setSchemePackages(null); setEditing(true); }} />
           <OverflowMenuItem isDelete itemText="Delete" disabled={deleting} onClick={() => void deleteRows([row])} />
           <OverflowMenuItem itemText="Add package" onClick={() => { setSelected([row.id]); setEditing(false); setSchemePackages({ id: row.id, name: String(row.name) }); }} />
@@ -190,8 +208,8 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
         {loading && <div className="resource-empty"><Icon size={28} /><p>Loading {displayResource.toLowerCase()} from the database…</p></div>}
         {!loading && !error && visible.length === 0 && <div className="resource-empty"><Icon size={28} /><p>No {displayResource.toLowerCase()} found.</p></div>}
       </div>
-      {managed && <aside className={`resource-context${(editing && !["Members", "Groups", "Policies", "Schemes"].includes(resource)) || enrolling ? " creating" : ""}`}>
-        {resource === "Members" && enrolling && selectedRow ? <PolicyMemberEnrollPanel member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setEnrolling(false)} onEnrolled={() => { setEnrolling(false); setNotice("Member enrolled in package successfully."); load(); }} /> : selectedRow ? <>
+      {managed && <aside className={`resource-context${(editing && !["Members", "Groups", "Policies", "Schemes"].includes(resource)) ? " creating" : ""}`}>
+        {selectedRow ? <>
           <header><h2>{String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
           <div className="resource-context-icon"><Icon size={28} /></div>
           <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(selectedRow[key] ?? "—")}</dd></div>)}</dl>

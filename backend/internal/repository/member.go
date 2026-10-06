@@ -95,17 +95,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
             affiliation.scheme_name, affiliation.organisation_name
         FROM member
-        JOIN LATERAL (
-          SELECT s.name AS scheme_name, unit.org_unit_name AS organisation_name
-          FROM policy_member pm
-          JOIN policy p ON p.id=pm.policy_id
-          JOIN scheme s ON s.id=p.scheme_id
-          JOIN organisation_unit_hierrachy unit ON unit.id=s.organisation_unit_id
-          WHERE pm.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE AND pm.member_id=member.id AND LOWER(pm.status)='active'
-          AND unit.status='ACTIVE'
-          AND EXISTS (SELECT 1 FROM accessible WHERE accessible.id=unit.id)
-          ORDER BY pm.id DESC LIMIT 1
-        ) affiliation ON TRUE
+        `+memberAffiliation+`
 		WHERE member.is_current = TRUE
 			AND ($2::text IS NULL OR CONCAT_WS(' ', first_name, last_name) ILIKE '%' || $2 || '%')
 			AND ($3::text IS NULL OR primary_phone_number ILIKE '%' || $3 || '%'

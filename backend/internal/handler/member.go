@@ -297,6 +297,10 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		PolicyEnrollment: policyEnrollment,
 	}
 
+	if actor, ok := middleware.PrincipalFromContext(r.Context()); ok {
+		registration.Member.CreatedBy = actor.Username
+	}
+
 	member, err := h.members.Register(r.Context(), registration)
 	if writeEnrollmentPaymentError(w, err) {
 		return
