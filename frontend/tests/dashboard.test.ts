@@ -22,9 +22,10 @@ test('invalid cyclic parent links terminate safely', () => {
  assert.equal(belongsTo(3,1,cycle),false);
 });
 test('rates use summed numerators and denominators, including empty cohorts', () => {
- const row = (active:number,service_users:number):DashboardMetric => ({unit_id:4,enrolled:active,active,service_users,premiums:100,service_costs:20,cohort:0,retained:0,trend:[]});
+ const row = (active:number,service_users:number):DashboardMetric => ({unit_id:4,registered:active+5,enrolled:active,active,service_users,premiums:100,service_costs:20,cohort:0,retained:0,trend:[]});
  const sum=summarize([row(10,8),row(90,9)]);
  assert.equal(percent(sum.users,sum.active),'17%');
+ assert.equal(sum.registered,110);
  assert.equal(sum.premiums,200);
  assert.equal(sum.costs,40);
  assert.equal(percent(0,0),'—');

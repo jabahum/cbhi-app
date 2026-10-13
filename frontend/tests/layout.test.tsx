@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { DashboardPage } from '../src/components/admin/DashboardPage';
 import { AppLayout } from '../src/components/layout/AppLayout';
 import { FormSection, FormNavigation, RegistrationHeader, RegistrationForm, FormActions } from '../src/components/layout/Registration';
 import { ListPage, PageHeading } from '../src/components/layout/ListPage';
@@ -37,4 +38,15 @@ test('list pages share existing CSS hooks', () => {
  const html = renderToStaticMarkup(h(ListPage, null, h(PageHeading, null, h('h1', null, 'Services'))));
  assert.match(html, /resource-browser/);
  assert.match(html, /users-heading/);
+});
+
+test('dashboard overview renders the membership cascade and unavailable reports without sample totals', () => {
+ const html = renderToStaticMarkup(h(DashboardPage, { accountName: 'reporter', onNavigate: () => {} }));
+ assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 8);
+ for (const title of ['Membership cascade', 'Enrollment trend', 'Regional enrollment', 'Enrollment status', 'Financial performance']) assert.ok(html.includes(title), title);
+ assert.match(html, /Demographic breakdown is not available/);
+ assert.match(html, /Claims totals and trends are not available/);
+ assert.match(html, /class="overview-export" disabled/);
+ assert.match(html, /aria-busy="true"/);
+ assert.doesNotMatch(html, /<strong>0<\/strong>/);
 });

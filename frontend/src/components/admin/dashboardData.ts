@@ -16,7 +16,7 @@ export function hierarchyMatcher(units: OrganisationUnit[]) {
   };
 }
 export function summarize(metrics: DashboardMetric[]) {
-  return metrics.reduce((sum, row) => ({ enrolled: sum.enrolled + row.enrolled, active: sum.active + row.active, users: sum.users + row.service_users, premiums: sum.premiums + row.premiums, costs: sum.costs + row.service_costs, cohort: sum.cohort + row.cohort, retained: sum.retained + row.retained }), { enrolled: 0, active: 0, users: 0, premiums: 0, costs: 0, cohort: 0, retained: 0 });
+  return metrics.reduce((sum, row) => ({ registered: sum.registered + row.registered, enrolled: sum.enrolled + row.enrolled, active: sum.active + row.active, users: sum.users + row.service_users, premiums: sum.premiums + row.premiums, costs: sum.costs + row.service_costs, cohort: sum.cohort + row.cohort, retained: sum.retained + row.retained }), { registered: 0, enrolled: 0, active: 0, users: 0, premiums: 0, costs: 0, cohort: 0, retained: 0 });
 }
 export function percent(numerator: number, denominator: number) {
   return denominator > 0 ? `${(numerator / denominator * 100).toLocaleString("en-UG", { maximumFractionDigits: 1 })}%` : "—";

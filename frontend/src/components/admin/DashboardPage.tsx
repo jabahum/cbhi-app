@@ -1,30 +1,40 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { InlineNotification } from "@carbon/react";
-import { ArrowRight } from "@carbon/icons-react";
+import { ArrowRight, UserMultiple, UserFollow, Renew, Umbrella, Hospital, ChartLine, Document, Download, Information, Time, Money } from "@carbon/icons-react";
 import { getDashboard, type DashboardReport } from "../../api/dashboard";
 import { hierarchyMatcher, percent, summarize } from "./dashboardData";
 import "./DashboardPage.css";
 const empty: DashboardReport = { units: [], metrics: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
-const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`; };
-function IndicatorCard({ label, value, definition, index }: { label: string; value: string; definition: string; index: number }) {
+const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const today = () => dateString(new Date());
+const icons = [UserMultiple, UserFollow, UserMultiple, Renew, Umbrella, Hospital, ChartLine, Document];
+function IndicatorCard({ label, value, definition, note, index }: { label: string; value: string; definition: string; note: string; index: number }) {
   const [dismissed, setDismissed] = useState(false);
+  const Icon = icons[index];
   const definitionID = `performance-definition-${index}`;
-  return <article className={`performance-stat${dismissed ? " tooltip-dismissed" : ""}`} tabIndex={0} aria-describedby={definitionID}
+  return <article className={`performance-stat tone-${index}${dismissed ? " tooltip-dismissed" : ""}`} tabIndex={0} aria-describedby={definitionID}
     onMouseEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)} onKeyDown={event => { if (event.key === "Escape") setDismissed(true); }}>
-    <strong>{value}</strong><h2>{label}</h2>
-    <span className="performance-definition-hint" aria-hidden="true">ⓘ Definition</span>
+    <span className="performance-stat-icon" aria-hidden="true"><Icon size={23} /></span>
+    <h2>{label} <Information size={12} aria-hidden="true" /></h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
     <div className="performance-definition" id={definitionID} role="tooltip"><strong>{label}</strong><p>{definition}</p></div>
   </article>;
 }
-export function DashboardPage({ accountName, onNavigate, canAdminister = false }: { canAdminister?: boolean; accountName: string; onNavigate: (section: string) => void }) {
+function Panel({ title, children, className = "", action }: { title: string; children: ReactNode; className?: string; action?: ReactNode }) {
+  return <article className={`dashboard-card overview-panel ${className}`}><header><h2>{title}</h2>{action}</header>{children}</article>;
+}
+function EmptyReport({ children }: { children: ReactNode }) { return <div className="overview-unavailable"><Information size={22} /><p>{children}</p></div>; }
+export function DashboardPage({ accountName, onNavigate, canAdminister = false, toolbarTarget }: { toolbarTarget?: HTMLElement | null; canAdminister?: boolean; accountName: string; onNavigate: (section: string) => void }) {
   const [data, setData] = useState(empty), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [revision, setRevision] = useState(0), [start, setStart] = useState(`${today().slice(0,4)}-01-01`), [end, setEnd] = useState(today());
+  const [period, setPeriod] = useState("This Year");
   const [region, setRegion] = useState(""), [district, setDistrict] = useState(""), [facility, setFacility] = useState("");
   const [population, setPopulation] = useState(""), [target, setTarget] = useState("");
+  const [updated, setUpdated] = useState<Date | null>(null);
   useEffect(() => {
     const controller = new AbortController(); setLoading(true); setError("");
-    getDashboard(start,end,controller.signal).then(setData).catch((cause: Error) => { if (!controller.signal.aborted) { setData(empty); setError(cause.message); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
+    getDashboard(start,end,controller.signal).then(report => { if (!controller.signal.aborted) { setData(report); setUpdated(new Date()); } }).catch((cause: Error) => { if (!controller.signal.aborted) { setData(empty); setError(cause.message); } }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
   }, [start,end,revision]);
   const inScope = useMemo(() => hierarchyMatcher(data.units), [data.units]);
@@ -38,53 +48,75 @@ export function DashboardPage({ accountName, onNavigate, canAdminister = false }
   const scopeName = data.units.find(u => u.id === Number(scope))?.org_unit_name ?? "All assigned organisations";
   const monthly = new Map<string,number>(); scoped.forEach(row => row.trend.forEach(p => monthly.set(p.month,(monthly.get(p.month) ?? 0)+p.enrolled)));
   const points = [...monthly].sort(([a],[b]) => a.localeCompare(b));
-  const facilityPoints = points.map(([month]) => ({ month, count: implementing.filter(u => scoped.some(row => inScope(row.unit_id,u.id) && row.trend.some(p => p.month===month && p.enrolled>0))).length }));
-  const facilityMax = Math.max(1,...facilityPoints.map(p => p.count));
   const max = Math.max(1,...points.map(([,v]) => v),Number(target) || 0);
+  const available = !loading && !error;
+  const display = (value: number) => available ? number(value) : "—";
+  const rate = (value: number, denominator: number) => available ? percent(value,denominator) : "—";
+  const neverEnrolled = Math.max(0,totals.registered-totals.enrolled);
+  const withoutCoverage = Math.max(0,totals.enrolled-totals.active);
   const cards = [
-    ["Ever enrolled members",number(totals.enrolled),"Distinct current member records enrolled on or before the period end."],
-    ["Currently active members",number(totals.active),"Active, living members with an active package enrollment covering the period end. Uses current record statuses."],
-    ["Retention",percent(totals.retained,totals.cohort),"Members covered immediately before period start who have active coverage at period end ÷ members covered immediately before period start × 100. Uses current enrollment records."],
-    ["CBHI coverage",percent(totals.active,Number(population)),"Active covered members ÷ target population for the selected geography × 100. Enter the approved target population below."],
-    ["Implementing facilities",number(implementing.length),"Facilities in the organisation hierarchy with enrolled members in a scheme at that facility or its descendant units."],
-    ["Utilization rate",percent(totals.users,totals.active),"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100."],
-    ["Claims ratio","—","Claims cost ÷ premiums collected in the same period × 100. Claim totals are not available in the current reporting data."],
+    ["Registered members",number(totals.registered),"Distinct current member records registered by the period end within your assigned organisation scope, including members who have not enrolled.","Members in selected scope"],
+    ["Ever enrolled members",number(totals.enrolled),"Distinct current member records enrolled on or before the period end.",`${percent(totals.enrolled,totals.registered)} of registered members`],
+    ["Currently enrolled members",number(totals.active),"Active, living members with an active package enrollment covering the period end. Uses current record statuses.",`${percent(totals.active,totals.registered)} of registered members`],
+    ["Retention rate",percent(totals.active,totals.enrolled),"Currently enrolled members ÷ ever enrolled members × 100, using the selected reporting period end and organisation scope.","Currently enrolled / ever enrolled"],
+    ["CBHI coverage",percent(totals.active,Number(population)),"Active covered members ÷ target population for the selected geography × 100.","Enrolled vs target population"],
+    ["Implementing facilities",number(implementing.length),"Facilities in the organisation hierarchy with enrolled members at that facility or its descendants.","Of assigned facilities"],
+    ["Utilization rate",percent(totals.users,totals.active),"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100.","Active members accessing services"],
+    ["Claims ratio","—","Claims cost ÷ premiums collected in the same period × 100. Claim totals are not available in the current reporting data.","Claims value / premiums earned"],
   ];
   const changeScope = (update: () => void) => { update(); setPopulation(""); setTarget(""); };
   const breakdown = (district ? facilities : region ? districts : regions).filter(u => !facility || inScope(Number(facility),u.id));
-  return <div className="dashboard-page performance-dashboard">
-    <header className="dashboard-welcome"><div><p className="performance-eyebrow">CBHI · Monitoring & evaluation</p><h1>Performance dashboard</h1><p>Welcome back, {accountName} · {scopeName}</p></div></header>
+  const setPreset = (label: string) => {
+    setPeriod(label); if (label === "Custom") return;
+    const now = new Date(); let from = new Date(now.getFullYear(),0,1), to = now;
+    if (label === "This Month") from = new Date(now.getFullYear(),now.getMonth(),1);
+    if (label === "Last Month") { from = new Date(now.getFullYear(),now.getMonth()-1,1); to = new Date(now.getFullYear(),now.getMonth(),0); }
+    if (label === "This Quarter") from = new Date(now.getFullYear(),Math.floor(now.getMonth()/3)*3,1);
+    setStart(dateString(from)); setEnd(dateString(to));
+  };
+  const exportReport = () => {
+    const rows = [["Indicator","Value","Scope","Period start","Period end"],...cards.map(([label,value]) => [label,value,scopeName,start,end])];
+    const csv = rows.map(row => row.map(value => `"${value.replaceAll('"','""')}"`).join(",")).join("\r\n");
+    const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+    const link = document.createElement("a"); link.href = url; link.download = `cbhi-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
+  };
+  const activeShare = totals.registered ? Math.min(100,totals.active/totals.registered*100) : 0;
+  const everShare = totals.registered ? Math.min(100,totals.enrolled/totals.registered*100) : 0;
+  const toolbar = (<header className="overview-toolbar"><div><h1>Overview</h1><p>{scopeName}</p></div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{loading ? "Updating…" : error ? "Update failed" : updated ? `Updated ${updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={loading}><Renew size={17} /></button><button className="overview-export" onClick={exportReport} disabled={!available}><Download size={16} />Export</button></div></header>);
+  return <div className="dashboard-page performance-dashboard" aria-label={`CBHI overview for ${accountName}`}>
+    {toolbarTarget === undefined ? toolbar : toolbarTarget ? createPortal(toolbar,toolbarTarget) : null}
     <section className="performance-filters" aria-label="Dashboard filters">
       <label>Region<select value={region} onChange={e => changeScope(() => { setRegion(e.target.value); setDistrict(""); setFacility(""); })}><option value="">All assigned regions</option>{regions.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
       <label>District<select value={district} onChange={e => changeScope(() => { setDistrict(e.target.value); setFacility(""); })}><option value="">All assigned districts</option>{districts.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
       <label>Facility<select value={facility} onChange={e => changeScope(() => setFacility(e.target.value))}><option value="">All assigned facilities</option>{facilities.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
-      <label>From<input type="date" value={start} max={end} onChange={e => setStart(e.target.value)} /></label>
-      <label>To<input type="date" value={end} min={start} max={today()} onChange={e => setEnd(e.target.value)} /></label>
-      <button onClick={() => changeScope(() => { setRegion(""); setDistrict(""); setFacility(""); })}>Reset geography</button>
+      <div className="overview-periods" aria-label="Reporting period">{["This Month","Last Month","This Quarter","This Year","Custom"].map(label => <button key={label} className={period===label ? "selected" : ""} aria-pressed={period===label} onClick={() => setPreset(label)}>{label}</button>)}</div>
+      {scope && <button className="overview-reset" onClick={() => changeScope(() => { setRegion(""); setDistrict(""); setFacility(""); })}>Reset geography</button>}
     </section>
     {error && <div className="performance-error"><InlineNotification kind="error" lowContrast title="Could not load dashboard" subtitle={error} hideCloseButton /><button onClick={() => setRevision(v => v+1)}>Try again</button></div>}
-    <section className="performance-stats" aria-label="Performance indicators" aria-busy={loading}>{cards.map(([label,value,definition],index) => <IndicatorCard key={label} label={label} value={loading || error ? "—" : value} definition={definition} index={index} />)}</section>
-    <section className="performance-planning" aria-label="Reporting targets"><div><strong>Reporting targets</strong><p>Enter approved figures for {scopeName}. These inputs apply to this view only.</p></div><label>Target population<input type="number" min="1" step="1" placeholder="Not configured" value={population} onChange={e => setPopulation(e.target.value)} /></label><label>Enrollment target<input type="number" min="1" step="1" placeholder="Not configured" value={target} onChange={e => setTarget(e.target.value)} /></label></section>
-    <section className="performance-charts">
-      <article className="dashboard-card performance-enrollment"><header><div><h2>Enrollment trend</h2><p>Cumulative members · monthly period end</p></div><span className="performance-legend"><i />Actual {Number(target)>0 && <><i className="target" />Target</>}</span></header>
-        {loading ? <p className="performance-empty" role="status">Loading enrollment…</p> : points.length ? <><svg viewBox="0 0 640 230" role="img" aria-label={`Cumulative enrollment: ${points.map(([m,v]) => `${m}: ${v}`).join(", ")}`}>
-          {[0,.25,.5,.75,1].map(f => <g key={f}><line x1="55" x2="620" y1={185-f*150} y2={185-f*150} stroke="#e8edf3" /><text x="45" y={189-f*150} textAnchor="end">{number(Math.round(max*f))}</text></g>)}
-          {Number(target)>0 && <line x1="55" x2="620" y1={185-Number(target)/max*150} y2={185-Number(target)/max*150} stroke="#e69624" strokeWidth="2" strokeDasharray="6 4" />}
-          <polyline fill="none" stroke="#175783" strokeWidth="3" points={points.map(([,v],i) => `${55+i/Math.max(1,points.length-1)*565},${185-v/max*150}`).join(" ")} />
-          {points.map(([m,v],i) => <g key={m}><circle cx={55+i/Math.max(1,points.length-1)*565} cy={185-v/max*150} r="4" fill="#175783"><title>{m}: {number(v)} members</title></circle><text x={55+i/Math.max(1,points.length-1)*565} y="210" textAnchor="middle">{m.slice(5)}</text></g>)}
-        </svg><p className="performance-chart-note">Month (MM) · {start} – {end}. {target ? "Target is the entered period-end enrollment goal." : "Enter an approved enrollment target to show the target line."}</p></> : <p className="performance-empty">No enrollment records are available for this scope.</p>}
-        <div className="performance-facilities"><h2>Implementing facilities</h2><p>{number(implementing.length)} of {number(facilities.filter(u => !facility || u.id===Number(facility)).length)} facilities in the selected hierarchy have enrolled members.</p><div>{implementing.slice(0,8).map(u => <button key={u.id} onClick={() => changeScope(() => setFacility(String(u.id)))}>{u.org_unit_name}<ArrowRight size={14} /></button>)}</div>{facilityPoints.length > 0 && <svg viewBox="0 0 640 170" role="img" aria-label={`Implementing facilities by month: ${facilityPoints.map(p => `${p.month}: ${p.count}`).join(", ")}`}>
-          {[0,.5,1].map(f => <g key={f}><line x1="55" x2="620" y1={125-f*90} y2={125-f*90} stroke="#e8edf3" /><text x="45" y={129-f*90} textAnchor="end">{number(Math.round(facilityMax*f))}</text></g>)}
-          <polyline fill="none" stroke="#175783" strokeWidth="2" points={facilityPoints.map((p,i) => `${55+i/Math.max(1,facilityPoints.length-1)*565},${125-p.count/facilityMax*90}`).join(" ")} />
-          {facilityPoints.map((p,i) => <g key={p.month}><circle cx={55+i/Math.max(1,facilityPoints.length-1)*565} cy={125-p.count/facilityMax*90} r="3" fill="#175783" /><text x={55+i/Math.max(1,facilityPoints.length-1)*565} y="150" textAnchor="middle">{p.month.slice(5)}</text></g>)}
-        </svg>}<small>Facilities counted from the first recorded enrollment. Current enrollment records determine historical attribution.</small></div>
-      </article>
-      <article className="dashboard-card performance-regions"><header><div><h2>{district ? "Facility enrollment" : region ? "District enrollment" : "Regional enrollment"}</h2><p>Organisation hierarchy · enrolled members</p></div></header><div className="performance-region-list">{breakdown.map(u => {
-        const count = summarize(scoped.filter(row => inScope(row.unit_id,u.id))).enrolled;
-        return <button key={u.id} onClick={() => changeScope(() => { if(u.hierarchy_level===2) { setRegion(String(u.id)); setDistrict(""); setFacility(""); } else if(u.hierarchy_level===3) { setDistrict(String(u.id)); setFacility(""); } else setFacility(String(u.id)); })}><span>{u.org_unit_name}</span><strong>{loading ? "—" : number(count)}</strong><i><b style={{width:`${totals.enrolled ? count/totals.enrolled*100 : 0}%`}} /></i></button>;
-      })}{!data.units.length && !loading && <p className="performance-empty">No assigned organisation hierarchy is available.</p>}</div><footer>Coverage percentages require a target population for each geography.</footer></article>
+    <section className="performance-stats" aria-label="Performance indicators" aria-busy={loading}>{cards.map(([label,value,definition,note],index) => <IndicatorCard key={label} label={label} value={available ? value : "—"} definition={definition} note={available ? note : "Awaiting dashboard data"} index={index} />)}</section>
+    <section className="overview-primary">
+      <Panel title="Membership cascade" className="performance-cascade"><ol>{[["Registered",totals.registered],["Ever enrolled",totals.enrolled],["Currently enrolled",totals.active]].map(([label,value],index) => <li key={label} className={`cascade-step cascade-${index}`}><span>{label}</span><strong>{display(Number(value))}</strong><div className="cascade-progress"><i><b style={{width:`${available && totals.registered ? Math.min(100,Number(value)/totals.registered*100) : 0}%`}} /></i><small>{rate(Number(value),totals.registered)}</small></div></li>)}</ol><div className="cascade-notes"><div><UserMultiple size={24} /><p><strong>{display(neverEnrolled)} members</strong><span>Registered but never enrolled</span></p></div><div><Time size={24} /><p><strong>{display(withoutCoverage)} members</strong><span>Without current coverage</span></p></div></div></Panel>
+      <Panel title="Enrollment trend" className="performance-enrollment"><div className="performance-legend"><i />Cumulative members{Number(target)>0 && <><i className="target" />Target</>}</div>{loading ? <p className="performance-empty" role="status">Loading enrollment…</p> : points.length ? <svg viewBox="0 0 420 220" role="img" aria-label={`Cumulative enrollment: ${points.map(([m,v]) => `${m}: ${v}`).join(", ")}`}>
+        {[0,.25,.5,.75,1].map(f => <g key={f}><line x1="35" x2="400" y1={175-f*140} y2={175-f*140} stroke="#e8edf3" /><text x="27" y={179-f*140} textAnchor="end">{number(Math.round(max*f))}</text></g>)}
+        {Number(target)>0 && <line x1="35" x2="400" y1={175-Number(target)/max*140} y2={175-Number(target)/max*140} stroke="#e69624" strokeWidth="2" strokeDasharray="6 4" />}
+        <polyline fill="none" stroke="#0869ad" strokeWidth="2.5" points={points.map(([,v],i) => `${35+i/Math.max(1,points.length-1)*365},${175-v/max*140}`).join(" ")} />
+        {points.map(([m,v],i) => <g key={m}><circle cx={35+i/Math.max(1,points.length-1)*365} cy={175-v/max*140} r="4" fill="#0869ad"><title>{m}: {number(v)} members</title></circle><text x={35+i/Math.max(1,points.length-1)*365} y="199" textAnchor="middle">{new Date(`${m}-01T12:00:00`).toLocaleDateString("en-UG",{month:"short"})}</text></g>)}
+      </svg> : <p className="performance-empty">No enrollment records for this scope.</p>}</Panel>
+      <Panel title={district ? "Facility enrollment" : region ? "District enrollment" : "Regional enrollment"} className="performance-regions"><div className="region-table-heading"><span>{district ? "Facility" : region ? "District" : "Region"}</span><span>Enrolled members</span><span>% of total</span></div><div className="performance-region-list">{breakdown.map(u => { const count = summarize(scoped.filter(row => inScope(row.unit_id,u.id))).enrolled;
+        return <button key={u.id} onClick={() => changeScope(() => { if(u.hierarchy_level===2) { setRegion(String(u.id)); setDistrict(""); setFacility(""); } else if(u.hierarchy_level===3) { setDistrict(String(u.id)); setFacility(""); } else setFacility(String(u.id)); })}><span>{u.org_unit_name}</span><strong>{display(count)}</strong><i><b style={{width:`${available && totals.enrolled ? count/totals.enrolled*100 : 0}%`}} /></i><small>{rate(count,totals.enrolled)}</small></button>;
+      })}{!breakdown.length && <p className="performance-empty">{loading ? "Loading geography…" : "No geographic breakdown for this selection."}</p>}</div></Panel>
+    </section>
+    <section className="overview-secondary">
+      <Panel title="Enrollment by package"><EmptyReport>Package breakdown is not available in the reporting data.</EmptyReport>{canAdminister && <button className="overview-text-action" onClick={() => onNavigate("Policies")}>View packages <ArrowRight size={14} /></button>}</Panel>
+      <Panel title="Member demographics"><div className="overview-report-labels"><span>Age group</span><span>Sex</span><span>Population category</span></div><EmptyReport>Demographic breakdown is not available in the reporting data.</EmptyReport></Panel>
+      <Panel title="Enrollment status"><div className="overview-status"><div className="overview-donut" role="img" aria-label={available ? `${totals.active} currently enrolled, ${withoutCoverage} without current coverage, ${neverEnrolled} never enrolled` : "Enrollment status unavailable"} style={{background: `radial-gradient(circle, white 0 48%, transparent 49%), conic-gradient(#28a957 0 ${available ? activeShare : 0}%, #ef7865 ${available ? activeShare : 0}% ${available ? everShare : 0}%, #ff9a25 ${available ? everShare : 0}% ${available && totals.registered ? 100 : 0}%, #e9eff5 0 100%)`}}><strong>{display(totals.registered)}</strong><span>Registered</span></div><ul>{[["Currently enrolled",totals.active,"#28a957"],["Without current coverage",withoutCoverage,"#ef7865"],["Never enrolled",neverEnrolled,"#ff9a25"]].map(([label,value,color]) => <li key={label}><i style={{background:String(color)}} /><span>{label}<small>{display(Number(value))} ({rate(Number(value),totals.registered)})</small></span></li>)}</ul></div></Panel>
+      <Panel title="Reporting target achievement" className="performance-planning"><div className="overview-target-inputs"><label>Target population<input type="number" min="1" step="1" placeholder="Not configured" value={population} onChange={e => setPopulation(e.target.value)} /></label><label>Enrollment target<input type="number" min="1" step="1" placeholder="Not configured" value={target} onChange={e => setTarget(e.target.value)} /></label></div>{Number(target)>0 ? <div className="overview-target-progress"><strong>{rate(totals.active,Number(target))} achieved</strong><progress aria-label="Enrollment target achievement" value={available ? totals.active : 0} max={Number(target)} /></div> : <p className="overview-target-note"><Information size={16} />Set target population and enrollment targets to track progress. Targets apply to this view.</p>}</Panel>
+    </section>
+    <section className="overview-bottom">
+      <Panel title="Utilization overview"><div className="overview-summary-values"><div><UserMultiple size={22} /><strong>{rate(totals.users,totals.active)}</strong><small>Utilization rate</small></div><div><Hospital size={22} /><strong>{display(totals.users)}</strong><small>Active members accessing services</small></div></div><div className="overview-detail-note">Completed encounters during the selected reporting period.</div><h3>Implementing facilities</h3><div className="overview-facility-list">{implementing.slice(0,5).map(u => <button key={u.id} onClick={() => changeScope(() => setFacility(String(u.id)))}>{u.org_unit_name}<ArrowRight size={13} /></button>)}{!implementing.length && <p>{loading ? "Loading facilities…" : "No implementing facilities in this scope."}</p>}</div></Panel>
+      <Panel title="Claims summary"><div className="overview-summary-values"><div><Document size={22} /><strong>—</strong><small>Total claims</small></div><div><Renew size={22} /><strong>—</strong><small>Claims ratio</small></div></div><EmptyReport>Claims totals and trends are not available in the reporting data.</EmptyReport></Panel>
+      <Panel title="Financial performance"><div className="overview-summary-values"><div><Money size={22} /><strong>{available ? `UGX ${number(totals.premiums)}` : "—"}</strong><small>Premiums collected</small></div><div><Hospital size={22} /><strong>{available ? `UGX ${number(totals.costs)}` : "—"}</strong><small>Covered service costs</small></div></div><div className="overview-detail-note">Payments and recorded covered service costs during the selected period.</div><EmptyReport>Monthly financial trends are not available in the reporting data.</EmptyReport></Panel>
     </section>
     <nav className="performance-actions" aria-label="Quick actions"><button onClick={() => onNavigate("Members")}>Register member</button><button onClick={() => onNavigate("Groups")}>Create group</button>{canAdminister && <><button onClick={() => onNavigate("Schemes")}>Create scheme</button><button onClick={() => onNavigate("Policies")}>Create package</button></>}</nav>
-    <section className="performance-financials"><div><small>Premiums collected in period</small><strong>{loading || error ? "—" : `UGX ${number(totals.premiums)}`}</strong></div><div><small>Recorded covered service costs</small><strong>{loading || error ? "—" : `UGX ${number(totals.costs)}`}</strong></div><p>Covered service costs are from completed encounters. Claims ratio requires claim records.</p><button onClick={() => onNavigate("Members")}>View members<ArrowRight size={16} /></button></section>
   </div>;
 }

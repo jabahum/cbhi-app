@@ -27,7 +27,8 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_uid text,org_unit_name text,hierarchy_level int,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
- CREATE TEMP TABLE member(id bigint,status text,deceased boolean,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE member(id bigint,status text,deceased boolean,created_by text,created_at timestamp,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
@@ -38,6 +39,9 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  INSERT INTO organisation_unit_hierrachy(id,org_unit_uid,org_unit_name,hierarchy_level,parent_id,status) VALUES (1,'country','Uganda',1,NULL,'ACTIVE'),(2,'region','Region',2,1,'ACTIVE'),(3,'facility-a','Facility A',6,2,'ACTIVE'),(4,'facility-b','Facility B',6,1,'ACTIVE');
  INSERT INTO user_organization VALUES (10,3,'ACTIVE',CURRENT_DATE,NULL),(11,1,'ACTIVE',CURRENT_DATE,NULL),(11,3,'ACTIVE',CURRENT_DATE,NULL);
  INSERT INTO member(id,status,deceased) VALUES(1,'active',FALSE),(2,'active',FALSE);
+ INSERT INTO "user"(id,username) VALUES(10,'registrar-a'),(12,'registrar-b');
+ INSERT INTO user_organization VALUES(12,4,'ACTIVE',CURRENT_DATE,NULL);
+ INSERT INTO member(id,status,deceased,created_by,created_at) VALUES(3,'active',FALSE,'registrar-a','2026-02-01'),(4,'active',FALSE,'registrar-b','2026-02-01'),(5,'active',FALSE,'registrar-a','2026-03-01');
  INSERT INTO scheme(id,organisation_unit_id) VALUES(1,3),(2,4);
  INSERT INTO policy(id,scheme_id,status,effective_date) VALUES(1,1,'active','2025-01-01'),(2,2,'active','2025-01-01');
  INSERT INTO policy_member(id,member_id,policy_id,status,effective_date,expiry_date) VALUES(1,1,1,'active','2025-12-01','2026-01-31'),(2,1,1,'active','2026-02-01',NULL),(3,2,2,'active','2026-01-01',NULL),(4,1,2,'active','2026-01-01',NULL);
@@ -63,7 +67,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 		t.Fatalf("unexpected report %v", rows)
 	}
 	r := rows[0]
-	if r.UnitID != 3 || r.Enrolled != 1 || r.Active != 1 || r.Users != 1 || r.Premiums != 100 || r.ServiceCosts != 30 || r.Cohort != 1 || r.Retained != 1 {
+	if r.UnitID != 3 || r.Registered != 2 || r.Enrolled != 1 || r.Active != 1 || r.Users != 1 || r.Premiums != 100 || r.ServiceCosts != 30 || r.Cohort != 1 || r.Retained != 1 {
 		t.Fatalf("incorrect aggregates: %+v", r)
 	}
 	var trend []struct {
@@ -77,9 +81,13 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var enrolled int64
+	var enrolled, registered int64
 	for _, row := range rows {
 		enrolled += row.Enrolled
+		registered += row.Registered
+	}
+	if registered != 4 {
+		t.Fatalf("incorrect scoped registrations: %d", registered)
 	}
 	if enrolled != 2 {
 		t.Fatalf("overlapping assignments or multiple policies duplicated members: %d", enrolled)

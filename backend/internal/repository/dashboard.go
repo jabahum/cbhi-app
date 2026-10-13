@@ -26,6 +26,7 @@ func DashboardHierarchy(ctx context.Context, db DBTX, userID int64) ([]Organisat
 
 type DashboardUnit struct {
 	UnitID       int64   `json:"unit_id"`
+	Registered   int64   `json:"registered"`
 	Enrolled     int64   `json:"enrolled"`
 	Active       int64   `json:"active"`
 	Users        int64   `json:"service_users"`
@@ -53,6 +54,25 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
  FROM member m JOIN scoped_enrollments pm ON pm.member_id=m.id
  WHERE m.is_current=TRUE AND pm.effective_date<=$3::date
  ORDER BY m.id, (LOWER(pm.status)='active' AND (pm.expiry_date IS NULL OR pm.expiry_date >= $3::date) AND LOWER(pm.policy_status)='active' AND pm.policy_start<=$3::date AND (pm.policy_end IS NULL OR pm.policy_end >= $3::date)) DESC, pm.effective_date DESC, pm.id DESC
+), registrations AS (
+ SELECT id, unit_id FROM enrolled
+ UNION ALL
+ SELECT m.id, affiliation.unit_id
+ FROM member m
+ JOIN LATERAL (
+ SELECT membership.organisation_unit_id AS unit_id
+ FROM "user" creator
+ JOIN user_organization membership ON membership.user_id=creator.id
+ JOIN accessible a ON a.id=membership.organisation_unit_id
+ WHERE creator.username=m.created_by AND creator.is_current=TRUE
+ AND membership.status='ACTIVE' AND membership.effective_from<=CURRENT_DATE
+ AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE)
+ ORDER BY membership.organisation_unit_id DESC LIMIT 1
+ ) affiliation ON TRUE
+ WHERE m.is_current=TRUE AND (m.created_at IS NULL OR m.created_at < $3::date+1)
+ AND NOT EXISTS (SELECT 1 FROM policy_member pm WHERE pm.member_id=m.id AND pm.is_current=TRUE)
+), registered_totals AS (
+ SELECT unit_id, COUNT(*) AS registered FROM registrations GROUP BY unit_id
 ), usage AS (
  SELECT e.id, SUM(u.covered_amount) AS cost
  FROM enrolled e JOIN scoped_enrollments pm ON pm.member_id=e.id
@@ -65,18 +85,24 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
  JOIN scoped_enrollments pm ON pm.id=invoice.principal_policy_member_id
  WHERE pay.payment_status='COMPLETED' AND pay.payment_date >= $2::date AND pay.payment_date < $3::date+1
  GROUP BY pm.member_id
-)
- SELECT e.unit_id, COUNT(*), COUNT(*) FILTER (WHERE e.active),
- COUNT(*) FILTER (WHERE e.active AND usage.id IS NOT NULL),
- COALESCE(SUM(payments.amount),0), COALESCE(SUM(usage.cost),0),
- COUNT(*) FILTER (WHERE e.cohort), COUNT(*) FILTER (WHERE e.cohort AND e.active),
+) , enrollment_totals AS (
+ SELECT e.unit_id, COUNT(*) AS enrolled, COUNT(*) FILTER (WHERE e.active) AS active,
+ COUNT(*) FILTER (WHERE e.active AND usage.id IS NOT NULL) AS users,
+ COALESCE(SUM(payments.amount),0) AS premiums, COALESCE(SUM(usage.cost),0) AS costs,
+ COUNT(*) FILTER (WHERE e.cohort) AS cohort, COUNT(*) FILTER (WHERE e.cohort AND e.active) AS retained,
  (SELECT COALESCE(json_agg(months),'[]'::json) FROM (
  SELECT to_char(month,'YYYY-MM') AS month,
  (SELECT COUNT(*) FROM enrolled m WHERE m.unit_id=e.unit_id AND m.first_date < month+INTERVAL '1 month' AND m.first_date<=$3::date) AS enrolled
  FROM generate_series(date_trunc('month',$2::date),date_trunc('month',$3::date),INTERVAL '1 month') month
- ORDER BY month) months)
+ ORDER BY month) months) AS trend
  FROM enrolled e LEFT JOIN usage ON usage.id=e.id LEFT JOIN payments ON payments.member_id=e.id
- GROUP BY e.unit_id ORDER BY e.unit_id`, userID, start, end)
+ GROUP BY e.unit_id
+)
+ SELECT COALESCE(r.unit_id,e.unit_id), COALESCE(r.registered,0),
+ COALESCE(e.enrolled,0), COALESCE(e.active,0), COALESCE(e.users,0),
+ COALESCE(e.premiums,0), COALESCE(e.costs,0), COALESCE(e.cohort,0), COALESCE(e.retained,0), COALESCE(e.trend,'[]'::json)
+ FROM registered_totals r FULL JOIN enrollment_totals e ON e.unit_id=r.unit_id
+ ORDER BY COALESCE(r.unit_id,e.unit_id)`, userID, start, end)
 	if err != nil {
 		return nil, err
 	}
@@ -84,7 +110,7 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
 	items := make([]DashboardUnit, 0)
 	for rows.Next() {
 		var item DashboardUnit
-		if err := rows.Scan(&item.UnitID, &item.Enrolled, &item.Active, &item.Users, &item.Premiums, &item.ServiceCosts, &item.Cohort, &item.Retained, &item.Trend); err != nil {
+		if err := rows.Scan(&item.UnitID, &item.Registered, &item.Enrolled, &item.Active, &item.Users, &item.Premiums, &item.ServiceCosts, &item.Cohort, &item.Retained, &item.Trend); err != nil {
 			return nil, err
 		}
 		items = append(items, item)
