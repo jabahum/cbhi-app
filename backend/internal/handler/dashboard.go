@@ -1,0 +1,45 @@
+package handler
+
+import (
+	"encoding/json"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"log/slog"
+	"net/http"
+	"time"
+)
+
+func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	start, err := time.Parse("2006-01-02", r.URL.Query().Get("start"))
+	end, endErr := time.Parse("2006-01-02", r.URL.Query().Get("end"))
+	if err != nil || endErr != nil || end.Before(start) || end.After(time.Now()) || end.Sub(start) > 366*24*time.Hour {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Select a valid reporting period of up to one year, ending today or earlier."})
+		return
+	}
+	units, err := repository.DashboardHierarchy(r.Context(), h.db, principal.UserID)
+	if err != nil {
+		slog.Error("dashboard hierarchy", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "Could not load reporting hierarchy"})
+		return
+	}
+	metrics, err := repository.Dashboard(r.Context(), h.db, principal.UserID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	if err != nil {
+		slog.Error("dashboard metrics", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "Could not load performance indicators"})
+		return
+	}
+	type row struct {
+		repository.DashboardUnit
+		Trend json.RawMessage `json:"trend"`
+	}
+	rows := make([]row, 0, len(metrics))
+	for _, metric := range metrics {
+		rows = append(rows, row{metric, json.RawMessage(metric.Trend)})
+	}
+	writeJSON(w, 200, map[string]any{"units": units, "metrics": rows})
+}

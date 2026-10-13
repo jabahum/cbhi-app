@@ -1,0 +1,91 @@
+package repository_test
+
+import (
+	"context"
+	"encoding/json"
+	"github.com/jackc/pgx/v5"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"os"
+	"testing"
+)
+
+// Temporary fixtures isolate reporting checks from application data.
+func TestDashboardScopeAndDeduplication(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_uid text,org_unit_name text,hierarchy_level int,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
+ CREATE TEMP TABLE member(id bigint,status text,deceased boolean,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy(id bigint,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE service_encounter(id bigint,policy_member_id bigint,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE service_utilization(encounter_id bigint,covered_amount numeric,service_date date,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE premium_invoice(id bigint,principal_policy_member_id bigint);
+ CREATE TEMP TABLE premium_payment(premium_invoice_id bigint,payment_amount numeric,payment_status text,payment_date timestamp);
+ INSERT INTO organisation_unit_hierrachy(id,org_unit_uid,org_unit_name,hierarchy_level,parent_id,status) VALUES (1,'country','Uganda',1,NULL,'ACTIVE'),(2,'region','Region',2,1,'ACTIVE'),(3,'facility-a','Facility A',6,2,'ACTIVE'),(4,'facility-b','Facility B',6,1,'ACTIVE');
+ INSERT INTO user_organization VALUES (10,3,'ACTIVE',CURRENT_DATE,NULL),(11,1,'ACTIVE',CURRENT_DATE,NULL),(11,3,'ACTIVE',CURRENT_DATE,NULL);
+ INSERT INTO member(id,status,deceased) VALUES(1,'active',FALSE),(2,'active',FALSE);
+ INSERT INTO scheme(id,organisation_unit_id) VALUES(1,3),(2,4);
+ INSERT INTO policy(id,scheme_id,status,effective_date) VALUES(1,1,'active','2025-01-01'),(2,2,'active','2025-01-01');
+ INSERT INTO policy_member(id,member_id,policy_id,status,effective_date,expiry_date) VALUES(1,1,1,'active','2025-12-01','2026-01-31'),(2,1,1,'active','2026-02-01',NULL),(3,2,2,'active','2026-01-01',NULL),(4,1,2,'active','2026-01-01',NULL);
+ INSERT INTO service_encounter(id,policy_member_id,status) VALUES(1,2,'COMPLETED'),(2,4,'COMPLETED');
+ INSERT INTO service_utilization(encounter_id,covered_amount,service_date,status) VALUES(1,20,'2026-02-02','ACTIVE'),(1,10,'2026-02-03','ACTIVE'),(1,99,'2026-02-03','CANCELLED'),(2,1000,'2026-02-02','ACTIVE');
+ INSERT INTO premium_invoice VALUES(1,2),(2,4);
+ INSERT INTO premium_payment VALUES(1,100,'COMPLETED','2026-02-01'),(1,200,'PENDING','2026-02-01'),(2,1000,'COMPLETED','2026-02-01');`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hierarchy, err := repository.DashboardHierarchy(ctx, tx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(hierarchy) != 3 {
+		t.Fatalf("expected facility and its ancestors only, got %v", hierarchy)
+	}
+	rows, err := repository.Dashboard(ctx, tx, 10, "2026-01-01", "2026-02-28")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 1 {
+		t.Fatalf("unexpected report %v", rows)
+	}
+	r := rows[0]
+	if r.UnitID != 3 || r.Enrolled != 1 || r.Active != 1 || r.Users != 1 || r.Premiums != 100 || r.ServiceCosts != 30 || r.Cohort != 1 || r.Retained != 1 {
+		t.Fatalf("incorrect aggregates: %+v", r)
+	}
+	var trend []struct {
+		Month    string
+		Enrolled int
+	}
+	if err := json.Unmarshal(r.Trend, &trend); err != nil || len(trend) != 2 || trend[0].Enrolled != 1 || trend[1].Enrolled != 1 {
+		t.Fatalf("incorrect monthly trend: %s (%v)", r.Trend, err)
+	}
+	rows, err = repository.Dashboard(ctx, tx, 11, "2026-01-01", "2026-02-28")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var enrolled int64
+	for _, row := range rows {
+		enrolled += row.Enrolled
+	}
+	if enrolled != 2 {
+		t.Fatalf("overlapping assignments or multiple policies duplicated members: %d", enrolled)
+	}
+	rows, err = repository.Dashboard(ctx, tx, 99, "2026-01-01", "2026-02-28")
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("unassigned user report: %v %v", rows, err)
+	}
+}

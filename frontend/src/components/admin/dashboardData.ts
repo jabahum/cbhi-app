@@ -1,0 +1,23 @@
+import type { OrganisationUnit } from "../../api/users";
+import type { DashboardMetric } from "../../api/dashboard";
+export function belongsTo(id: number, ancestor: number, units: OrganisationUnit[]): boolean {
+  return hierarchyMatcher(units)(id, ancestor);
+}
+export function hierarchyMatcher(units: OrganisationUnit[]) {
+  const byID = new Map(units.map((unit) => [unit.id, unit]));
+  return (id: number, ancestor: number): boolean => {
+  const seen = new Set<number>();
+  let current: number | null = id;
+  while (current !== null && !seen.has(current)) {
+    if (current === ancestor) return true;
+    seen.add(current); current = byID.get(current)?.parent_id ?? null;
+  }
+  return false;
+  };
+}
+export function summarize(metrics: DashboardMetric[]) {
+  return metrics.reduce((sum, row) => ({ enrolled: sum.enrolled + row.enrolled, active: sum.active + row.active, users: sum.users + row.service_users, premiums: sum.premiums + row.premiums, costs: sum.costs + row.service_costs, cohort: sum.cohort + row.cohort, retained: sum.retained + row.retained }), { enrolled: 0, active: 0, users: 0, premiums: 0, costs: 0, cohort: 0, retained: 0 });
+}
+export function percent(numerator: number, denominator: number) {
+  return denominator > 0 ? `${(numerator / denominator * 100).toLocaleString("en-UG", { maximumFractionDigits: 1 })}%` : "—";
+}

@@ -1,3 +1,4 @@
+import './dashboard.test';
 import './permissions.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

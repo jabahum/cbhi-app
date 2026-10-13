@@ -37,6 +37,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	mux.HandleFunc("GET /health", h.Health)
 	mux.HandleFunc("POST /api/v1/auth/login", h.Login)
 	handleProtected("GET /api/v1/status", h.Status)
+	handleProtected("GET /api/v1/dashboard", h.Dashboard)
 	handleProtected("GET /api/v1/locations", h.ListLocations)
 	handleSchemeAdmin("POST /api/v1/users", h.CreateUser)
 	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
