@@ -27,6 +27,9 @@ func Load() (Config, error) {
 	if len(cfg.JWTSecret) < 32 {
 		return Config{}, errors.New("JWT_SECRET must be at least 32 characters")
 	}
+	if cfg.Environment == "production" && (cfg.JWTSecret == "development-only-change-this-secret" || cfg.JWTSecret == "REPLACE_WITH_OUTPUT_OF_OPENSSL_RAND_HEX_32") {
+		return Config{}, errors.New("JWT_SECRET must be a unique production secret")
+	}
 	ttl, err := time.ParseDuration(envOrDefault("ACCESS_TOKEN_TTL", "15m"))
 	if err != nil || ttl <= 0 {
 		return Config{}, errors.New("ACCESS_TOKEN_TTL must be a positive duration")

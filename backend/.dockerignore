@@ -2,3 +2,7 @@
 bin
 README.md
 
+.env
+.env.*
+*.log
+coverage*
