@@ -32,3 +32,5 @@ Thumbs.db
 !.env.production.example
 frontend/.test-build/
 *.tsbuildinfo
+release-assets/
+scripts/__pycache__/

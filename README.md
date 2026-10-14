@@ -35,11 +35,12 @@ The browser requests `/api/*` from the Vite development server. Vite proxies tho
 
 The `Production containers` GitHub Actions workflow tests Go (with the race detector),
 runs dependency vulnerability scans, frontend tests and its production build, and smoke tests both containers against
-an isolated PostgreSQL instance. Pull requests run checks only. Pushes to `main`,
-`v*` tags, and manual runs publish these images after checks pass:
+an isolated PostgreSQL instance. Pull requests run checks only. The `Release`
+workflow automatically releases pushes to `main` and supports manual releases.
+It calls the container workflow to publish these images after checks pass:
 
-- `ghcr.io/jabahum/cbhi-backend`
-- `ghcr.io/jabahum/cbhi-frontend`
+- `ghcr.io/mohuganda/cbhi-backend`
+- `ghcr.io/mohuganda/cbhi-frontend`
 
 Images support `linux/amd64` and `linux/arm64`, include source/revision labels,
 SBOMs and build provenance, and use these tags:
@@ -53,6 +54,43 @@ PAT secret is needed. Actions must be enabled in the repository. Package visibil
 is controlled separately in GitHub; retain private visibility for private deployments.
 For a fork, image names follow its repository owner and name automatically; change
 `GHCR_REPOSITORY` to match when deploying.
+
+## Automatic and manual releases
+
+Every push to `main` runs the `Release` workflow. The first release is `v0.1.0`;
+subsequent automatic releases increment the highest stable version's patch number.
+The pipeline reserves a version in a draft release, validates the exact triggering
+commit, and publishes both versioned
+container images before creating the GitHub release and tag. Releases become
+visible only after their deployment assets have been uploaded.
+
+For a manual release, open **Actions → Release → Run workflow**, select `main`,
+and choose `patch`, `minor`, or `major`. Alternatively supply an exact stable
+version such as `v1.0.0` (the bump selection is then ignored). A new manual bump
+can release the same commit under a higher version. The CLI equivalent is:
+
+```sh
+gh workflow run release.yml --repo mohuganda/cbhi --ref main -f bump=minor
+# Or select an exact version:
+gh workflow run release.yml --repo mohuganda/cbhi --ref main -f version=v1.0.0
+```
+
+Manual releases run only from `main`. Exact versions must increase monotonically;
+existing tags cannot be reassigned to different commits. Rerunning a completed
+release keeps its version and images. The run ID in the release notes preserves
+the selected version on retries. Failed runs can be retried, including after
+a partial draft release. Workflows are serialized to avoid version collisions;
+GitHub keeps one running and one pending release, so rapid pushes can replace
+an older pending run with the newest commit.
+
+Each release includes `compose.production.yaml`, `production.env.example`,
+`README.md`, and `release.json` with the source commit, image names and immutable
+digests. The environment example already contains the release version and registry
+namespace. Configure its secrets and save it as `.env.production` to deploy.
+The pipeline uses `GITHUB_TOKEN`; no personal access token is required to publish
+containers or create releases. Bot-created tags do not trigger an additional
+publishing run. Human-pushed `v*` tags and manual `Production containers` runs
+remain available for container publishing without creating a GitHub release.
 
 ## Deploy production
 

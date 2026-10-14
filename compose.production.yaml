@@ -1,7 +1,7 @@
 name: cbhi-production
 services:
   backend:
-    image: ghcr.io/${GHCR_REPOSITORY:-jabahum/cbhi}-backend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
+    image: ghcr.io/${GHCR_REPOSITORY:-mohuganda/cbhi}-backend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
     environment:
       APP_ENV: production
       HTTP_ADDR: :8080
@@ -20,7 +20,7 @@ services:
       driver: json-file
       options: {max-size: "10m", max-file: "3"}
   frontend:
-    image: ghcr.io/${GHCR_REPOSITORY:-jabahum/cbhi}-frontend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
+    image: ghcr.io/${GHCR_REPOSITORY:-mohuganda/cbhi}-frontend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
     ports:
       - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
     depends_on:

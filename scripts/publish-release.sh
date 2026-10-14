@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+set -euo pipefail
+: "${GH_REPO:?}" "${RELEASE_TAG:?}" "${SOURCE_SHA:?}" "${GH_TOKEN:?}"
+repository="${GH_REPO,,}"
+mkdir -p release-assets
+export BACKEND_IMAGE="ghcr.io/$repository-backend:$RELEASE_TAG"
+export FRONTEND_IMAGE="ghcr.io/$repository-frontend:$RELEASE_TAG"
+export BACKEND_DIGEST FRONTEND_DIGEST
+BACKEND_DIGEST=$(docker buildx imagetools inspect "$BACKEND_IMAGE" --format '{{.Manifest.Digest}}')
+FRONTEND_DIGEST=$(docker buildx imagetools inspect "$FRONTEND_IMAGE" --format '{{.Manifest.Digest}}')
+[[ "$BACKEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+[[ "$FRONTEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+cp compose.production.yaml release-assets/compose.production.yaml
+cp README.md release-assets/README.md
+python3 - <<'PY'
+import json
+import os
+import re
+from pathlib import Path
+repository = os.environ['GH_REPO'].lower()
+tag = os.environ['RELEASE_TAG']
+example = Path('.env.production.example').read_text()
+example = re.sub(r'^GHCR_REPOSITORY=.*$', f'GHCR_REPOSITORY={repository}', example, flags=re.MULTILINE)
+example = example.replace('IMAGE_TAG=sha-REPLACE_WITH_PUBLISHED_COMMIT', f'IMAGE_TAG={tag}')
+Path('release-assets/production.env.example').write_text(example)
+manifest = {'version': tag, 'commit': os.environ['SOURCE_SHA'], 'images': {}}
+for service in ['backend', 'frontend']:
+    image = os.environ[f'{service.upper()}_IMAGE']
+    digest = os.environ[f'{service.upper()}_DIGEST']
+    manifest['images'][service] = {'tag': image, 'digest': digest,
+                                 'pinned': f'{image.rsplit(":", 1)[0]}@{digest}'}
+Path('release-assets/release.json').write_text(json.dumps(manifest, indent=2) + '\n')
+Path('release-assets/notes.md').write_text(
+    f'Validated production containers for commit `{manifest["commit"]}`.\n\n'
+    f'- Backend: `{os.environ["BACKEND_IMAGE"]}`\n'
+    f'- Frontend: `{os.environ["FRONTEND_IMAGE"]}`\n\n'
+    'Both images support AMD64 and ARM64. See `release.json` for immutable digests.\n'
+    'Download the deployment assets, configure the database and secret in '
+    '`production.env.example`, then follow `README.md`.\n'
+)
+PY
+# Refuse to reuse a tag for another commit, including on a partial-run retry.
+git fetch origin --tags
+if git show-ref --verify --quiet "refs/tags/$RELEASE_TAG"; then
+  test "$(git rev-parse "$RELEASE_TAG^{commit}")" = "$SOURCE_SHA"
+fi
+if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+  test "$(gh release view "$RELEASE_TAG" --json targetCommitish --jq .targetCommitish)" = "$SOURCE_SHA"
+  gh release upload "$RELEASE_TAG" release-assets/compose.production.yaml \
+    release-assets/production.env.example release-assets/README.md release-assets/release.json --clobber
+else
+  gh release create "$RELEASE_TAG" --draft --target "$SOURCE_SHA" --title "$RELEASE_TAG" \
+    --generate-notes --notes-file release-assets/notes.md \
+    release-assets/compose.production.yaml release-assets/production.env.example \
+    release-assets/README.md release-assets/release.json
+fi
+# Preserve the run marker so retries find the original version even for manual bumps.
+notes_file=$(mktemp)
+trap 'rm -f "$notes_file"' EXIT
+printf '<!-- cbhi-release-run:%s -->\n\n' "$GITHUB_RUN_ID" > "$notes_file"
+cat release-assets/notes.md >> "$notes_file"
+gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" \
+  -f target_commitish="$SOURCE_SHA" --jq .body >> "$notes_file"
+gh release edit "$RELEASE_TAG" --notes-file "$notes_file"
+gh release edit "$RELEASE_TAG" --draft=false
+echo "Released [$RELEASE_TAG](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)" >> "$GITHUB_STEP_SUMMARY"
