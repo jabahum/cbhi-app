@@ -1,0 +1,38 @@
+name: cbhi-production
+services:
+  backend:
+    image: ghcr.io/${GHCR_REPOSITORY:-jabahum/cbhi}-backend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
+    environment:
+      APP_ENV: production
+      HTTP_ADDR: :8080
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the existing production database}
+      JWT_SECRET: ${JWT_SECRET:?Set a random JWT_SECRET of at least 32 characters}
+      ACCESS_TOKEN_TTL: ${ACCESS_TOKEN_TTL:-15m}
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    extra_hosts: [host.docker.internal:host-gateway]
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+  frontend:
+    image: ghcr.io/${GHCR_REPOSITORY:-jabahum/cbhi}-frontend:${IMAGE_TAG:?Set IMAGE_TAG to a published sha tag or release version}
+    ports:
+      - "127.0.0.1:${FRONTEND_PORT:-3000}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=64m,mode=1777"]
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}

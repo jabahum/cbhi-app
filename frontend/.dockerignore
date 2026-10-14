@@ -2,3 +2,10 @@
 node_modules
 dist
 
+.test-build
+*.tsbuildinfo
+vite.config.js
+vite.config.d.ts
+.env
+.env.*
+*.log

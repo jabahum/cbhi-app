@@ -28,3 +28,7 @@ tmp/
 Thumbs.db
 *.swp
 *.swo
+
+!.env.production.example
+frontend/.test-build/
+*.tsbuildinfo
