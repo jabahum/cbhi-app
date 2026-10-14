@@ -195,81 +195,110 @@ If you cloned the official repository directly and do not have `upstream`, use
 `origin/main` and push the feature branch there; use its branch name as `--head`.
 Wait for the PR's `Production containers` checks and review before merging.
 Authorized maintainers can push directly to upstream `main`, but that push
-immediately starts an automatic release. Do not push incomplete release work to
+immediately starts an automatic prerelease. Do not push incomplete release work to
 `main` just to test a branch.
 
-## 6. Automatic release
+## 6. Automatic prereleases
 
-Every push or PR merge into official `main` starts `.github/workflows/release.yml`.
-The workflow:
+Every ordinary push or PR merge into official `main` starts
+`.github/workflows/release.yml` and publishes a release candidate, for example
+`v0.1.2-rc.1`, followed by `v0.1.2-rc.2` for the next commit. The base defaults to
+the next patch version after the highest reserved final version; RC numbers are
+counted separately for each base. The first base in a new repository is `v0.1.0`.
+Drafts reserve versions, so failed attempts can leave numbering gaps.
 
-1. Selects a stable version and reserves it in a draft release. The first version
-   is `v0.1.0`; later automatic releases increment the highest reserved stable
-   version's patch number. Failed drafts can leave gaps in version numbering.
-2. Validates the exact triggering commit using tests, static analysis, dependency
-   scans, production builds, and container smoke tests.
-3. Publishes backend and frontend images for `linux/amd64` and `linux/arm64`.
-4. Reads the image digests and attaches deployment assets to the draft release.
-5. Publishes the release and its source tag only after both images and all assets
-   are ready.
+The pipeline reserves a draft, validates the triggering commit with tests, static
+analysis, vulnerability scans, builds, and smoke tests, publishes both architectures,
+attaches deployment assets, and publishes the GitHub prerelease. Prereleases do
+not replace GitHub's latest final release. Final releases already published under
+the former policy remain unchanged.
 
-The official images are `ghcr.io/mohuganda/cbhi-backend` and
-`ghcr.io/mohuganda/cbhi-frontend`. Both receive the stable release tag,
-`sha-<full commit SHA>`, and `latest` for a default-branch build. Deploy a stable
-version or a specific SHA tag; `release.json` records the immutable image digests.
-Registry publishing and release creation use the workflow's `GITHUB_TOKEN`;
-no publishing PAT secret is required. GitHub Actions and organization package
-policies must allow these operations.
+The images are `ghcr.io/mohuganda/cbhi-backend` and
+`ghcr.io/mohuganda/cbhi-frontend`. Candidate builds receive `vX.Y.Z-rc.N`,
+`sha-<full commit SHA>`, and `edge`. The `latest` image alias is updated only by a
+final release from a merged release PR. Use candidate tags for staging and final
+version tags for production. `release.json` records the commit, prerelease flag,
+and immutable image digests.
 
 ```sh
 make release-status
 make release-watch RUN_ID=YOUR_RUN_ID
-make release-show VERSION=v0.1.0
-make release-download VERSION=v0.1.0
+make release-show VERSION=v0.1.2-rc.1
+make release-download VERSION=v0.1.2-rc.1
 ```
 
-Release assets are downloaded into the ignored `release-assets/` directory. They
-include Compose configuration, a version-specific production environment example,
-README, the operations guide, and `release.json`. GitHub also provides source
-archives for the release. A deployment host can use these Compose/env assets
-without Go, Node, npm, or the source build tools.
+Downloaded assets go into the ignored `release-assets/` directory. They include
+Compose configuration, a version-specific production env example, README,
+operations guide, and `release.json`. GitHub also provides source archives.
+Without `VERSION`, release-show/download select GitHub's latest final release,
+not the most recent candidate. Download into a fresh directory when changing
+versions, since GitHub CLI refuses to overwrite existing files by default.
 
-## 7. Manual releases and failed runs
+## 7. Manual prereleases, final release PRs, and retries
 
-From the CLI:
+Manual workflow runs also create prereleases:
 
 ```sh
-make release                       # New patch release from upstream main
-make release BUMP=minor            # New minor release
-make release BUMP=major            # New major release
-make release VERSION=v1.0.0        # Exact stable version; ignores the bump choice
+make release                       # Next RC for the patch base
+make release BUMP=minor            # Next RC for a minor base
+make release BUMP=major            # Next RC for a major base
+make release VERSION=v1.0.0        # Produces v1.0.0-rc.N, not a final release
 ```
 
-Or open **Actions → Release → Run workflow**, select `main`, and choose the bump
-or exact version. Only `main` is supported. A new manual bump can release the same
-commit at a higher version. Exact new versions must increase monotonically.
-Requesting the existing version for the same commit succeeds without rebuilding
-or replacing the published images. Tags cannot be moved onto another commit.
-To target a fork explicitly, set `REPO=owner/repository`.
+Alternatively select **Actions → Release → Run workflow** on `main`. `VERSION`
+is a stable base; do not include the `-rc.N` suffix when dispatching a candidate.
+Only `main` is supported. To target a fork, set `REPO=owner/repository`.
 
-Use `make release-status` to find the new run ID, then watch it. If a run fails:
+When the candidate is ready, a maintainer opens a final release PR:
+
+```sh
+make release-pr VERSION=v0.1.2
+# Or let the helper select the next patch/minor/major final version:
+make release-pr
+make release-pr BUMP=minor
+```
+
+The helper uses your `gh auth login` account and repository write access. It creates
+`release/vX.Y.Z` from the selected repository's current `main`, commits the new
+version to root `VERSION`, and opens the PR. Rerunning it for the same version
+returns the existing open PR. It does not switch your local Git branch or merge
+anything. It creates the PR in `REPO=mohuganda/cbhi` by default.
+
+Review the candidate behavior, the `VERSION` change, and the PR's CI results, then
+merge the release PR into `main`. The push workflow checks that the triggering
+commit is the merge commit of a merged PR whose branch is `release/vX.Y.Z`, whose
+base is `main`, and whose diff changes `VERSION` to the matching stable version.
+Only that path creates the final `vX.Y.Z` GitHub release, removes the prerelease
+flag, and updates both image `latest` aliases. Ordinary feature PRs and direct
+version-file pushes remain prereleases. The final images are rebuilt and validated
+from the reviewed merge commit rather than copied from a previous RC digest.
+
+Final versions must increase monotonically, and existing tags cannot be moved to
+another commit. Candidate numbers reset for a new base: after final `v0.1.2`, the
+next ordinary push defaults to `v0.1.3-rc.1`. Maintainers open and merge release
+PRs; there is no automatic PR creation or auto-merge. Keep a release PR version
+current if another final release merges first.
+
+Find the run with `make release-status`. For failures:
 
 ```sh
 gh run view YOUR_RUN_ID --repo mohuganda/cbhi --log-failed
 make release-retry RUN_ID=YOUR_RUN_ID
 ```
 
-Retry the original run to retain its reserved version. A new workflow dispatch is
-a new run and can reserve a higher version. The run ID stored in release notes
-allows retries to find their draft or completed release. A completed release is
-not rebuilt on retry. If a code fix is needed, commit and merge the fix; a new
-automatic release will validate that new commit. Keep failed drafts unpublished.
-GitHub serializes release workflows with one running and one pending run; rapid
-pushes can replace the older pending run with the newest commit.
+Retry the original run to keep its reserved version. A completed run is not
+rebuilt. A new manual dispatch is a new candidate run and selects the next RC
+number. The run ID in release notes connects retries to their draft or completed
+release. If a final release fails, fix the cause and retry its original run when
+possible. A later ordinary code-fix push produces a candidate; do not bypass the
+release PR policy with a manual final tag.
 
-Human-pushed `v*` tags and manual `Production containers` workflow runs can publish
-containers independently. Use the `Release` workflow when you need the GitHub
-release, deployment assets, and version-selection behavior as well.
+GitHub serializes release workflows with one running and one pending run; rapid
+pushes can replace an older pending run. Human-pushed `v*` tags and standalone
+`Production containers` runs can publish images without creating a GitHub release
+or moving the final `latest` image alias. Publishing uses `GITHUB_TOKEN`, with
+read access to merged PR metadata. Release PR creation uses the maintainer's CLI
+account, so no bot PR creation setting or additional publishing secret is needed.
 
 ## 8. Prepare the production host
 
@@ -382,7 +411,7 @@ running operational commands on a host with several environments.
 make dev DEV_ENV=.env.team DEV_DATABASE=local
 make prod-deploy PROD_ENV=.env.production.staging
 make release-status REPO=YOUR_FORK_OWNER/cbhi
-make release BUMP=minor REPO=mohuganda/cbhi
+make release-pr BUMP=minor REPO=mohuganda/cbhi
 ```
 
 The Makefile does not source env files into your shell. Docker Compose loads them

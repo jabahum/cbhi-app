@@ -9,6 +9,9 @@ on:
       release_tag:
         type: string
         default: ''
+      prerelease:
+        type: boolean
+        default: false
     outputs:
       source_sha:
         description: Commit used to build the images
@@ -95,7 +98,8 @@ jobs:
           images: ${{ steps.image.outputs.name }}
           tags: |
             type=sha,format=long
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest,enable=${{ inputs.release_tag != '' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && !inputs.prerelease }}
+            type=raw,value=edge,enable=${{ inputs.prerelease }}
             type=ref,event=tag
             type=raw,value=${{ inputs.release_tag }},enable=${{ inputs.release_tag != '' }}
       - uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6

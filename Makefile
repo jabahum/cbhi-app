@@ -22,7 +22,7 @@ DEV_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml $(if $(f
 DB_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml -f compose.database.yaml
 PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.yaml
 
-.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-status release-watch release-retry release-show release-download
+.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download
 
 help: ## Show available commands and configurable variables
 	@awk 'BEGIN {FS = ":.*## "; print "CBHI commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -148,9 +148,12 @@ prod-check: ## Check production database connectivity and frontend health inside
 	$(PROD_COMPOSE) exec -T backend wget --quiet --tries=1 --timeout=5 -O- http://127.0.0.1:8080/health
 	$(PROD_COMPOSE) exec -T frontend wget --quiet --tries=1 --timeout=5 -O- http://127.0.0.1:8080/healthz
 
-release: ## Dispatch a manual release: BUMP=patch|minor|major or VERSION=vX.Y.Z
+release: ## Dispatch a manual prerelease: BUMP=patch|minor|major or VERSION=vX.Y.Z base
 	@test "$(REF)" = main || { echo 'Release workflow only supports REF=main.'; exit 1; }
 	$(GH) workflow run release.yml --repo "$(REPO)" --ref "$(REF)" -f bump="$(BUMP)" -f version="$(VERSION)"
+
+release-pr: ## Open a maintainer-reviewed final release PR: BUMP=minor or VERSION=vX.Y.Z
+	REPO="$(REPO)" BUMP="$(BUMP)" VERSION="$(VERSION)" bash scripts/create-release-pr.sh
 
 release-status: ## List recent automatic and manual release runs
 	$(GH) run list --repo "$(REPO)" --workflow release.yml --limit 10

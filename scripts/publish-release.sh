@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${GH_REPO:?}" "${RELEASE_TAG:?}" "${SOURCE_SHA:?}" "${GH_TOKEN:?}"
+: "${IS_PRERELEASE:?}"
+[[ "$IS_PRERELEASE" == true || "$IS_PRERELEASE" == false ]]
 repository="${GH_REPO,,}"
 mkdir -p release-assets
 export BACKEND_IMAGE="ghcr.io/$repository-backend:$RELEASE_TAG"
@@ -26,7 +28,8 @@ example = example.replace('IMAGE_TAG=sha-REPLACE_WITH_PUBLISHED_COMMIT', f'IMAGE
 Path('release-assets/production.env.example').write_text(example)
 readme = Path('release-assets/README.md')
 readme.write_text(readme.read_text().replace('docs/OPERATIONS.md', 'OPERATIONS.md'))
-manifest = {'version': tag, 'commit': os.environ['SOURCE_SHA'], 'images': {}}
+manifest = {'version': tag, 'prerelease': os.environ['IS_PRERELEASE'] == 'true',
+            'commit': os.environ['SOURCE_SHA'], 'images': {}}
 for service in ['backend', 'frontend']:
     image = os.environ[f'{service.upper()}_IMAGE']
     digest = os.environ[f'{service.upper()}_DIGEST']
@@ -53,7 +56,7 @@ if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
   gh release upload "$RELEASE_TAG" release-assets/compose.production.yaml \
     release-assets/production.env.example release-assets/README.md release-assets/OPERATIONS.md release-assets/release.json --clobber
 else
-  gh release create "$RELEASE_TAG" --draft --target "$SOURCE_SHA" --title "$RELEASE_TAG" \
+  gh release create "$RELEASE_TAG" --draft --prerelease="$IS_PRERELEASE" --latest=false --target "$SOURCE_SHA" --title "$RELEASE_TAG" \
     --generate-notes --notes-file release-assets/notes.md \
     release-assets/compose.production.yaml release-assets/production.env.example \
     release-assets/README.md release-assets/OPERATIONS.md release-assets/release.json
@@ -66,5 +69,9 @@ cat release-assets/notes.md >> "$notes_file"
 gh api "repos/$GH_REPO/releases/generate-notes" -f tag_name="$RELEASE_TAG" \
   -f target_commitish="$SOURCE_SHA" --jq .body >> "$notes_file"
 gh release edit "$RELEASE_TAG" --notes-file "$notes_file"
-gh release edit "$RELEASE_TAG" --draft=false
+if [ "$IS_PRERELEASE" = true ]; then
+  gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
+else
+  gh release edit "$RELEASE_TAG" --draft=false --prerelease=false --latest
+fi
 echo "Released [$RELEASE_TAG](https://github.com/$GH_REPO/releases/tag/$RELEASE_TAG)" >> "$GITHUB_STEP_SUMMARY"

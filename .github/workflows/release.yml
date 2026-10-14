@@ -10,7 +10,7 @@ on:
         options: [patch, minor, major]
         default: patch
       version:
-        description: Optional exact stable version, such as v1.0.0
+        description: Optional prerelease base, such as v1.0.0 (final releases require a release PR)
         type: string
         default: ''
 
@@ -28,9 +28,11 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      pull-requests: read
     outputs:
       tag: ${{ steps.version.outputs.tag }}
       released: ${{ steps.version.outputs.released }}
+      prerelease: ${{ steps.version.outputs.prerelease }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -55,6 +57,7 @@ jobs:
     uses: ./.github/workflows/containers.yml
     with:
       release_tag: ${{ needs.version.outputs.tag }}
+      prerelease: ${{ needs.version.outputs.prerelease == 'true' }}
 
   release:
     needs: [version, containers]
@@ -78,4 +81,5 @@ jobs:
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ needs.version.outputs.tag }}
           SOURCE_SHA: ${{ needs.containers.outputs.source_sha }}
+          IS_PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: bash scripts/publish-release.sh

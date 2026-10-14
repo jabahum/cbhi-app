@@ -44,7 +44,8 @@ The browser requests `/api/*` from the Vite development server. Vite proxies tho
 The `Production containers` GitHub Actions workflow tests Go (with the race detector),
 runs dependency vulnerability scans, frontend tests and its production build, and smoke tests both containers against
 an isolated PostgreSQL instance. Pull requests run checks only. The `Release`
-workflow automatically releases pushes to `main` and supports manual releases.
+workflow automatically prereleases pushes to `main`, supports manual prereleases,
+and publishes final releases when a release PR is merged.
 It calls the container workflow to publish these images after checks pass:
 
 - `ghcr.io/mohuganda/cbhi-backend`
@@ -54,7 +55,7 @@ Images support `linux/amd64` and `linux/arm64`, include source/revision labels,
 SBOMs and build provenance, and use these tags:
 
 - `sha-<full commit SHA>` for a specific build (recommended for deployment).
-- `latest` for the current default branch.
+- `edge` for current prerelease builds and `latest` for the final release.
 - The exact release tag, such as `v1.0.0`, for tagged releases.
 
 Publishing uses the workflow's `GITHUB_TOKEN` with `packages: write`; no publishing
@@ -63,42 +64,56 @@ is controlled separately in GitHub; retain private visibility for private deploy
 For a fork, image names follow its repository owner and name automatically; change
 `GHCR_REPOSITORY` to match when deploying.
 
-## Automatic and manual releases
+## Prereleases and final release PRs
 
-Every push to `main` runs the `Release` workflow. The first release is `v0.1.0`;
-subsequent automatic releases increment the highest stable version's patch number.
-The pipeline reserves a version in a draft release, validates the exact triggering
-commit, and publishes both versioned
-container images before creating the GitHub release and tag. Releases become
-visible only after their deployment assets have been uploaded.
+Ordinary pushes and PR merges into `main` publish numbered release candidates,
+such as `v0.1.2-rc.1`, then `v0.1.2-rc.2`. GitHub marks these as prereleases.
+Both candidate images receive the version tag, a commit SHA tag, and `edge`.
+The `latest` image tag and GitHub's latest final release remain on the final version.
+Existing final releases are preserved.
 
-For a manual release, open **Actions → Release → Run workflow**, select `main`,
-and choose `patch`, `minor`, or `major`. Alternatively supply an exact stable
-version such as `v1.0.0` (the bump selection is then ignored). A new manual bump
-can release the same commit under a higher version. The CLI equivalent is:
+Manual workflow runs also produce prereleases. Select **Actions → Release → Run
+workflow** on `main`, choose a patch/minor/major base or supply a base such as
+`v1.0.0`; the workflow adds the next `-rc.N` suffix. From the CLI:
 
 ```sh
-gh workflow run release.yml --repo mohuganda/cbhi --ref main -f bump=minor
-# Or select an exact version:
-gh workflow run release.yml --repo mohuganda/cbhi --ref main -f version=v1.0.0
+make release
+make release BUMP=minor
+make release VERSION=v1.0.0
 ```
 
-Manual releases run only from `main`. Exact versions must increase monotonically;
-existing tags cannot be reassigned to different commits. Rerunning a completed
-release keeps its version and images. The run ID in the release notes preserves
-the selected version on retries. Failed runs can be retried, including after
-a partial draft release. Workflows are serialized to avoid version collisions;
-GitHub keeps one running and one pending release, so rapid pushes can replace
-an older pending run with the newest commit.
+When a candidate is ready, a maintainer opens a final release PR:
 
-Each release includes `compose.production.yaml`, `production.env.example`,
-`README.md`, `OPERATIONS.md`, and `release.json` with the source commit, image names and immutable
-digests. The environment example already contains the release version and registry
-namespace. Configure its secrets and save it as `.env.production` to deploy.
-The pipeline uses `GITHUB_TOKEN`; no personal access token is required to publish
-containers or create releases. Bot-created tags do not trigger an additional
-publishing run. Human-pushed `v*` tags and manual `Production containers` runs
-remain available for container publishing without creating a GitHub release.
+```sh
+make release-pr                       # Next patch final version
+make release-pr BUMP=minor            # Next minor final version
+make release-pr VERSION=v0.1.2        # Explicit final version
+```
+
+This creates a `release/vX.Y.Z` branch in the selected repository and a PR that
+changes the root `VERSION` file. Review the candidate and PR checks, then merge
+that PR into `main`. The push workflow verifies its merged-PR metadata and version
+change, validates the merge commit, publishes `vX.Y.Z` images with `latest`, and
+creates the final GitHub release without a suffix. The final images are built
+from the reviewed merge commit; this is a new build, not a retagging of the RC
+image. Direct pushes to `VERSION` and ordinary PRs cannot trigger final releases.
+Maintainers create and merge release PRs; the workflow does not open them automatically.
+
+Versions increase relative to existing final releases. Candidate numbering is
+independent for each base. Rerunning a completed workflow keeps its version and
+images; the run ID in release notes allows failed runs to resume their original
+draft. GitHub serializes release workflows with one running and one pending run.
+
+Each final release and prerelease includes `compose.production.yaml`,
+`production.env.example`, `README.md`, `OPERATIONS.md`, and `release.json` with the
+source commit, prerelease flag, image names, and immutable digests. The environment
+example contains that release's version and registry namespace.
+
+The workflow uses `GITHUB_TOKEN` for publishing and reads merged PR metadata.
+`make release-pr` uses the maintainer's authenticated GitHub CLI account and needs
+repository write access. No publishing PAT secret or bot PR creation setting is
+required. Human-pushed `v*` tags and standalone container runs publish images
+without creating a GitHub release or updating the final `latest` alias.
 
 ## Deploy production
 

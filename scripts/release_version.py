@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Select stable release versions. Existing tags are never moved."""
+"""Select final or numbered release-candidate versions without moving tags."""
 import argparse
 import os
 import re
 import subprocess
 
 VERSION = re.compile(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\Z")
+RC = re.compile(r"(v(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*))-rc\.([1-9][0-9]*)\Z")
 
 
 def parse(tag):
@@ -43,24 +44,36 @@ def select_version(tags, same_commit, bump="patch", requested=""):
     return f"v{major}.{minor}.{patch}"
 
 
+def select_prerelease(tags, same_commit, bump="patch", requested=""):
+    base = select_version(tags, [], bump, requested)
+    candidates = {tag: int(match.group(2)) for tag in tags
+                  if (match := RC.fullmatch(tag)) and match.group(1) == base}
+    existing = [tag for tag in same_commit if tag in candidates]
+    if existing:
+        return max(existing, key=candidates.get)
+    return f"{base}-rc.{max(candidates.values(), default=0) + 1}"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--bump", default="patch")
     parser.add_argument("--version", default="")
     parser.add_argument("--new-release", action="store_true")
+    parser.add_argument("--prerelease", action="store_true")
     args = parser.parse_args()
     def git(*arguments):
         return subprocess.check_output(["git", *arguments], text=True).strip().splitlines()
     repository_tags = git("tag", "--list")
     tags = list(set(repository_tags + os.environ.get("RESERVED_RELEASE_TAGS", "").splitlines()))
     # Peeling tags also supports annotated tags created outside the pipeline.
-    same_commit = [tag for tag in repository_tags if parse(tag) is not None and
+    same_commit = [tag for tag in repository_tags if (parse(tag) is not None or RC.fullmatch(tag)) and
                    git("rev-parse", f"refs/tags/{tag}^{{commit}}") == [args.commit]]
     if args.new_release and not args.version:
         same_commit = []
     try:
-        tag = select_version(tags, same_commit, args.bump, args.version)
+        select = select_prerelease if args.prerelease else select_version
+        tag = select(tags, same_commit, args.bump, args.version)
     except ValueError as error:
         parser.error(str(error))
     print(f"tag={tag}")
