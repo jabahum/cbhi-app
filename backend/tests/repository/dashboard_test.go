@@ -27,7 +27,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,org_unit_uid text,org_unit_name text,hierarchy_level int,parent_id bigint,status text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
- CREATE TEMP TABLE member(id bigint,status text,deceased boolean,created_by text,created_at timestamp,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE member(id bigint,status text,deceased boolean,created_by text,created_at timestamp,is_current boolean DEFAULT TRUE,date_of_birth date,gender text,level_of_education text);
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,status text,effective_date date,expiry_date date,is_current boolean DEFAULT TRUE);
@@ -42,6 +42,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  INSERT INTO "user"(id,username) VALUES(10,'registrar-a'),(12,'registrar-b');
  INSERT INTO user_organization VALUES(12,4,'ACTIVE',CURRENT_DATE,NULL);
  INSERT INTO member(id,status,deceased,created_by,created_at) VALUES(3,'active',FALSE,'registrar-a','2026-02-01'),(4,'active',FALSE,'registrar-b','2026-02-01'),(5,'active',FALSE,'registrar-a','2026-03-01');
+ UPDATE member SET date_of_birth='2000-02-29',gender='female',level_of_education='primary' WHERE id=1;
  INSERT INTO scheme(id,organisation_unit_id) VALUES(1,3),(2,4);
  INSERT INTO policy(id,scheme_id,status,effective_date) VALUES(1,1,'active','2025-01-01'),(2,2,'active','2025-01-01');
  INSERT INTO policy_member(id,member_id,policy_id,status,effective_date,expiry_date) VALUES(1,1,1,'active','2025-12-01','2026-01-31'),(2,1,1,'active','2026-02-01',NULL),(3,2,2,'active','2026-01-01',NULL),(4,1,2,'active','2026-01-01',NULL);
@@ -69,6 +70,23 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	r := rows[0]
 	if r.UnitID != 3 || r.Registered != 2 || r.Enrolled != 1 || r.Active != 1 || r.Users != 1 || r.Premiums != 100 || r.ServiceCosts != 30 || r.Cohort != 1 || r.Retained != 1 {
 		t.Fatalf("incorrect aggregates: %+v", r)
+	}
+	var demographics []struct {
+		Dimension string
+		Label     string
+		Count     int64
+	}
+	if err := json.Unmarshal(r.Demographics, &demographics); err != nil {
+		t.Fatal(err)
+	}
+	counts := make(map[string]int64)
+	for _, bucket := range demographics {
+		counts[bucket.Dimension+":"+bucket.Label] = bucket.Count
+	}
+	for _, key := range []string{"age:25–29", "gender:Female", "education:Primary", "age:Unknown", "gender:Unknown", "education:Unknown"} {
+		if counts[key] != 1 {
+			t.Fatalf("incorrect scoped/deduplicated demographics for %s: %v", key, counts)
+		}
 	}
 	var trend []struct {
 		Month    string

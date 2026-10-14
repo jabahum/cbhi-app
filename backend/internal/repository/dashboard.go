@@ -35,6 +35,7 @@ type DashboardUnit struct {
 	Cohort       int64   `json:"cohort"`
 	Retained     int64   `json:"retained"`
 	Trend        []byte  `json:"-"`
+	Demographics []byte  `json:"-"`
 }
 
 // Aggregate within the same assigned hierarchy used by member access. Members
@@ -100,7 +101,25 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
 )
  SELECT COALESCE(r.unit_id,e.unit_id), COALESCE(r.registered,0),
  COALESCE(e.enrolled,0), COALESCE(e.active,0), COALESCE(e.users,0),
- COALESCE(e.premiums,0), COALESCE(e.costs,0), COALESCE(e.cohort,0), COALESCE(e.retained,0), COALESCE(e.trend,'[]'::json)
+ COALESCE(e.premiums,0), COALESCE(e.costs,0), COALESCE(e.cohort,0), COALESCE(e.retained,0), COALESCE(e.trend,'[]'::json),
+ (SELECT COALESCE(json_agg(buckets ORDER BY dimension,label),'[]'::json) FROM (
+ SELECT category.dimension, category.label, COUNT(*) AS count
+ FROM registrations registration JOIN member m ON m.id=registration.id
+ CROSS JOIN LATERAL (VALUES
+ ('age', CASE
+ WHEN m.date_of_birth IS NULL OR m.date_of_birth > $3::date THEN 'Unknown'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 15 THEN '<15'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 20 THEN '15–19'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 25 THEN '20–24'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 30 THEN '25–29'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 35 THEN '30–34'
+ ELSE '35+' END),
+ ('gender', COALESCE(NULLIF(INITCAP(TRIM(m.gender)),''),'Unknown')),
+ ('education', COALESCE(NULLIF(INITCAP(REPLACE(TRIM(m.level_of_education),'_',' ')),''),'Unknown'))
+ ) category(dimension,label)
+ WHERE registration.unit_id=COALESCE(r.unit_id,e.unit_id)
+ GROUP BY category.dimension,category.label
+ ) buckets)
  FROM registered_totals r FULL JOIN enrollment_totals e ON e.unit_id=r.unit_id
  ORDER BY COALESCE(r.unit_id,e.unit_id)`, userID, start, end)
 	if err != nil {
@@ -110,7 +129,7 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
 	items := make([]DashboardUnit, 0)
 	for rows.Next() {
 		var item DashboardUnit
-		if err := rows.Scan(&item.UnitID, &item.Registered, &item.Enrolled, &item.Active, &item.Users, &item.Premiums, &item.ServiceCosts, &item.Cohort, &item.Retained, &item.Trend); err != nil {
+		if err := rows.Scan(&item.UnitID, &item.Registered, &item.Enrolled, &item.Active, &item.Users, &item.Premiums, &item.ServiceCosts, &item.Cohort, &item.Retained, &item.Trend, &item.Demographics); err != nil {
 			return nil, err
 		}
 		items = append(items, item)

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { belongsTo, percent, summarize } from '../src/components/admin/dashboardData';
+import { belongsTo, percent, summarize, summarizeDemographics } from '../src/components/admin/dashboardData';
 import type { OrganisationUnit } from '../src/api/users';
 import type { DashboardMetric } from '../src/api/dashboard';
 const units: OrganisationUnit[] = [
@@ -30,4 +30,12 @@ test('rates use summed numerators and denominators, including empty cohorts', ()
  assert.equal(sum.costs,40);
  assert.equal(percent(0,0),'—');
  assert.equal(percent(0,10),'0%');
+});
+
+test('demographics combine scoped counts and keep age groups in order', () => {
+ const row = (demographics: DashboardMetric['demographics']): DashboardMetric => ({unit_id:4,registered:3,enrolled:0,active:0,service_users:0,premiums:0,service_costs:0,cohort:0,retained:0,trend:[],demographics});
+ const metrics = [row([{dimension:'age',label:'35+',count:1},{dimension:'age',label:'15–19',count:2},{dimension:'gender',label:'Female',count:3}]),row([{dimension:'age',label:'15–19',count:1},{dimension:'age',label:'Unknown',count:2}])];
+ assert.deepEqual(summarizeDemographics(metrics,'age'),[['15–19',3],['35+',1],['Unknown',2]]);
+ assert.deepEqual(summarizeDemographics(metrics,'gender'),[['Female',3]]);
+ assert.deepEqual(summarizeDemographics(metrics,'education'),[]);
 });

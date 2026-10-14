@@ -29,10 +29,10 @@ test('restricted initial pages fall back to the dashboard and hide navigation', 
 test('dashboard hides configuration cards and shortcuts from non-administrators', () => {
   const html = renderToStaticMarkup(h(DashboardPage, { accountName: 'clerk', onNavigate: () => {}, canAdminister: false }));
   assert.doesNotMatch(html, /View all schemes|Create scheme|Create package|>Packages<|>Schemes</);
-  assert.match(html, /Register member/);
+  assert.doesNotMatch(html, /Register member|Create group|Quick actions/);
   const admin = renderToStaticMarkup(h(DashboardPage, { accountName: 'admin', onNavigate: () => {}, canAdminister: true }));
-  assert.match(admin, /Create scheme/);
-  assert.match(admin, /Create package/);
+  assert.doesNotMatch(admin, /Create scheme|Create package|Quick actions/);
+  assert.doesNotMatch(admin, /View packages|Enrollment by package|Reporting target achievement/);
 });
 
 test('operations catalog hides configuration endpoints while retaining enrollment', () => {
