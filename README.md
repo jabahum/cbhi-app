@@ -2,9 +2,13 @@
 
 Community-Based Health Insurance application with a Go API, TypeScript/React frontend, and PostgreSQL database.
 
+See [the development, production, and release guide](docs/OPERATIONS.md) for the
+complete workflow. Run `make help` for development, database, validation,
+production deployment, and release commands.
+
 ## Start development
 
-1. Optionally copy `.env.example` to `.env` and change the development credentials.
+1. Run `make init` to create `.env`, then edit the development database credentials.
 2. Start all services:
 
    ```sh
@@ -19,13 +23,17 @@ The API is available at <http://localhost:8080>, and its database-aware health e
 
 ```sh
 docker compose ps
-docker compose logs -f backend frontend database
+docker compose logs -f backend frontend
 docker compose down
 ```
 
 Development connects to an existing PostgreSQL database on `host.docker.internal:5433`.
 The application does not initialize the database or run migrations automatically.
-The database is not managed by this Compose project.
+The application Compose file does not manage the database. For a separate optional
+development database, run `make db-up`, then `make dev DEV_DATABASE=local`; it uses
+the `compose.database.yaml` overlay and a
+persistent development-only volume. It still requires the maintainer-supplied CBHI
+schema before the application can use its tables.
 
 ## Data flow
 
@@ -84,7 +92,7 @@ GitHub keeps one running and one pending release, so rapid pushes can replace
 an older pending run with the newest commit.
 
 Each release includes `compose.production.yaml`, `production.env.example`,
-`README.md`, and `release.json` with the source commit, image names and immutable
+`README.md`, `OPERATIONS.md`, and `release.json` with the source commit, image names and immutable
 digests. The environment example already contains the release version and registry
 namespace. Configure its secrets and save it as `.env.production` to deploy.
 The pipeline uses `GITHUB_TOKEN`; no personal access token is required to publish

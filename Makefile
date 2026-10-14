@@ -1,0 +1,170 @@
+.DEFAULT_GOAL := help
+SHELL := /bin/bash
+.NOTPARALLEL:
+
+DOCKER ?= docker
+GO ?= go
+NPM ?= npm
+GH ?= gh
+PYTHON ?= python3
+DEV_ENV ?= .env
+DEV_DATABASE ?= external
+PROD_ENV ?= .env.production
+REPO ?= mohuganda/cbhi
+REF ?= main
+BUMP ?= patch
+VERSION ?=
+RUN_ID ?=
+SERVICE ?=
+BACKUP_FILE ?= backups/development.dump
+SQL_FILE ?=
+DEV_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml $(if $(filter local,$(DEV_DATABASE)),-f compose.database.yaml,)
+DB_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml -f compose.database.yaml
+PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.yaml
+
+.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-status release-watch release-retry release-show release-download
+
+help: ## Show available commands and configurable variables
+	@awk 'BEGIN {FS = ":.*## "; print "CBHI commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
+	@printf '\nVariables: DEV_ENV DEV_DATABASE PROD_ENV REPO REF BUMP VERSION RUN_ID SERVICE BACKUP_FILE SQL_FILE\nSee docs/OPERATIONS.md for the complete workflow.\n'
+
+doctor: ## Check local development tools
+	@command -v $(DOCKER) >/dev/null && $(DOCKER) compose version
+	@$(DOCKER) info --format 'Docker server: {{.ServerVersion}}'
+	@cd backend && $(GO) version
+	@$(NPM) --version
+	@node -e 'const [major,minor]=process.versions.node.split(".").map(Number); if(major<22||(major===22&&minor<12)) {console.error("Use Node 22.12+ (Node 22 LTS recommended)");process.exit(1)} console.log("Node: "+process.version)'
+	@$(PYTHON) --version
+	@$(GH) --version
+
+init: ## Create the development env file without overwriting an existing file
+	@if [ ! -e "$(DEV_ENV)" ]; then umask 077; cp .env.example "$(DEV_ENV)"; printf 'Created %s; edit database credentials before starting.\n' "$(DEV_ENV)"; else printf 'Keeping existing %s\n' "$(DEV_ENV)"; fi
+
+install: ## Download locked native Go and frontend dependencies
+	cd backend && $(GO) mod download
+	cd frontend && $(NPM) ci --no-audit --no-fund
+
+dev: ## Build and start development services in the background
+	$(DEV_COMPOSE) up -d --build --wait
+
+dev-down: ## Stop development services and preserve named volumes
+	$(DEV_COMPOSE) down
+
+dev-logs: ## Follow development logs (optionally SERVICE=backend or frontend)
+	$(DEV_COMPOSE) logs --tail=100 -f $(SERVICE)
+
+dev-status: ## Show development service health and ports
+	$(DEV_COMPOSE) ps
+
+dev-config: ## Validate development Compose without printing credentials
+	$(DEV_COMPOSE) config --quiet
+
+db-up: ## Start the optional isolated development PostgreSQL on port 5433
+	$(DB_COMPOSE) up -d --wait database
+
+db-down: ## Stop the optional development database and retain its container and data
+	$(DB_COMPOSE) stop database
+
+db-status: ## Show the optional development database status
+	$(DB_COMPOSE) ps database
+
+db-logs: ## Follow optional development database logs
+	$(DB_COMPOSE) logs --tail=100 -f database
+
+db-shell: ## Open psql in the optional development database
+	$(DB_COMPOSE) exec database sh -c 'exec psql -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"'
+
+db-backup: ## Back up the optional development database (never overwrite a file)
+	@test ! -e "$(BACKUP_FILE)" || { echo 'Backup file already exists; choose another BACKUP_FILE.'; exit 1; }
+	@mkdir -p "$$(dirname "$(BACKUP_FILE)")"
+	@$(DB_COMPOSE) exec -T database sh -c 'exec pg_dump -U "$$POSTGRES_USER" -d "$$POSTGRES_DB" -Fc' > "$(BACKUP_FILE).partial" && mv "$(BACKUP_FILE).partial" "$(BACKUP_FILE)"
+	@printf 'Saved development backup to %s\n' "$(BACKUP_FILE)"
+
+db-import: ## Apply a maintainer-supplied SQL file to the optional DEVELOPMENT database
+	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to a reviewed schema or migration SQL file.'; exit 1; }
+	$(DB_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
+
+test: backend-test frontend-test release-test ## Run all existing unit tests
+
+backend-test: ## Run Go tests with the race detector
+	cd backend && $(GO) test -race ./...
+
+frontend-test: ## Run frontend layout, dashboard, and permission tests
+	cd frontend && $(NPM) test
+
+release-test: ## Test release version selection
+	$(PYTHON) -m unittest discover -s scripts -p 'test_release_version.py'
+
+vet: ## Run backend static analysis
+	cd backend && $(GO) vet ./...
+
+audit: ## Scan backend and frontend dependencies for vulnerabilities
+	cd backend && $(GO) run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
+	cd frontend && $(NPM) audit --audit-level=high
+
+build: ## Compile the API and build frontend production assets
+	@mkdir -p backend/bin
+	cd backend && $(GO) build -trimpath -o bin/api ./cmd/api
+	cd frontend && $(NPM) run build
+
+check: install test vet audit build ## Run native validation before opening a PR
+
+images: ## Build local production images used by the isolated smoke test
+	$(DOCKER) build --target production -t cbhi-backend:smoke backend
+	$(DOCKER) build --target production -t cbhi-frontend:smoke frontend
+
+smoke: ## Smoke test prebuilt images with an isolated, disposable database
+	bash scripts/smoke-containers.sh
+
+container-check: images smoke ## Build and verify hardened production containers
+
+prod-init: ## Create the production env template with private permissions; keep existing files
+	@if [ ! -e "$(PROD_ENV)" ]; then umask 077; cp .env.production.example "$(PROD_ENV)"; printf 'Created %s; replace every placeholder before deploying.\n' "$(PROD_ENV)"; else printf 'Keeping existing %s\n' "$(PROD_ENV)"; fi
+
+prod-config: ## Validate production Compose without printing secret values
+	$(PROD_COMPOSE) config --quiet
+
+prod-login: ## Log in to GHCR interactively (use a classic PAT with read:packages)
+	$(DOCKER) login ghcr.io
+
+prod-pull: prod-config ## Pull the version configured in the production env file
+	$(PROD_COMPOSE) pull
+
+prod-up: prod-config ## Start the configured production version and wait for health checks
+	$(PROD_COMPOSE) up -d --wait --wait-timeout 120
+
+prod-deploy: prod-pull prod-up prod-check ## Pull, start, and verify the configured production version
+
+prod-down: ## Stop production services without deleting any data volumes
+	$(PROD_COMPOSE) down
+
+prod-status: ## Show production service health
+	$(PROD_COMPOSE) ps
+
+prod-logs: ## Follow production logs (optionally SERVICE=backend or frontend)
+	$(PROD_COMPOSE) logs --tail=100 -f $(SERVICE)
+
+prod-check: ## Check production database connectivity and frontend health inside containers
+	$(PROD_COMPOSE) exec -T backend wget --quiet --tries=1 --timeout=5 -O- http://127.0.0.1:8080/health
+	$(PROD_COMPOSE) exec -T frontend wget --quiet --tries=1 --timeout=5 -O- http://127.0.0.1:8080/healthz
+
+release: ## Dispatch a manual release: BUMP=patch|minor|major or VERSION=vX.Y.Z
+	@test "$(REF)" = main || { echo 'Release workflow only supports REF=main.'; exit 1; }
+	$(GH) workflow run release.yml --repo "$(REPO)" --ref "$(REF)" -f bump="$(BUMP)" -f version="$(VERSION)"
+
+release-status: ## List recent automatic and manual release runs
+	$(GH) run list --repo "$(REPO)" --workflow release.yml --limit 10
+
+release-watch: ## Wait for one selected run: RUN_ID=...
+	@test -n "$(RUN_ID)" || { echo 'Set RUN_ID from make release-status.'; exit 1; }
+	$(GH) run watch "$(RUN_ID)" --repo "$(REPO)" --interval 20 --exit-status
+
+release-retry: ## Retry failed jobs in the original run, retaining its selected version
+	@test -n "$(RUN_ID)" || { echo 'Set RUN_ID to the failed release run.'; exit 1; }
+	$(GH) run rerun "$(RUN_ID)" --repo "$(REPO)" --failed
+
+release-show: ## Show a published release: VERSION=vX.Y.Z (empty means latest)
+	$(GH) release view $(if $(VERSION),"$(VERSION)",) --repo "$(REPO)"
+
+release-download: ## Download deployment assets: VERSION=vX.Y.Z (empty means latest)
+	$(GH) release download $(if $(VERSION),"$(VERSION)",) --repo "$(REPO)" --dir release-assets

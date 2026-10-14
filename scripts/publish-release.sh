@@ -12,6 +12,7 @@ FRONTEND_DIGEST=$(docker buildx imagetools inspect "$FRONTEND_IMAGE" --format '{
 [[ "$FRONTEND_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
 cp compose.production.yaml release-assets/compose.production.yaml
 cp README.md release-assets/README.md
+cp docs/OPERATIONS.md release-assets/OPERATIONS.md
 python3 - <<'PY'
 import json
 import os
@@ -23,6 +24,8 @@ example = Path('.env.production.example').read_text()
 example = re.sub(r'^GHCR_REPOSITORY=.*$', f'GHCR_REPOSITORY={repository}', example, flags=re.MULTILINE)
 example = example.replace('IMAGE_TAG=sha-REPLACE_WITH_PUBLISHED_COMMIT', f'IMAGE_TAG={tag}')
 Path('release-assets/production.env.example').write_text(example)
+readme = Path('release-assets/README.md')
+readme.write_text(readme.read_text().replace('docs/OPERATIONS.md', 'OPERATIONS.md'))
 manifest = {'version': tag, 'commit': os.environ['SOURCE_SHA'], 'images': {}}
 for service in ['backend', 'frontend']:
     image = os.environ[f'{service.upper()}_IMAGE']
@@ -35,6 +38,7 @@ Path('release-assets/notes.md').write_text(
     f'- Backend: `{os.environ["BACKEND_IMAGE"]}`\n'
     f'- Frontend: `{os.environ["FRONTEND_IMAGE"]}`\n\n'
     'Both images support AMD64 and ARM64. See `release.json` for immutable digests.\n'
+    'See `OPERATIONS.md` for development, production, and release steps.\n'
     'Download the deployment assets, configure the database and secret in '
     '`production.env.example`, then follow `README.md`.\n'
 )
@@ -47,12 +51,12 @@ fi
 if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
   test "$(gh release view "$RELEASE_TAG" --json targetCommitish --jq .targetCommitish)" = "$SOURCE_SHA"
   gh release upload "$RELEASE_TAG" release-assets/compose.production.yaml \
-    release-assets/production.env.example release-assets/README.md release-assets/release.json --clobber
+    release-assets/production.env.example release-assets/README.md release-assets/OPERATIONS.md release-assets/release.json --clobber
 else
   gh release create "$RELEASE_TAG" --draft --target "$SOURCE_SHA" --title "$RELEASE_TAG" \
     --generate-notes --notes-file release-assets/notes.md \
     release-assets/compose.production.yaml release-assets/production.env.example \
-    release-assets/README.md release-assets/release.json
+    release-assets/README.md release-assets/OPERATIONS.md release-assets/release.json
 fi
 # Preserve the run marker so retries find the original version even for manual bumps.
 notes_file=$(mktemp)
