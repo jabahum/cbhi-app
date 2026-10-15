@@ -22,7 +22,7 @@ DEV_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml $(if $(f
 DB_COMPOSE = $(DOCKER) compose --env-file "$(DEV_ENV)" -f compose.yaml -f compose.database.yaml
 PROD_COMPOSE = $(DOCKER) compose --env-file "$(PROD_ENV)" -f compose.production.yaml
 
-.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download
+.PHONY: help doctor init install dev dev-down dev-logs dev-status dev-config db-up db-down db-status db-logs db-shell db-backup db-import test backend-test frontend-test release-test deploy-test deploy-smoke vet audit build check images smoke container-check prod-init prod-config prod-login prod-pull prod-up prod-deploy prod-down prod-status prod-logs prod-check release release-pr release-status release-watch release-retry release-show release-download deploy deploy-status deploy-watch
 
 help: ## Show available commands and configurable variables
 	@awk 'BEGIN {FS = ":.*## "; print "CBHI commands:"} /^[a-zA-Z0-9_-]+:.*## / {printf "  %-20s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -84,7 +84,7 @@ db-import: ## Apply a maintainer-supplied SQL file to the optional DEVELOPMENT d
 	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to a reviewed schema or migration SQL file.'; exit 1; }
 	$(DB_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
 
-test: backend-test frontend-test release-test ## Run all existing unit tests
+test: backend-test frontend-test release-test deploy-test ## Run all existing unit tests
 
 backend-test: ## Run Go tests with the race detector
 	cd backend && $(GO) test -race ./...
@@ -94,6 +94,12 @@ frontend-test: ## Run frontend layout, dashboard, and permission tests
 
 release-test: ## Test release version selection
 	$(PYTHON) -m unittest discover -s scripts -p 'test_release_version.py'
+
+deploy-test: ## Test final-release manifest validation
+	$(PYTHON) -m unittest discover -s scripts -p 'test_deployment.py'
+
+deploy-smoke: ## Verify Linux rollout and rollback behavior using isolated fixtures
+	$(DOCKER) run --rm --entrypoint bash -v "$(CURDIR):/workspace:ro" postgres:17-alpine /workspace/scripts/test-deploy-production.sh
 
 vet: ## Run backend static analysis
 	cd backend && $(GO) vet ./...
@@ -171,3 +177,14 @@ release-show: ## Show a published release: VERSION=vX.Y.Z (empty means latest)
 
 release-download: ## Download deployment assets: VERSION=vX.Y.Z (empty means latest)
 	$(GH) release download $(if $(VERSION),"$(VERSION)",) --repo "$(REPO)" --dir release-assets
+
+deploy: ## Manually deploy or roll back to a published final version: VERSION=vX.Y.Z
+	@test -n "$(VERSION)" || { echo 'Set VERSION to a published final release.'; exit 1; }
+	$(GH) workflow run deploy.yml --repo "$(REPO)" --ref main -f release_tag="$(VERSION)"
+
+deploy-status: ## List standalone deployment runs (automatic deployments appear under Release)
+	$(GH) run list --repo "$(REPO)" --workflow deploy.yml --limit 10
+
+deploy-watch: ## Watch any selected deployment or release run: RUN_ID=...
+	@test -n "$(RUN_ID)" || { echo 'Set RUN_ID from deploy-status or release-status.'; exit 1; }
+	$(GH) run watch "$(RUN_ID)" --repo "$(REPO)" --interval 20 --exit-status

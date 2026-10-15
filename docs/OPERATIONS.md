@@ -302,6 +302,13 @@ account, so no bot PR creation setting or additional publishing secret is needed
 
 ## 8. Prepare the production host
 
+For automatic SSH deployment after a final release, follow
+[DEPLOYMENT.md](DEPLOYMENT.md). It documents server setup, GitHub environment
+variables and secrets, digest-pinned deployments, health checks, and recovery.
+The steps below describe running Compose directly on a host before adopting the
+pipeline. Once pipeline-managed, use `make deploy VERSION=...` for redeployment
+and rollback to keep its deployment history consistent.
+
 Install Docker with Compose on the production host. If using this checkout's Make
 targets, also install Make; production targets do not require Go or Node.
 Provision the existing CBHI database schema, required migrations, reference data,

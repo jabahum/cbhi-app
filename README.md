@@ -5,6 +5,8 @@ Community-Based Health Insurance application with a Go API, TypeScript/React fro
 See [the development, production, and release guide](docs/OPERATIONS.md) for the
 complete workflow. Run `make help` for development, database, validation,
 production deployment, and release commands.
+See [the SSH deployment pipeline guide](docs/DEPLOYMENT.md) to configure automatic
+production deployment after final releases.
 
 ## Start development
 
@@ -116,6 +118,12 @@ required. Human-pushed `v*` tags and standalone container runs publish images
 without creating a GitHub release or updating the final `latest` alias.
 
 ## Deploy production
+
+Final releases now call the SSH production deployment workflow after publication;
+prereleases do not deploy. Configure the GitHub `production` environment and server
+first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
+release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
+for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
 1. Provision a PostgreSQL database with the existing CBHI schema and application
    database user. **This repository does not include the initial schema or the

@@ -58,13 +58,17 @@ jobs:
           npm test
           npm run build
       - name: Release version tests
-        run: python3 -m unittest discover -s scripts -p 'test_release_version.py'
+        run: |
+          make release-test deploy-test
+          bash -n scripts/deploy-production.sh scripts/deploy-ssh.sh
       - name: Build production containers
         run: |
           docker build --target production -t cbhi-backend:smoke backend
           docker build --target production -t cbhi-frontend:smoke frontend
       - name: Smoke test hardened containers and API proxy
-        run: bash scripts/smoke-containers.sh
+        run: |
+          bash scripts/smoke-containers.sh
+          make deploy-smoke
 
   publish:
     if: github.event_name != 'pull_request'

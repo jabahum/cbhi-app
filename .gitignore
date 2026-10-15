@@ -35,3 +35,4 @@ frontend/.test-build/
 release-assets/
 scripts/__pycache__/
 backups/
+deployment-assets/

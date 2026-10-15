@@ -83,3 +83,15 @@ jobs:
           SOURCE_SHA: ${{ needs.containers.outputs.source_sha }}
           IS_PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: bash scripts/publish-release.sh
+
+  deploy:
+    needs: [version, release]
+    if: needs.version.outputs.prerelease == 'false'
+    permissions:
+      contents: read
+      packages: read
+      deployments: write
+    uses: ./.github/workflows/deploy.yml
+    with:
+      release_tag: ${{ needs.version.outputs.tag }}
+    secrets: inherit

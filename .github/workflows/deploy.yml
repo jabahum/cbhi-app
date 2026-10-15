@@ -1,0 +1,63 @@
+name: Deploy production
+on:
+  workflow_call:
+    inputs:
+      release_tag:
+        type: string
+        required: true
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Published final version to deploy (vX.Y.Z)
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: read
+  deployments: write
+
+concurrency:
+  group: production-deployment-${{ github.repository }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production
+      url: ${{ vars.PRODUCTION_URL }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - name: Validate final release and prepare immutable deployment
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          python3 -c 'import os,re,sys; re.fullmatch(r"v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", os.environ["RELEASE_TAG"]) or sys.exit("Only final stable tags can deploy")'
+          gh release view "$RELEASE_TAG" --json isDraft,isPrerelease > "$RUNNER_TEMP/release-state.json"
+          python3 -c 'import json,os,sys; r=json.load(open(os.environ["RUNNER_TEMP"]+"/release-state.json")); (r["isDraft"] is False and r["isPrerelease"] is False) or sys.exit("Release must be published and final")'
+          git fetch --depth=1 origin "refs/tags/$RELEASE_TAG:refs/tags/$RELEASE_TAG"
+          source_sha=$(git rev-parse "$RELEASE_TAG^{commit}")
+          gh release download "$RELEASE_TAG" --pattern release.json --pattern compose.production.yaml --dir deployment-assets
+          python3 scripts/deployment_manifest.py --manifest deployment-assets/release.json \
+            --repository "$GH_REPO" --tag "$RELEASE_TAG" --commit "$source_sha" --output deployment-assets/compose.images.json
+      - name: Deploy over SSH and verify service health
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+          DEPLOY_HOST: ${{ vars.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ vars.DEPLOY_USER }}
+          DEPLOY_PORT: ${{ vars.DEPLOY_PORT }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DEPLOY_HEALTH_URL: ${{ vars.DEPLOY_HEALTH_URL }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.DEPLOY_KNOWN_HOSTS }}
+        run: bash scripts/deploy-ssh.sh
+      - name: Record successful deployment
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: echo "Deployed final release \`$RELEASE_TAG\` to the production environment." >> "$GITHUB_STEP_SUMMARY"
