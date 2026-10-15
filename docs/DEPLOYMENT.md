@@ -167,6 +167,11 @@ in `mohuganda/cbhi`. Add these environment variables:
 | `DEPLOY_HEALTH_URL` | Optional public HTTPS health endpoint, such as `https://cbhi.example.org/healthz`. When set, deployment and rollback must pass this check too. |
 | `PRODUCTION_URL` | Optional public app URL shown on GitHub's deployment record. |
 
+The SSH deployment step also accepts `DEPLOY_HOST`, `DEPLOY_USER`, `DEPLOY_PORT`,
+`DEPLOY_PATH`, and `DEPLOY_HEALTH_URL` as environment secrets. Variables take
+precedence when both are set. Keep `PRODUCTION_URL` as a variable for the GitHub
+deployment link.
+
 Add these environment secrets:
 
 | Secret | Contents |
