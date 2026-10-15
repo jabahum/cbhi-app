@@ -25,7 +25,7 @@ incoming=$(ssh "${options[@]}" -p "$DEPLOY_PORT" "$destination" \
   "test -d '$DEPLOY_PATH' && test -s '$DEPLOY_PATH/.env.production' && mktemp -d '$DEPLOY_PATH/.incoming.XXXXXXXX'")
 [[ "$incoming" == "$DEPLOY_PATH/".incoming.* && "$incoming" =~ ^/[A-Za-z0-9/_.-]+$ ]]
 scp "${options[@]}" -P "$DEPLOY_PORT" deployment-assets/compose.production.yaml \
-  deployment-assets/compose.images.json deployment-assets/release.json scripts/deploy-production.sh "$destination:$incoming/"
+  deployment-assets/compose.images.json deployment-assets/release.json database-init.sh scripts/deploy-production.sh "$destination:$incoming/"
 printf -v command '%q ' bash "$incoming/deploy-production.sh" "$DEPLOY_PATH" "$RELEASE_TAG" \
   "$GITHUB_ACTOR" "$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" "${DEPLOY_HEALTH_URL:-}"
 printf '%s\n' "$GH_TOKEN" | ssh "${options[@]}" -p "$DEPLOY_PORT" "$destination" "$command"

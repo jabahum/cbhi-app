@@ -1,6 +1,10 @@
 .DEFAULT_GOAL := help
 SHELL := /bin/bash
 .NOTPARALLEL:
+.PHONY: prod-db-up prod-db-shell prod-db-import prod-db-backup prod-db-test
+
+prod-db-test: ## Verify production PostgreSQL using a unique disposable test volume
+	bash scripts/test-production-database.sh
 
 DOCKER ?= docker
 GO ?= go
@@ -134,7 +138,23 @@ prod-login: ## Log in to GHCR interactively (use a classic PAT with read:package
 	$(DOCKER) login ghcr.io
 
 prod-pull: prod-config ## Pull the version configured in the production env file
-	$(PROD_COMPOSE) pull
+	$(PROD_COMPOSE) pull backend frontend
+
+prod-db-up: prod-config ## Start the production database only, before importing its schema
+	$(PROD_COMPOSE) up -d --wait database
+
+prod-db-shell: ## Open psql as the non-superuser application role
+	$(PROD_COMPOSE) exec database sh -c 'exec psql -U cbhi -d "$$POSTGRES_DB"'
+
+prod-db-import: ## Import reviewed production SQL (SQL_FILE=...), without dropping data
+	@test -n "$(SQL_FILE)" && test -f "$(SQL_FILE)" || { echo 'Set SQL_FILE to the reviewed production schema or migration.'; exit 1; }
+	$(PROD_COMPOSE) exec -T database sh -c 'exec psql -v ON_ERROR_STOP=1 -U cbhi -d "$$POSTGRES_DB"' < "$(SQL_FILE)"
+
+prod-db-backup: ## Back up production PostgreSQL; choose a new BACKUP_FILE destination
+	@test "$(BACKUP_FILE)" != backups/development.dump || { echo 'Set BACKUP_FILE to a production backup destination.'; exit 1; }
+	@test ! -e "$(BACKUP_FILE)" || { echo 'Backup already exists.'; exit 1; }
+	@mkdir -p "$$(dirname "$(BACKUP_FILE)")"
+	@umask 077; $(PROD_COMPOSE) exec -T database sh -c 'exec pg_dump -U cbhi -d "$$POSTGRES_DB" -Fc' > "$(BACKUP_FILE).partial" && mv "$(BACKUP_FILE).partial" "$(BACKUP_FILE)"
 
 prod-up: prod-config ## Start the configured production version and wait for health checks
 	$(PROD_COMPOSE) up -d --wait --wait-timeout 120

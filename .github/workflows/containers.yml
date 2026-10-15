@@ -69,6 +69,7 @@ jobs:
         run: |
           bash scripts/smoke-containers.sh
           make deploy-smoke
+          make prod-db-test
 
   publish:
     if: github.event_name != 'pull_request'

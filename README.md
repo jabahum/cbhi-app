@@ -125,17 +125,17 @@ first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
 release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
-1. Provision a PostgreSQL database with the existing CBHI schema and application
-   database user. **This repository does not include the initial schema or the
+1. Start the bundled private PostgreSQL service and import the existing CBHI schema,
+   following [PRODUCTION_DATABASE.md](docs/PRODUCTION_DATABASE.md). **This repository does not include the initial schema or the
    migrations referenced by earlier releases.** Obtain and verify those SQL files
    from the database maintainer before deploying. In particular, service unit prices
    and soft deletion require the appropriate `unit_price` and `is_current` columns.
    Existing-schema integration tests require a disposable copy of that schema and
    are not exercised by the empty-database container smoke test.
-2. Copy `.env.production.example` to `.env.production`. Set `DATABASE_URL`, a unique
+2. Copy `.env.production.example` to `.env.production`. Set separate `POSTGRES_PASSWORD` and `CBHI_DATABASE_PASSWORD` values, a unique
    `JWT_SECRET` generated with `openssl rand -hex 32`, and a published `IMAGE_TAG`.
-   URL-encode special characters in database credentials. Use verified database TLS
-   for remote connections. Keep this file private and out of source control.
+   Generate the database passwords with `openssl rand -hex 32` so they are URL-safe.
+   Keep this file private and out of source control.
 3. For private packages, log in on the deployment host using a GitHub personal access
    token (classic) with `read:packages` and access to these packages:
 
@@ -148,7 +148,7 @@ for manual Compose deployments; use the pipeline once a server is pipeline-manag
 4. Pull and start the versioned images:
 
    ```sh
-   docker compose --env-file .env.production -f compose.production.yaml pull
+   docker compose --env-file .env.production -f compose.production.yaml pull backend frontend
    docker compose --env-file .env.production -f compose.production.yaml up -d --wait
    docker compose --env-file .env.production -f compose.production.yaml ps
    curl --fail http://127.0.0.1:3000/healthz

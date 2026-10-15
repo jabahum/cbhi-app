@@ -313,8 +313,9 @@ Install Docker with Compose on the production host. If using this checkout's Mak
 targets, also install Make; production targets do not require Go or Node.
 Provision the existing CBHI database schema, required migrations, reference data,
 and initial account. Back up the database and verify a restore before changes.
-Use a dedicated application database role and verified TLS for remote database
-connections. Production Compose does not create or migrate the database.
+Production Compose creates a private PostgreSQL instance with a non-superuser
+application role. Follow [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) for first
+startup, schema import, backups, and database maintenance. Schema migrations are manual.
 
 ```sh
 make prod-init
@@ -326,7 +327,9 @@ Edit `.env.production` with:
 | --- | --- |
 | `GHCR_REPOSITORY` | `mohuganda/cbhi` for the official release. |
 | `IMAGE_TAG` | A published version such as `v0.1.0` or `sha-<full commit SHA>`, identical for both services. |
-| `DATABASE_URL` | Existing production PostgreSQL URL; URL-encode special characters in credentials. Prefer `sslmode=verify-full` and configure trusted CA certificates as required. |
+| `POSTGRES_DB` | Application database name; default `cbhi`. |
+| `POSTGRES_PASSWORD` | PostgreSQL administrator password; generate a random hex value. |
+| `CBHI_DATABASE_PASSWORD` | Different random hex password for the non-superuser API role `cbhi`. |
 | `JWT_SECRET` | A unique random secret of at least 32 characters. Generate with `openssl rand -hex 32`. |
 | `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. |
 | `FRONTEND_PORT` | Loopback HTTP port behind your HTTPS proxy; default is `3000`. |
@@ -385,10 +388,10 @@ If you are deploying from downloaded release assets without the checkout:
 ```sh
 cp production.env.example .env.production
 chmod 600 .env.production
-# Edit .env.production with the real database URL and unique secret first.
+# Edit .env.production with both database passwords and a unique JWT secret first.
 docker login ghcr.io
 docker compose --env-file .env.production -f compose.production.yaml config --quiet
-docker compose --env-file .env.production -f compose.production.yaml pull
+docker compose --env-file .env.production -f compose.production.yaml pull backend frontend
 docker compose --env-file .env.production -f compose.production.yaml up -d --wait
 docker compose --env-file .env.production -f compose.production.yaml ps
 ```
@@ -407,8 +410,8 @@ set `IMAGE_TAG` to the previous known-good version and run `make prod-deploy`
 again. A container rollback does not reverse database migrations or restore data.
 Use the agreed migration rollback/restore plan if database compatibility changed.
 
-`make prod-down` stops the production application. It does not manage or delete
-the production database. The development, optional database, and production
+`make prod-down` stops the production application and bundled database while
+preserving its persistent volume. The development, optional database, and production
 commands use separate Compose file selections and env files; check them before
 running operational commands on a host with several environments.
 

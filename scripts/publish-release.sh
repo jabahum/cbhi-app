@@ -16,6 +16,8 @@ cp compose.production.yaml release-assets/compose.production.yaml
 cp README.md release-assets/README.md
 cp docs/OPERATIONS.md release-assets/OPERATIONS.md
 cp docs/DEPLOYMENT.md release-assets/DEPLOYMENT.md
+cp database-init.sh release-assets/database-init.sh
+cp docs/PRODUCTION_DATABASE.md release-assets/PRODUCTION_DATABASE.md
 python3 - <<'PY'
 import json
 import os
@@ -28,7 +30,7 @@ example = re.sub(r'^GHCR_REPOSITORY=.*$', f'GHCR_REPOSITORY={repository}', examp
 example = example.replace('IMAGE_TAG=sha-REPLACE_WITH_PUBLISHED_COMMIT', f'IMAGE_TAG={tag}')
 Path('release-assets/production.env.example').write_text(example)
 readme = Path('release-assets/README.md')
-readme.write_text(readme.read_text().replace('docs/OPERATIONS.md', 'OPERATIONS.md').replace('docs/DEPLOYMENT.md', 'DEPLOYMENT.md'))
+readme.write_text(readme.read_text().replace('docs/OPERATIONS.md', 'OPERATIONS.md').replace('docs/DEPLOYMENT.md', 'DEPLOYMENT.md').replace('docs/PRODUCTION_DATABASE.md', 'PRODUCTION_DATABASE.md'))
 manifest = {'version': tag, 'prerelease': os.environ['IS_PRERELEASE'] == 'true',
             'commit': os.environ['SOURCE_SHA'], 'images': {}}
 for service in ['backend', 'frontend']:
@@ -55,12 +57,12 @@ fi
 if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
   test "$(gh release view "$RELEASE_TAG" --json targetCommitish --jq .targetCommitish)" = "$SOURCE_SHA"
   gh release upload "$RELEASE_TAG" release-assets/compose.production.yaml \
-    release-assets/production.env.example release-assets/README.md release-assets/OPERATIONS.md release-assets/DEPLOYMENT.md release-assets/release.json --clobber
+    release-assets/production.env.example release-assets/README.md release-assets/OPERATIONS.md release-assets/DEPLOYMENT.md release-assets/database-init.sh release-assets/PRODUCTION_DATABASE.md release-assets/release.json --clobber
 else
   gh release create "$RELEASE_TAG" --draft --prerelease="$IS_PRERELEASE" --latest=false --target "$SOURCE_SHA" --title "$RELEASE_TAG" \
     --generate-notes --notes-file release-assets/notes.md \
     release-assets/compose.production.yaml release-assets/production.env.example \
-    release-assets/README.md release-assets/OPERATIONS.md release-assets/DEPLOYMENT.md release-assets/release.json
+    release-assets/README.md release-assets/OPERATIONS.md release-assets/DEPLOYMENT.md release-assets/database-init.sh release-assets/PRODUCTION_DATABASE.md release-assets/release.json
 fi
 # Preserve the run marker so retries find the original version even for manual bumps.
 notes_file=$(mktemp)

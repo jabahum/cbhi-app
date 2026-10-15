@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs on the Linux production server. Registry token arrives only on stdin.
 set -euo pipefail
+umask 077
 deploy_path=${1:?Deployment directory required}
 tag=${2:?Final release tag required}
 registry_user=${3:?Registry username required}
@@ -54,7 +55,24 @@ verify() {
       --retry-connrefused --max-time 15 "$health_url"; }
 }
 compose_at "$target" config --quiet
-compose_at "$target" pull
+compose_at "$target" pull backend frontend
+if compose_at "$target" config --services | grep -qx database; then
+  chmod 644 "$target/database-init.sh"
+  compose_at "$target" up -d --wait --wait-timeout 120 database
+  schema_ready=$(compose_at "$target" exec -T database sh -c 'exec psql -U cbhi -d "$POSTGRES_DB" -At -v ON_ERROR_STOP=1' <<'SQL'
+SELECT (to_regclass('"user"') IS NOT NULL AND to_regclass('member') IS NOT NULL AND to_regclass('scheme') IS NOT NULL AND to_regclass('policy') IS NOT NULL)::int;
+SQL
+  )
+  if [ "$schema_ready" != 1 ]; then
+    echo 'PostgreSQL is running, but the CBHI schema is missing. Import the reviewed schema before retrying deployment.' >&2
+    exit 1
+  fi
+  mkdir -p "$deploy_path/backups"
+  backup="$deploy_path/backups/$tag-$deployment_id.dump"
+  compose_at "$target" exec -T database sh -c 'exec pg_dump -U cbhi -d "$POSTGRES_DB" -Fc' > "$backup.partial"
+  mv "$backup.partial" "$backup"
+  echo 'Pre-deployment database backup saved on the server.'
+fi
 if compose_at "$target" up -d --wait --wait-timeout 120 && verify "$target"; then
   ln -s "$target" "$deploy_path/.current-$deployment_id"
   mv -Tf "$deploy_path/.current-$deployment_id" "$deploy_path/current"

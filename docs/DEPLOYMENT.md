@@ -19,10 +19,10 @@ The server must be reachable from the GitHub-hosted runner and able to pull from
 GHCR. Use a hostname or IPv4 address in `DEPLOY_HOST`. Private-only servers need
 a runner/network arrangement with connectivity before using this workflow.
 
-Provision the CBHI database/schema and HTTPS reverse proxy as described in
-[OPERATIONS.md](OPERATIONS.md). The pipeline does not initialize, migrate, back up,
-or restore the database. Back up and verify database recovery before a release
-that requires schema changes.
+Production Compose includes private PostgreSQL. Follow
+[PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) to configure its passwords, start
+it, and import the CBHI schema before deploying the application. The pipeline saves
+a pre-deployment dump but does not apply schema migrations or restore data.
 
 Create a deployment directory owned by the SSH account. For this deployment the
 SSH username is `sevvume`. After an administrator configures that account's Docker
@@ -33,8 +33,8 @@ sudo install -d -m 0750 -o sevvume -g "$(id -gn sevvume)" /opt/cbhi
 sudo install -m 0600 -o sevvume -g "$(id -gn sevvume)" /path/to/prepared.env.production /opt/cbhi/.env.production
 ```
 
-Prepare that env file using `.env.production.example`, with the real database URL,
-a unique JWT secret, and the desired frontend port. Keep the `IMAGE_TAG` entry;
+Prepare that env file using `.env.production.example`, with separate PostgreSQL
+administrator/application passwords, a unique JWT secret, and the desired frontend port. Keep the `IMAGE_TAG` entry;
 the pipeline overrides it for each deployment. The database must already contain
 the required application tables, reference data, and accounts. The connection
 health check does not establish schema compatibility.
