@@ -24,12 +24,13 @@ Provision the CBHI database/schema and HTTPS reverse proxy as described in
 or restore the database. Back up and verify database recovery before a release
 that requires schema changes.
 
-Create a deployment directory owned by the SSH account. For example, after an
-administrator creates the `deploy` account and configures its Docker access:
+Create a deployment directory owned by the SSH account. For this deployment the
+SSH username is `sevvume`. After an administrator configures that account's Docker
+access, run these commands on the server:
 
 ```sh
-sudo install -d -m 0750 -o deploy -g deploy /opt/cbhi
-sudo install -m 0600 -o deploy -g deploy /path/to/prepared.env.production /opt/cbhi/.env.production
+sudo install -d -m 0750 -o sevvume -g "$(id -gn sevvume)" /opt/cbhi
+sudo install -m 0600 -o sevvume -g "$(id -gn sevvume)" /path/to/prepared.env.production /opt/cbhi/.env.production
 ```
 
 Prepare that env file using `.env.production.example`, with the real database URL,
@@ -43,6 +44,115 @@ Configure HTTPS to proxy to the frontend's loopback port, default
 SSH account's `authorized_keys`. The automation key must work non-interactively;
 this workflow does not unlock passphrase-protected private keys.
 
+### Install the CBHI public key on the server
+
+The dedicated Ed25519 deployment pair has already been generated on the Mac:
+
+| File on the Mac | Purpose | Destination |
+| --- | --- | --- |
+| `~/.ssh/cbhi_prod.pub` | Public key; one line beginning with `ssh-ed25519`. | Append to `sevvume`'s server `~/.ssh/authorized_keys`. |
+| `~/.ssh/cbhi_prod` | Private key; the complete multiline OpenSSH key. | GitHub `production` environment secret `DEPLOY_SSH_KEY`. |
+
+The private key stays outside the Git repository and has permissions `600`.
+It is not installed in the server's `authorized_keys` file.
+
+On the **Mac**, display the public key:
+
+```sh
+cat ~/.ssh/cbhi_prod.pub
+```
+
+Copy the entire single line, including the `ssh-ed25519` prefix and
+`cbhi-production-deploy` comment. Then log into the **server as `sevvume`** using
+your existing access and run:
+
+```sh
+mkdir -p ~/.ssh
+chmod 700 ~/.ssh
+nano ~/.ssh/authorized_keys
+```
+
+Append the public key on its own new line. Preserve any keys already in the file.
+In Nano, save with **Ctrl+O**, press **Enter**, then exit with **Ctrl+X**. Run:
+
+```sh
+chmod 600 ~/.ssh/authorized_keys
+```
+
+These commands must run in `sevvume`'s home directory, with that account owning
+`.ssh` and `authorized_keys`. Installing the key in root's home will not authorize
+login as `sevvume`.
+
+From the **Mac**, test the dedicated key after verifying the server's host
+fingerprint with its administrator:
+
+```sh
+ssh -o IdentitiesOnly=yes -i ~/.ssh/cbhi_prod sevvume@YOUR_SERVER_HOST
+```
+
+Replace `YOUR_SERVER_HOST` with the actual hostname or IP. For a custom port,
+add `-p PORT`. The dedicated key has no passphrase for unattended deployment; if
+SSH requests the account password instead, check the username, public-key line,
+ownership, permissions, and the server's public-key authentication configuration.
+
+### Add the private key to GitHub
+
+On the **Mac**, copy the private key without displaying it in the terminal:
+
+```sh
+pbcopy < ~/.ssh/cbhi_prod
+```
+
+A repository administrator should open **mohuganda/cbhi → Settings → Environments
+→ production → Add environment secret**, enter `DEPLOY_SSH_KEY` as the name, paste
+the complete clipboard contents, and save. Include the `BEGIN OPENSSH PRIVATE KEY`
+and `END OPENSSH PRIVATE KEY` lines. This secret receives the private key, not the
+`.pub` file. Do not paste the key into chat, an issue, a PR, or source files.
+
+Clear the clipboard after saving:
+
+```sh
+printf '' | pbcopy
+```
+
+If the administrator has access to the key file locally, the GitHub CLI can set
+the same environment secret without the clipboard:
+
+```sh
+gh secret set DEPLOY_SSH_KEY --repo mohuganda/cbhi --env production < ~/.ssh/cbhi_prod
+```
+
+If GitHub denies environment setup to an account with push access, have a
+repository administrator complete these settings. Set `DEPLOY_HOST` separately
+to the production hostname/IP; `sevvume` is the SSH username.
+
+### Prepare the trusted server host-key secret
+
+`DEPLOY_KNOWN_HOSTS` contains the server's public host key, not the CBHI login key.
+Ask the server administrator for its trusted Ed25519 host-key fingerprint. They
+can display it on the **server** with:
+
+```sh
+ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub
+```
+
+On the **Mac**, collect the public host key and display its fingerprint:
+
+```sh
+ssh-keyscan -t ed25519 -p 22 YOUR_SERVER_HOST > /tmp/cbhi_prod_known_hosts
+ssh-keygen -lf /tmp/cbhi_prod_known_hosts
+```
+
+Confirm the fingerprint matches the administrator's trusted value before saving
+the file as the `DEPLOY_KNOWN_HOSTS` environment secret:
+
+```sh
+gh secret set DEPLOY_KNOWN_HOSTS --repo mohuganda/cbhi --env production < /tmp/cbhi_prod_known_hosts
+```
+
+Use the actual hostname and SSH port in the scan and GitHub variables. Scanning
+alone does not establish that the host key is trustworthy.
+
 ## 2. Configure GitHub's production environment
 
 A repository administrator should create **Settings → Environments → production**
@@ -51,7 +161,7 @@ in `mohuganda/cbhi`. Add these environment variables:
 | Variable | Required value |
 | --- | --- |
 | `DEPLOY_HOST` | Production SSH hostname or IPv4 address. |
-| `DEPLOY_USER` | SSH account with Docker and deployment-directory access. |
+| `DEPLOY_USER` | `sevvume`, with Docker and deployment-directory access. |
 | `DEPLOY_PORT` | Optional SSH port; default `22`. |
 | `DEPLOY_PATH` | Optional absolute directory; default `/opt/cbhi`. Use letters, digits, `/`, `_`, and `-`; no spaces or `..`. |
 | `DEPLOY_HEALTH_URL` | Optional public HTTPS health endpoint, such as `https://cbhi.example.org/healthz`. When set, deployment and rollback must pass this check too. |
@@ -73,7 +183,7 @@ The CLI equivalents, run by an account allowed to manage this environment, are:
 
 ```sh
 gh variable set DEPLOY_HOST --repo mohuganda/cbhi --env production --body YOUR_SERVER_HOSTNAME
-gh variable set DEPLOY_USER --repo mohuganda/cbhi --env production --body deploy
+gh variable set DEPLOY_USER --repo mohuganda/cbhi --env production --body sevvume
 gh variable set DEPLOY_PATH --repo mohuganda/cbhi --env production --body /opt/cbhi
 gh secret set DEPLOY_SSH_KEY --repo mohuganda/cbhi --env production < /path/to/private-key
 gh secret set DEPLOY_KNOWN_HOSTS --repo mohuganda/cbhi --env production < /path/to/verified-known-hosts
