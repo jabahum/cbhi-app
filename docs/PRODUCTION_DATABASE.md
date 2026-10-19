@@ -1,7 +1,10 @@
 # Production PostgreSQL
 
-Production Compose includes PostgreSQL 17 with no published host port. Only the
-backend shares its internal database network. Data persists in the fixed Docker
+Production Compose publishes PostgreSQL 17 on all IPv4 interfaces at host port
+5432 by default. Set `POSTGRES_PORT` to choose another host port. Connect external
+clients to the server using the configured database credentials and restrict the
+port to trusted client addresses in the host firewall. The backend connects over
+the internal database network. Data persists in the fixed Docker
 volume `cbhi-production-postgres-data`, independently of release directories.
 Stopping Compose preserves this volume; do not use `down --volumes` in production.
 
@@ -114,6 +117,6 @@ make deploy-smoke
 ```
 
 The real PostgreSQL test uses a uniquely named disposable volume and verifies
-password login, limited privileges, persistence, backup/restore, and private ports.
+password login, limited privileges, persistence, backup/restore, and the published database port.
 It never uses production data. Deployment fixtures check schema gating and backup
 creation in addition to health-failure rollback and credential cleanup.

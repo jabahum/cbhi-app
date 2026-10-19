@@ -125,7 +125,7 @@ first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
 release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
-1. Start the bundled private PostgreSQL service and import the existing CBHI schema,
+1. Start the bundled PostgreSQL service and import the existing CBHI schema,
    following [PRODUCTION_DATABASE.md](docs/PRODUCTION_DATABASE.md). **This repository does not include the initial schema or the
    migrations referenced by earlier releases.** Obtain and verify those SQL files
    from the database maintainer before deploying. In particular, service unit prices
@@ -162,6 +162,9 @@ Point your HTTPS reverse proxy to the application server's port 3000, or route
 `/api/` directly to port 8081. Preserve the `/api/` prefix when proxying to the
 backend. Configure your production domain and certificate before serving users.
 `/healthz` checks Nginx; backend `/health` checks its database connection.
+PostgreSQL is published on all IPv4 interfaces at port 5432 by default
+(`POSTGRES_PORT`). Connect clients to the server using the configured database
+credentials and restrict this port to trusted client addresses in the host firewall.
 
 Before a release, back up the database and verify a restore. To roll back application
 images, set `IMAGE_TAG` to a previously published SHA or release tag and repeat pull

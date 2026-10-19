@@ -13,10 +13,12 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-cbhi}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set the database administrator password}
       CBHI_DATABASE_PASSWORD: ${CBHI_DATABASE_PASSWORD:?Set the application database password}
+    ports:
+      - "0.0.0.0:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - production_postgres_data:/var/lib/postgresql/data
       - ./database-init.sh:/cbhi-init.sh:ro
-    networks: [database]
+    networks: [default, database]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d \"$$POSTGRES_DB\" && psql -U cbhi -d \"$$POSTGRES_DB\" -Atc 'SELECT 1' >/dev/null"]
       interval: 5s

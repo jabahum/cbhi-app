@@ -18,6 +18,7 @@ trap cleanup EXIT
 cat > "$fixture/env" <<'ENV'
 IMAGE_TAG=fixture
 POSTGRES_DB=cbhi
+POSTGRES_PORT=0
 POSTGRES_PASSWORD=fixture_admin_password_only
 CBHI_DATABASE_PASSWORD=fixture_app_password_only
 JWT_SECRET=fixture_jwt_secret_at_least_32_characters
@@ -36,5 +37,5 @@ test "$(compose exec -T database psql -U cbhi -d restored -At -c 'SELECT id FROM
 compose down
 compose up -d --wait database
 test "$(sql 'SELECT id FROM persistence_fixture')" = 42
-test -z "$(docker port "$(compose ps -q database)")"
-echo 'Production database authentication, non-superuser access, persistence, dump/restore, and private port tests passed.'
+docker port "$(compose ps -q database)" 5432/tcp | grep -Eq '^0\.0\.0\.0:[0-9]+$'
+echo 'Production database authentication, non-superuser access, persistence, dump/restore, and published port tests passed.'
