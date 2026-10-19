@@ -19,7 +19,8 @@ The server must be reachable from the GitHub-hosted runner and able to pull from
 GHCR. Use a hostname or IPv4 address in `DEPLOY_HOST`. Private-only servers need
 a runner/network arrangement with connectivity before using this workflow.
 
-Production Compose includes private PostgreSQL. Follow
+Production Compose publishes PostgreSQL on host port 5432 by default
+(configurable with `POSTGRES_PORT`). Restrict access to trusted client addresses. Follow
 [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) to configure its passwords, start
 it, and import the CBHI schema before deploying the application. The pipeline saves
 a pre-deployment dump but does not apply schema migrations or restore data.

@@ -313,7 +313,7 @@ Install Docker with Compose on the production host. If using this checkout's Mak
 targets, also install Make; production targets do not require Go or Node.
 Provision the existing CBHI database schema, required migrations, reference data,
 and initial account. Back up the database and verify a restore before changes.
-Production Compose creates a private PostgreSQL instance with a non-superuser
+Production Compose creates a PostgreSQL instance with a non-superuser
 application role. Follow [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) for first
 startup, schema import, backups, and database maintenance. Schema migrations are manual.
 
@@ -328,6 +328,7 @@ Edit `.env.production` with:
 | `GHCR_REPOSITORY` | `mohuganda/cbhi` for the official release. |
 | `IMAGE_TAG` | A published version such as `v0.1.0` or `sha-<full commit SHA>`, identical for both services. |
 | `POSTGRES_DB` | Application database name; default `cbhi`. |
+| `POSTGRES_PORT` | PostgreSQL port published on all IPv4 interfaces; default is `5432`. |
 | `POSTGRES_PASSWORD` | PostgreSQL administrator password; generate a random hex value. |
 | `CBHI_DATABASE_PASSWORD` | Different random hex password for the non-superuser API role `cbhi`. |
 | `JWT_SECRET` | A unique random secret of at least 32 characters. Generate with `openssl rand -hex 32`. |
@@ -356,6 +357,9 @@ The API is also published on all IPv4 interfaces at host port 8081, mapped to
 container port 8080. A separate `/api/` proxy location can target port 8081;
 use `proxy_pass http://APPLICATION_SERVER:8081;` without a trailing slash to
 preserve the API path. Host port 8080 remains available for existing services.
+PostgreSQL is published on the server's `POSTGRES_PORT` (default `5432`). Connect
+with the configured database credentials and restrict this port to trusted client
+addresses in the host firewall.
 Configure the proxy's certificates and
 operational monitoring before serving users.
 
