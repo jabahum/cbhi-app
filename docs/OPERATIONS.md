@@ -351,8 +351,12 @@ Provide your GitHub username and use the PAT as the password when prompted. Do n
 paste tokens into a Make command or a committed env example. Configure your
 production domain and an HTTPS reverse proxy that forwards to the application
 server's port 3000 (`http://127.0.0.1:3000` if on the same host). The frontend
-accepts traffic on all IPv4 interfaces; the API has no public host port in production.
-The frontend forwards `/api/` requests to the API. Configure the proxy's certificates and
+accepts traffic on all IPv4 interfaces and forwards `/api/` requests to the API.
+The API is also published on all IPv4 interfaces at host port 8081, mapped to
+container port 8080. A separate `/api/` proxy location can target port 8081;
+use `proxy_pass http://APPLICATION_SERVER:8081;` without a trailing slash to
+preserve the API path. Host port 8080 remains available for existing services.
+Configure the proxy's certificates and
 operational monitoring before serving users.
 
 ## 9. Deploy and verify production
