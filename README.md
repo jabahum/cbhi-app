@@ -154,11 +154,13 @@ for manual Compose deployments; use the pipeline once a server is pipeline-manag
    curl --fail http://127.0.0.1:3000/healthz
    ```
 
-The frontend serves static files and proxies `/api/` to the private backend.
+The frontend serves static files and proxies `/api/` to the backend.
 Both containers run as non-root users with read-only filesystems, dropped capabilities,
-health checks, restart policies, and bounded logs. Only the frontend is published,
-on all IPv4 interfaces at port 3000 by default. Point your HTTPS reverse proxy to
-the application server's port 3000 and configure your production domain and certificate before serving users.
+health checks, restart policies, and bounded logs. The frontend is published on all
+IPv4 interfaces at port 3000 by default; the backend is published at port 8081.
+Point your HTTPS reverse proxy to the application server's port 3000, or route
+`/api/` directly to port 8081. Preserve the `/api/` prefix when proxying to the
+backend. Configure your production domain and certificate before serving users.
 `/healthz` checks Nginx; backend `/health` checks its database connection.
 
 Before a release, back up the database and verify a restore. To roll back application
