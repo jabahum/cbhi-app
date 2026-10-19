@@ -157,8 +157,8 @@ for manual Compose deployments; use the pipeline once a server is pipeline-manag
 The frontend serves static files and proxies `/api/` to the private backend.
 Both containers run as non-root users with read-only filesystems, dropped capabilities,
 health checks, restart policies, and bounded logs. Only the frontend is published,
-on loopback port 3000 by default. Put your HTTPS reverse proxy on that host in front
-of it and configure your production domain and certificate before serving users.
+on all IPv4 interfaces at port 3000 by default. Point your HTTPS reverse proxy to
+the application server's port 3000 and configure your production domain and certificate before serving users.
 `/healthz` checks Nginx; backend `/health` checks its database connection.
 
 Before a release, back up the database and verify a restore. To roll back application

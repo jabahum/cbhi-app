@@ -332,7 +332,7 @@ Edit `.env.production` with:
 | `CBHI_DATABASE_PASSWORD` | Different random hex password for the non-superuser API role `cbhi`. |
 | `JWT_SECRET` | A unique random secret of at least 32 characters. Generate with `openssl rand -hex 32`. |
 | `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. |
-| `FRONTEND_PORT` | Loopback HTTP port behind your HTTPS proxy; default is `3000`. |
+| `FRONTEND_PORT` | HTTP port published on all IPv4 interfaces; default is `3000`. |
 
 Replace every `REPLACE_...` placeholder, protect the file (`chmod 600
 .env.production`), and keep it out of source control. `prod-config` checks Compose
@@ -349,9 +349,10 @@ make prod-login
 
 Provide your GitHub username and use the PAT as the password when prompted. Do not
 paste tokens into a Make command or a committed env example. Configure your
-production domain and an HTTPS reverse proxy on this host that forwards to
-`http://127.0.0.1:3000`. The application binds HTTP only on loopback, and the API
-has no public host port in production. Configure the proxy's certificates and
+production domain and an HTTPS reverse proxy that forwards to the application
+server's port 3000 (`http://127.0.0.1:3000` if on the same host). The frontend
+accepts traffic on all IPv4 interfaces; the API has no public host port in production.
+The frontend forwards `/api/` requests to the API. Configure the proxy's certificates and
 operational monitoring before serving users.
 
 ## 9. Deploy and verify production
