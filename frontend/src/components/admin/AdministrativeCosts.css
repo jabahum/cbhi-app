@@ -1,0 +1,49 @@
+.resource-browser.administrative-costs-page {
+  padding-right: 24px;
+  font-family: "IBM Plex Sans", sans-serif;
+}
+.member-registration-form.administrative-cost-form {
+  display: block;
+  margin-top: 20px;
+  max-width: 680px;
+}
+.administrative-cost-form .member-form-actions {
+  position: static;
+  border: 1px solid #e0e0e0;
+  border-top: 0;
+}
+.administrative-cost-form .member-form-section { margin-bottom: 0; }
+.administrative-cost-form-note {
+  margin: 0;
+  padding: 10px 10px 0;
+  color: #525252;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.member-section-grid.administrative-cost-fields {
+  grid-template-columns: minmax(0, 180px) minmax(0, 230px);
+  align-items: start;
+}
+.administrative-cost-history {
+  margin-top: 20px;
+  padding: 16px;
+  background: white;
+  border: 1px solid #e0e0e0;
+}
+.administrative-cost-history h2 {
+  margin: 0 0 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.administrative-cost-history > p { font-size: 11px; }
+.administrative-cost-table { overflow-x: auto; }
+.administrative-cost-table .cds--data-table th { font-size: 10px; }
+.administrative-cost-table .cds--data-table td { font-size: 11px; }
+.administrative-cost-table .cds--data-table th:last-child,
+.administrative-cost-table .cds--data-table td:last-child { text-align: right; }
+.administrative-cost-table .cds--data-table th:last-child .cds--table-header-label {
+  text-align: right;
+}
+@media (max-width: 560px) {
+  .member-section-grid.administrative-cost-fields { grid-template-columns: 1fr; }
+}

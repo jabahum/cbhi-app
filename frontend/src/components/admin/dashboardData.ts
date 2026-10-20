@@ -27,6 +27,6 @@ export function summarizeDemographics(metrics: DashboardMetric[], dimension: Dem
   for (const row of metrics) for (const bucket of row.demographics ?? []) {
     if (bucket.dimension === dimension) counts.set(bucket.label, (counts.get(bucket.label) ?? 0) + bucket.count);
   }
-  const ageOrder = ["<15", "15–19", "20–24", "25–29", "30–34", "35+", "Unknown"];
+  const ageOrder = ["0–4", "5–9", "10–14", "15–19", "20–24", "25–29", "30–34", "35–39", "40–44", "45–49", "50+", "Unknown"];
   return [...counts].sort(([a], [b]) => dimension === "age" ? ageOrder.indexOf(a) - ageOrder.indexOf(b) : a === "Unknown" ? 1 : b === "Unknown" ? -1 : a.localeCompare(b));
 }

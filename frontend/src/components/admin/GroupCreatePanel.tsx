@@ -1,3 +1,4 @@
+import { GroupMembershipFields, readGroupMembershipCounts } from "./GroupMembershipFields";
 import { RegistrationForm } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
@@ -47,7 +48,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     setSubmitting(true);
     try {
       await registerGroup({
-        group_number: value("group_number"), group_name: value("group_name"), group_type: value("group_type"),
+        ...readGroupMembershipCounts(data), group_number: value("group_number"), group_name: value("group_name"), group_type: value("group_type"),
         registration_date: new Date().toISOString().slice(0, 10), registration_number: value("registration_number") || null,
         phone_number: value("phone_number") || null, email: value("email") || null, status: "active",
         created_by: createdBy, is_current: true,
@@ -60,7 +61,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     } finally { setSubmitting(false); }
   }
 
-  const steps = [["group-information", "Group information", "Registration and classification"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"], ["group-review", "Review and confirm", "Verify and submit"]];
+  const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"], ["group-review", "Review and confirm", "Verify and submit"]];
 
   return <div className="member-create-panel group-registration-panel">
     <RegistrationHeader eyebrow={<> Group management </>} title={<> Register community group </>} description={<> Capture the group details, contact information, and primary location in one transaction. </>} onClose={onClose} />
@@ -74,7 +75,8 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
           <Select size="sm" id="panel-group-type" name="group_type" labelText="Group type" disabled={loadingTypes} required><SelectItem value="" text={loadingTypes ? "Loading types…" : "Select group type"} />{groupTypes.map((type) => <SelectItem key={type.id} value={type.type_name} text={type.type_name} />)}</Select>
           <TextInput size="sm" id="panel-registration-number" name="registration_number" labelText="Registration number" />
         </div></FormSection>
-        <FormSection id="group-contact" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid">
+        <GroupMembershipFields id="new-group-membership" />
+      <FormSection id="group-contact" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid">
           <TextInput size="sm" id="panel-group-phone" name="phone_number" type="tel" labelText="Phone number" placeholder="+256 700 000 000" />
           <TextInput size="sm" id="panel-group-email" name="email" type="email" labelText="Email address" />
         </div></FormSection>

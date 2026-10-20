@@ -44,3 +44,50 @@ func TestGroupServiceRegisterValidatesDates(t *testing.T) {
 		t.Fatal("repository should not be called for invalid registration")
 	}
 }
+
+func (s *groupRepositoryStub) Update(_ context.Context, group *model.Group, _ string) (*model.Group, error) {
+	s.called = true
+	return group, nil
+}
+
+func TestGroupMembershipCounts(t *testing.T) {
+	count := func(n int64) *int64 { return &n }
+	for _, tc := range []struct {
+		name                string
+		total, male, female *int64
+		valid               bool
+	}{
+		{"legacy", nil, nil, nil, true},
+		{"total only", count(20), nil, nil, true},
+		{"zero total", count(0), nil, nil, true},
+		{"balanced", count(20), count(8), count(12), true},
+		{"mismatched", count(20), count(8), count(10), false},
+		{"partial", count(20), count(8), nil, false},
+		{"missing total", nil, count(8), count(12), false},
+		{"negative", count(-1), nil, nil, false},
+		{"overflow", count(2147483648), nil, nil, false},
+	} {
+		for _, operation := range []string{"register", "update"} {
+			t.Run(tc.name+"/"+operation, func(t *testing.T) {
+				repo := &groupRepositoryStub{}
+				svc := service.NewGroupService(repo)
+				group := model.Group{ID: 1, GroupNumber: "GRP-1", GroupName: "Community", Status: "active", CreatedBy: "admin", TotalMembers: tc.total, MaleMembers: tc.male, FemaleMembers: tc.female}
+				var err error
+				if operation == "register" {
+					_, err = svc.Register(context.Background(), &model.GroupRegistration{Group: group, GroupType: "Community", Address: model.GroupAddress{Status: "active", EffectiveStartDate: time.Now()}})
+				} else {
+					_, err = svc.Update(context.Background(), &group, "Community")
+				}
+				if tc.valid && err != nil {
+					t.Fatal(err)
+				}
+				if !tc.valid && !errors.Is(err, service.ErrInvalidGroupRegistration) {
+					t.Fatalf("expected validation error, got %v", err)
+				}
+				if repo.called != tc.valid {
+					t.Fatalf("repository called=%v want %v", repo.called, tc.valid)
+				}
+			})
+		}
+	}
+}

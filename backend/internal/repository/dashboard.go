@@ -108,12 +108,17 @@ func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([
  CROSS JOIN LATERAL (VALUES
  ('age', CASE
  WHEN m.date_of_birth IS NULL OR m.date_of_birth > $3::date THEN 'Unknown'
- WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 15 THEN '<15'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 5 THEN '0–4'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 10 THEN '5–9'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 15 THEN '10–14'
  WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 20 THEN '15–19'
  WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 25 THEN '20–24'
  WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 30 THEN '25–29'
  WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 35 THEN '30–34'
- ELSE '35+' END),
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 40 THEN '35–39'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 45 THEN '40–44'
+ WHEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth)) < 50 THEN '45–49'
+ ELSE '50+' END),
  ('gender', COALESCE(NULLIF(INITCAP(TRIM(m.gender)),''),'Unknown')),
  ('education', COALESCE(NULLIF(INITCAP(REPLACE(TRIM(m.level_of_education),'_',' ')),''),'Unknown'))
  ) category(dimension,label)

@@ -3,7 +3,11 @@ import { getJSON } from "./client";
 import { listLocationPage } from "./locations";
 
 export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; scheme_name?: string; organisation_name?: string };
-export type GroupRecord = { id: number; group_number: string; group_name: string; group_type_id: number; registration_date?: string; registration_number?: string; phone_number?: string; email?: string; status: string; is_current: boolean };
+export type GroupRecord = {
+  total_members?: number | null;
+  male_members?: number | null;
+  female_members?: number | null;
+ id: number; group_number: string; group_name: string; group_type_id: number; registration_date?: string; registration_number?: string; phone_number?: string; email?: string; status: string; is_current: boolean };
 export type OrganisationRecord = { id: number; code: string; name: string; type_id: number; type_name: string; parent?: number; location?: number; registration_number?: string; tax_identification_number?: string; phone_number?: string; email?: string; registration_date?: string; created_by?: string; created_at?: string };
 export type OrganisationType = { id: number; code: string; name: string };
 export type SchemeRecord = { id: number; scheme_code: string; name: string; scheme_type: string; description?: string; registration_number?: string; start_date?: string; end_date?: string; status: string; is_active: boolean; organisation_id: number; organisation_name: string };

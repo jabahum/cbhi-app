@@ -9,7 +9,7 @@ const empty: DashboardReport = { units: [], metrics: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
 const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 const today = () => dateString(new Date());
-const icons = [UserMultiple, UserFollow, UserMultiple, Renew, Umbrella, Hospital, ChartLine];
+const icons = [UserMultiple, UserFollow, UserMultiple, Renew, Umbrella, Hospital, ChartLine, ChartLine];
 function IndicatorCard({ label, value, definition, note, index }: { label: string; value: string; definition: string; note: string; index: number }) {
   const [dismissed, setDismissed] = useState(false);
   const Icon = icons[index];
@@ -30,7 +30,7 @@ export function DemographicsChart({ metrics }: { metrics: DashboardReport["metri
   const tabs = [["age", "Age group"], ["gender", "Gender"], ["education", "Education"]] as const;
   const label = tabs.find(([key]) => key === dimension)![1];
   const values = summarizeDemographics(metrics, dimension);
-  const ageGroups = ["<15", "15–19", "20–24", "25–29", "30–34", "35+"];
+  const ageGroups = ["0–4", "5–9", "10–14", "15–19", "20–24", "25–29", "30–34", "35–39", "40–44", "45–49", "50+"];
   const counts = new Map(values);
   const buckets: [string, number][] = dimension === "age" && values.length
     ? [...ageGroups.map(name => [name, counts.get(name) ?? 0] as [string, number]), ...values.filter(([name]) => !ageGroups.includes(name))]
@@ -100,6 +100,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     ["CBHI coverage","—","Active covered members ÷ target population for the selected geography × 100.","Target population not configured"],
     ["Implementing facilities",number(implementing.length),"Facilities in the organisation hierarchy with enrolled members at that facility or its descendants.","Of assigned facilities"],
     ["Utilization rate",percent(totals.users,totals.active),"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100.","Active members accessing services"],
+    ["Utilization ratio",percent(totals.costs,totals.premiums),"Utilization cost (covered service costs) ÷ premiums collected × 100 for the selected period and organisation scope. Undefined when no premiums are collected.","Utilization cost / premiums collected"],
   ];
   const changeScope = (update: () => void) => { update(); };
   const setPreset = (label: string) => {

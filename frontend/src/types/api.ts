@@ -36,6 +36,10 @@ export type GroupMemberInput = {
 };
 
 export type GroupRegistrationPayload = {
+  total_members?: number | null;
+  male_members?: number | null;
+  female_members?: number | null;
+
   group_number: string;
   group_name: string;
   group_type: string;

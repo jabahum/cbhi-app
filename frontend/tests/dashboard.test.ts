@@ -34,8 +34,8 @@ test('rates use summed numerators and denominators, including empty cohorts', ()
 
 test('demographics combine scoped counts and keep age groups in order', () => {
  const row = (demographics: DashboardMetric['demographics']): DashboardMetric => ({unit_id:4,registered:3,enrolled:0,active:0,service_users:0,premiums:0,service_costs:0,cohort:0,retained:0,trend:[],demographics});
- const metrics = [row([{dimension:'age',label:'35+',count:1},{dimension:'age',label:'15–19',count:2},{dimension:'gender',label:'Female',count:3}]),row([{dimension:'age',label:'15–19',count:1},{dimension:'age',label:'Unknown',count:2}])];
- assert.deepEqual(summarizeDemographics(metrics,'age'),[['15–19',3],['35+',1],['Unknown',2]]);
+ const metrics = [row([{dimension:'age',label:'50+',count:1},{dimension:'age',label:'15–19',count:2},{dimension:'gender',label:'Female',count:3}]),row([{dimension:'age',label:'15–19',count:1},{dimension:'age',label:'Unknown',count:2}])];
+ assert.deepEqual(summarizeDemographics(metrics,'age'),[['15–19',3],['50+',1],['Unknown',2]]);
  assert.deepEqual(summarizeDemographics(metrics,'gender'),[['Female',3]]);
  assert.deepEqual(summarizeDemographics(metrics,'education'),[]);
 });

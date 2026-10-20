@@ -24,6 +24,10 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 }
 
 type updateGroupRequest struct {
+	TotalMembers  *int64 `json:"total_members"`
+	MaleMembers   *int64 `json:"male_members"`
+	FemaleMembers *int64 `json:"female_members"`
+
 	GroupNumber        string  `json:"group_number"`
 	GroupName          string  `json:"group_name"`
 	GroupType          string  `json:"group_type"`
@@ -54,7 +58,7 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
 		return
 	}
-	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{ID: id, GroupNumber: request.GroupNumber, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
+	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers, FemaleMembers: request.FemaleMembers, ID: id, GroupNumber: request.GroupNumber, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
 	if errors.Is(err, service.ErrInvalidGroupRegistration) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
@@ -68,6 +72,10 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 type registerGroupRequest struct {
+	TotalMembers  *int64 `json:"total_members"`
+	MaleMembers   *int64 `json:"male_members"`
+	FemaleMembers *int64 `json:"female_members"`
+
 	GroupNumber        string  `json:"group_number"`
 	GroupName          string  `json:"group_name"`
 	GroupType          string  `json:"group_type"`
@@ -140,6 +148,10 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 	registration := &model.GroupRegistration{
 		GroupType: request.GroupType,
 		Group: model.Group{
+			TotalMembers:  request.TotalMembers,
+			MaleMembers:   request.MaleMembers,
+			FemaleMembers: request.FemaleMembers,
+
 			GroupNumber: request.GroupNumber, GroupName: request.GroupName,
 			RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber,
 			PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status,

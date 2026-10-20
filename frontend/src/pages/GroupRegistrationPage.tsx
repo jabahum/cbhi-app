@@ -1,3 +1,4 @@
+import { GroupMembershipFields, readGroupMembershipCounts } from "../components/admin/GroupMembershipFields";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { listActiveGroupTypes, registerGroup } from "../api/groups";
 import { listLocations } from "../api/locations";
@@ -41,6 +42,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   const [groupTypes, setGroupTypes] = useState<GroupType[]>([]);
   const [locations, setLocations] = useState<Location[]>([]);
   const [address, setAddress] = useState<Record<AddressLevel, string>>(emptyAddress);
+  const [membershipRevision, setMembershipRevision] = useState(0);
   const [members, setMembers] = useState<GroupMemberInput[]>([]);
   const [loadingTypes, setLoadingTypes] = useState(true);
   const [loadingLocations, setLoadingLocations] = useState(true);
@@ -89,47 +91,49 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
     if (!form.reportValidity()) return;
     const data = new FormData(form);
 
-    const payload: GroupRegistrationPayload = {
-      group_number: String(data.get("group_number")),
-      group_name: String(data.get("group_name")),
-      group_type: String(data.get("group_type")),
-      registration_date: optional(data, "registration_date"),
-      registration_number: optional(data, "registration_number"),
-      phone_number: optional(data, "phone_number"),
-      email: optional(data, "email"),
-      status: String(data.get("status")),
-      created_by: String(data.get("created_by")),
-      is_current: data.get("is_current") === "on",
-      address: {
-        country: optional(data, "country"),
-        sub_region: optional(data, "sub_region"),
-        district: optional(data, "district"),
-        county: optional(data, "county"),
-        subcounty: optional(data, "subcounty"),
-        parish: optional(data, "parish"),
-        village: optional(data, "village"),
-        plot_number: optional(data, "plot_number"),
-        postal_address: optional(data, "postal_address"),
-        latitude: optional(data, "latitude") ? Number(data.get("latitude")) : null,
-        longitude: optional(data, "longitude") ? Number(data.get("longitude")) : null,
-        is_primary: data.get("is_primary") === "on",
-        status: String(data.get("address_status")),
-        effective_start_date: timestamp(data.get("effective_start_date"))!,
-        effective_end_date: timestamp(data.get("effective_end_date")),
-      },
-      members: members.map((member) => ({
-        ...member,
-        member_role: member.member_role || undefined,
-        membership_number: member.membership_number || undefined,
-        exit_date: member.exit_date || null,
-      })),
-    };
-
-    setSubmitting(true);
     try {
+      const payload: GroupRegistrationPayload = {
+        ...readGroupMembershipCounts(data),
+        group_number: String(data.get("group_number")),
+        group_name: String(data.get("group_name")),
+        group_type: String(data.get("group_type")),
+        registration_date: optional(data, "registration_date"),
+        registration_number: optional(data, "registration_number"),
+        phone_number: optional(data, "phone_number"),
+        email: optional(data, "email"),
+        status: String(data.get("status")),
+        created_by: String(data.get("created_by")),
+        is_current: data.get("is_current") === "on",
+        address: {
+          country: optional(data, "country"),
+          sub_region: optional(data, "sub_region"),
+          district: optional(data, "district"),
+          county: optional(data, "county"),
+          subcounty: optional(data, "subcounty"),
+          parish: optional(data, "parish"),
+          village: optional(data, "village"),
+          plot_number: optional(data, "plot_number"),
+          postal_address: optional(data, "postal_address"),
+          latitude: optional(data, "latitude") ? Number(data.get("latitude")) : null,
+          longitude: optional(data, "longitude") ? Number(data.get("longitude")) : null,
+          is_primary: data.get("is_primary") === "on",
+          status: String(data.get("address_status")),
+          effective_start_date: timestamp(data.get("effective_start_date"))!,
+          effective_end_date: timestamp(data.get("effective_end_date")),
+        },
+        members: members.map((member) => ({
+          ...member,
+          member_role: member.member_role || undefined,
+          membership_number: member.membership_number || undefined,
+          exit_date: member.exit_date || null,
+        })),
+      };
+
+      setSubmitting(true);
       const created = await registerGroup(payload);
       setSuccess({ name: created.group_name, number: created.group_number });
       form.reset();
+      setMembershipRevision(value => value + 1);
       setMembers([]);
       setAddress(emptyAddress());
     } catch (cause) {
@@ -187,6 +191,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               </div>
             </FormSection>
 
+            <GroupMembershipFields key={membershipRevision} id="page-group-membership" />
+
             <FormSection number="02" title="Primary address" description="Physical location and contact address for this group.">
               <div className="form-grid address-grid">
                 <LocationField label="Country" level="country" value={address.country} options={options.country} loading={loadingLocations} onChange={selectAddressLevel} required />
@@ -220,7 +226,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               )}
             </FormSection>
 
-            <div className="form-actions"><button type="reset" className="secondary-button" onClick={() => { setMembers([]); setAddress(emptyAddress()); setError(null); }}>Clear form</button><button className="primary-button" disabled={submitting || loadingTypes || loadingLocations}>{submitting ? "Registering group…" : "Register group"}<span>→</span></button></div>
+            <div className="form-actions"><button type="reset" className="secondary-button" onClick={() => { setMembershipRevision(value => value + 1); setMembers([]); setAddress(emptyAddress()); setError(null); }}>Clear form</button><button className="primary-button" disabled={submitting || loadingTypes || loadingLocations}>{submitting ? "Registering group…" : "Register group"}<span>→</span></button></div>
           </form>
         </div>
       </main>
