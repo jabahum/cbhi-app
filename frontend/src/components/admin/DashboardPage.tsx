@@ -59,14 +59,14 @@ export function FinancialSummary({ premiums, costs, available }: { premiums: num
   return <div className="financial-summary">
     <div className="financial-totals">
       <div className="financial-total premiums"><span>Premiums collected</span><strong>{currency(premiums)}</strong></div>
-      <div className="financial-total costs"><span>Covered service costs</span><strong>{currency(costs)}</strong></div>
+      <div className="financial-total costs"><span>Utilization Costs</span><strong>{currency(costs)}</strong></div>
       <div className={`financial-total ${difference < 0 ? "negative" : "positive"}`}><span>Premiums less service costs</span><strong>{currency(difference)}</strong></div>
     </div>
-    {available && <div className="financial-comparison" role="img" aria-label={`Premiums collected: ${currency(premiums)}. Covered service costs: ${currency(costs)}.`}>
+    {available && <div className="financial-comparison" role="img" aria-label={`Premiums collected: ${currency(premiums)}. Utilization Costs: ${currency(costs)}.`}>
       {[["Premiums collected",premiums,"premiums"],["Covered service costs",costs,"costs"]].map(([label,value,tone]) => <div className="financial-bar-row" key={label}><span>{label}</span><div className="financial-bar-track"><i className={String(tone)} style={{width:`${Math.max(0,Number(value))/maximum*100}%`}} /></div><strong>{currency(Number(value))}</strong></div>)}
       <p className="financial-cost-share">{premiums > 0 ? `Service costs represent ${percent(costs,premiums)} of premiums collected.` : "No premiums collected in the selected period."}</p>
     </div>}
-    <p className="overview-detail-note">Completed premium payments and recorded covered service costs in the selected period and geography. The difference excludes other income and expenses.</p>
+    <p className="overview-detail-note">Completed premium payments and recorded utilization Costs in the selected period and geography. The difference excludes other income and expenses.</p>
   </div>;
 }
 export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: HTMLElement | null; canAdminister?: boolean; accountName: string; onNavigate: (section: string) => void }) {

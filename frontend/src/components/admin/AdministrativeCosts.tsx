@@ -45,7 +45,6 @@ export function AdministrativeCosts({ searchQuery = "" }: { searchQuery?: string
     {notice && <InlineNotification kind="success" title="Costs saved" subtitle={notice} lowContrast onClose={() => setNotice("")} />}
     <RegistrationForm onSubmit={submit} className="administrative-cost-form">
       <FormSection id="administrative-cost-form-section" title="Monthly administrative costs" icon={<ChartLine size={19} />}>
-        <p className="administrative-cost-form-note">Saved against your primary organisation. Saving the same month again updates its amount.</p>
         <div className="member-section-grid administrative-cost-fields">
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving} />
           <TextInput size="sm" id="administrative-cost-amount" name="amount" type="number" labelText="Amount spent (UGX)" value={amount} min={0} max={999999999999.99} step="0.01" onChange={event => setAmount(event.target.value)} required disabled={saving} />
