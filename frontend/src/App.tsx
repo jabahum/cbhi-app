@@ -53,6 +53,7 @@ export function App() {
   }
 
   if (path === "/dashboard" && currentUser) return <AdminUsersPage currentUser={currentUser} />;
+  if (path === "/administrative-costs" && currentUser) return <AdminUsersPage currentUser={currentUser} initialSection="Administrative costs" />;
   const memberMatch = path.match(/^\/members\/([^/]+)$/);
   if (memberMatch && currentUser) return <AdminUsersPage currentUser={currentUser} initialSection="Members" initialMemberNumber={decodeURIComponent(memberMatch[1])} />;
   if ((path === "/groups" || path === "/dashboard/groups/new") && currentUser) return <AdminUsersPage currentUser={currentUser} initialSection="Groups" />;

@@ -1,3 +1,4 @@
+import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
 import { PageHeading } from "../components/layout/ListPage";
@@ -50,6 +51,7 @@ const membershipNavigation: NavigationItem[] = [
   { label: "Dashboard", icon: Dashboard },
   { label: "Members", icon: UserMultiple },
   { label: "Groups", icon: Group },
+  { label: "Administrative costs", icon: Folder },
     //{ label: "Facilities", section: "Organisations", icon: Hospital },
   { label: "Schemes", icon: Plan },
   { label: "Services", icon: Hospital },
@@ -77,6 +79,7 @@ const sectionDescriptions: Record<string, string> = {
   Users: "Manage system users and their access",
   Members: "View enrolled CBHI members and registrations",
   Groups: "Manage community insurance groups",
+  "Administrative costs": "Record monthly administrative spending",
   Organisations: "View participating CBHI organisations",
   Schemes: "Manage insurance schemes under participating organisations",
   Policies: "Create and manage scheme packages",
@@ -224,7 +227,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       sidebar={      <aside className={`admin-sidebar${systemMenuOpen ? "" : " collapsed"}`}>
         <div className="admin-brand"><div><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
-          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
+          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
         </nav>
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside>
@@ -251,7 +254,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 }
     >
 
-        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} /></section><aside className="context-panel"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} /> : <div className="admin-content">
+        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} /></section><aside className="context-panel"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
             {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHI administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>

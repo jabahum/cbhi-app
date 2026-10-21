@@ -25,7 +25,7 @@ type Row = Record<string, unknown> & { id: number };
 
 const configs: Record<ResourceName, { description: string; columns: [string, string][]; icon: typeof Group; action: string }> = {
   Members: { description: "View registered CBHI members and manage package enrollments.", icon: UserMultiple, action: "Add member", columns: [["number", "Member number"], ["name", "Full name"], ["gender", "Sex"], ["phone", "Phone"], ["group_name", "Group"], ["scheme_name", "Scheme"], ["organisation_name", "Organisation"]] },
-  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_number", "Group number"], ["group_name", "Group name"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
+  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_number", "Group number"], ["group_name", "Group name"], ["total_members", "Total members"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
   Organisations: { description: "View facilities participating in the CBHI programme.", icon: Group, action: "Add facility", columns: [["code", "Code"], ["name", "Facility"], ["type_name", "Type"], ["phone_number", "Phone"], ["email", "Email"]] },
   Schemes: { description: "Manage insurance schemes under participating facilities.", icon: Plan, action: "Add scheme", columns: [["scheme_code", "Scheme code"], ["name", "Scheme"], ["scheme_type", "Type"], ["organisation_name", "Facility"]] },
   Policies: { description: "Create and manage packages issued under insurance schemes.", icon: Security, action: "Add package", columns: [["policy_code", "Package code"], ["name", "Package"], ["scheme_name", "Scheme"], ["premium_summary", "Premium (UGX)"], ["dependants_summary", "Maximum dependants"], ["effective_date", "Effective date"]] },
@@ -213,6 +213,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
           <header><h2>{String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
           <div className="resource-context-icon"><Icon size={28} /></div>
           <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(selectedRow[key] ?? "—")}</dd></div>)}</dl>
+          {resource === "Groups" && <dl>{[["male_members", "Male members"], ["female_members", "Female members"]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(selectedRow[key] ?? "—")}</dd></div>)}</dl>}
           {resource === "Schemes" && <><SchemePackagesPanel key={selectedRow.id} schemeID={selectedRow.id} refreshKey={packagesRevision} /></>}
           {resource === "Members" && <MemberDependantsPanel memberID={selectedRow.id} />}
           {resource !== "Members" && resource !== "Schemes" && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}.`)}>Edit {singular}</Button>}

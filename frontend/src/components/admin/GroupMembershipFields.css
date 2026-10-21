@@ -1,0 +1,12 @@
+.member-section-grid.group-membership-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  max-width: 480px;
+  gap: 10px 12px;
+  align-items: start;
+}
+
+.member-section-grid.group-membership-grid .cds--text-input {
+  height: 28px;
+  min-height: 28px;
+  padding-inline: 8px;
+}

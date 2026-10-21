@@ -7,6 +7,10 @@ import (
 )
 
 type Group struct {
+	TotalMembers  *int64 `json:"total_members"`
+	MaleMembers   *int64 `json:"male_members"`
+	FemaleMembers *int64 `json:"female_members"`
+
 	ID                 int64       `json:"id"`
 	UUID               pgtype.UUID `json:"uuid"`
 	GroupNumber        string      `json:"group_number"`

@@ -29,6 +29,7 @@ func TestRegisterGroup(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/groups", strings.NewReader(`{
 		"group_number":"GRP-001",
 		"group_name":"Bukoto Traders",
+        "total_members":20,"male_members":8,"female_members":12,
 		"group_type":"Community Group",
 		"registration_date":"2026-08-14",
 		"registration_number":"REG-001",
@@ -58,6 +59,10 @@ func TestRegisterGroup(t *testing.T) {
 	}
 	if registrar.registration == nil || registrar.registration.GroupType != "Community Group" {
 		t.Fatal("group registration was not passed to service")
+	}
+	counts := registrar.registration.Group
+	if counts.TotalMembers == nil || *counts.TotalMembers != 20 || counts.MaleMembers == nil || *counts.MaleMembers != 8 || counts.FemaleMembers == nil || *counts.FemaleMembers != 12 {
+		t.Fatalf("missing counts: %+v", counts)
 	}
 	if !registrar.registration.Group.IsCurrent || !registrar.registration.Address.IsPrimary {
 		t.Fatal("expected current and primary values to default to true")

@@ -35,11 +35,12 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	type row struct {
 		repository.DashboardUnit
-		Trend json.RawMessage `json:"trend"`
+		Trend        json.RawMessage `json:"trend"`
+		Demographics json.RawMessage `json:"demographics"`
 	}
 	rows := make([]row, 0, len(metrics))
 	for _, metric := range metrics {
-		rows = append(rows, row{metric, json.RawMessage(metric.Trend)})
+		rows = append(rows, row{metric, json.RawMessage(metric.Trend), json.RawMessage(metric.Demographics)})
 	}
 	writeJSON(w, 200, map[string]any{"units": units, "metrics": rows})
 }

@@ -177,3 +177,20 @@ docker build --target production -t cbhi-backend:smoke backend
 docker build --target production -t cbhi-frontend:smoke frontend
 bash scripts/smoke-containers.sh
 ```
+
+
+## Group membership counts
+
+Apply `backend/migrations/20261020_group_membership_counts.sql` once before using
+the membership fields. Existing groups have unspecified counts until edited.
+Total membership can be captured alone; male and female counts may both be blank.
+When supplied, they must add up to total membership. These counts describe all
+group members, including people not individually registered in CBHI.
+
+## Administrative costs
+
+Apply `backend/migrations/20261020_administrative_costs.sql` once before using the
+Administrative costs page. Select a month and enter spending in UGX. Saving the
+same month replaces the monthly total for the user's primary active organisation.
+Records are visible within the authenticated user's accessible organisation hierarchy.
+Amounts may be zero and have up to two decimal places; months must be current or past.

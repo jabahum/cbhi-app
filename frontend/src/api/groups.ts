@@ -18,6 +18,10 @@ export function registerGroup(payload: GroupRegistrationPayload) {
 }
 
 export type GroupUpdatePayload = {
+  total_members?: number | null;
+  male_members?: number | null;
+  female_members?: number | null;
+
   group_number: string; group_name: string; group_type: string;
   registration_date?: string | null; registration_number?: string | null;
   phone_number?: string | null; email?: string | null; status: string;
