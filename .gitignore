@@ -36,3 +36,6 @@ release-assets/
 scripts/__pycache__/
 backups/
 deployment-assets/
+backend/.vscode/
+backend/.pytest_cache/
+backend/db
