@@ -1,9 +1,12 @@
-package repository
+package reports
 
-import "context"
+import (
+	"context"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
+)
 
-func DashboardHierarchy(ctx context.Context, db DBTX, userID int64) ([]OrganisationUnit, error) {
-	rows, err := db.Query(ctx, assignedOrganisationHierarchy+`, ancestors(id) AS (
+func DashboardHierarchy(ctx context.Context, db repository.DBTX, userID int64) ([]repository.OrganisationUnit, error) {
+	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, ancestors(id) AS (
  SELECT id FROM accessible UNION SELECT unit.parent_id FROM organisation_unit_hierrachy unit
  JOIN ancestors ON ancestors.id=unit.id WHERE unit.parent_id IS NOT NULL
  ) SELECT unit.id, unit.org_unit_uid, unit.org_unit_name, unit.hierarchy_level, unit.parent_id
@@ -13,9 +16,9 @@ func DashboardHierarchy(ctx context.Context, db DBTX, userID int64) ([]Organisat
 		return nil, err
 	}
 	defer rows.Close()
-	units := make([]OrganisationUnit, 0)
+	units := make([]repository.OrganisationUnit, 0)
 	for rows.Next() {
-		var unit OrganisationUnit
+		var unit repository.OrganisationUnit
 		if err := rows.Scan(&unit.ID, &unit.UID, &unit.Name, &unit.Level, &unit.ParentID); err != nil {
 			return nil, err
 		}
@@ -40,8 +43,8 @@ type DashboardUnit struct {
 
 // Aggregate within the same assigned hierarchy used by member access. Members
 // enrolled in multiple schemes are attributed to their latest active enrollment.
-func Dashboard(ctx context.Context, db DBTX, userID int64, start, end string) ([]DashboardUnit, error) {
-	rows, err := db.Query(ctx, assignedOrganisationHierarchy+`, scoped_enrollments AS (
+func Dashboard(ctx context.Context, db repository.DBTX, userID int64, start, end string) ([]DashboardUnit, error) {
+	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, scoped_enrollments AS (
  SELECT pm.*, s.organisation_unit_id AS unit_id, p.status AS policy_status, p.effective_date AS policy_start, p.expiry_date AS policy_end
  FROM policy_member pm JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
  JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE

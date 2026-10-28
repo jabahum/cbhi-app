@@ -1,9 +1,9 @@
-package handler
+package reports
 
 import (
 	"encoding/json"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
-	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"github.com/moh-uganda/cbhi/backend/internal/repository/reports"
 	"log/slog"
 	"net/http"
 	"time"
@@ -21,20 +21,20 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Select a valid reporting period of up to one year, ending today or earlier."})
 		return
 	}
-	units, err := repository.DashboardHierarchy(r.Context(), h.db, principal.UserID)
+	units, err := reports.DashboardHierarchy(r.Context(), h.db, principal.UserID)
 	if err != nil {
 		slog.Error("dashboard hierarchy", "error", err)
 		writeJSON(w, 500, map[string]string{"error": "Could not load reporting hierarchy"})
 		return
 	}
-	metrics, err := repository.Dashboard(r.Context(), h.db, principal.UserID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	metrics, err := reports.Dashboard(r.Context(), h.db, principal.UserID, start.Format("2006-01-02"), end.Format("2006-01-02"))
 	if err != nil {
 		slog.Error("dashboard metrics", "error", err)
 		writeJSON(w, 500, map[string]string{"error": "Could not load performance indicators"})
 		return
 	}
 	type row struct {
-		repository.DashboardUnit
+		reports.DashboardUnit
 		Trend        json.RawMessage `json:"trend"`
 		Demographics json.RawMessage `json:"demographics"`
 	}

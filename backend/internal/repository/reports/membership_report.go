@@ -1,14 +1,15 @@
-package repository
+package reports
 
 import (
 	"context"
 	"encoding/json"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 // MembershipReport includes every current enrollment in the user's hierarchy,
 // including inactive and expired enrollments. Unenrolled registrations use their creator's scope.
-func MembershipReport(ctx context.Context, db DBTX, userID int64) (json.RawMessage, error) {
-	rows, err := db.Query(ctx, assignedOrganisationHierarchy+`, report AS (
+func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (json.RawMessage, error) {
+	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, report AS (
  SELECT m.*, affiliation.unit_id, affiliation.scheme_name, affiliation.scheme_code,
  affiliation.enrollment_id, affiliation.principal_id, affiliation.enrollment_date,
  affiliation.enrollment_status, affiliation.expiry_date, affiliation.policy_status,

@@ -23,7 +23,7 @@
 @media(max-width:900px) { .overview-primary,.overview-bottom { grid-template-columns: 1fr; }.performance-enrollment svg { max-height: 250px; }.performance-definition { left: 0 !important; right: auto !important; }.performance-stat:nth-child(4n) .performance-definition { left: auto !important; right: 0 !important; } }
 @media(max-width:600px) { .performance-dashboard { padding: 12px; }.performance-stats { grid-template-columns: repeat(2,minmax(0,1fr)); }.performance-filters { grid-template-columns: 1fr; gap: 10px; }.overview-toolbar-actions { gap: 8px; }.overview-updated { display: none; }.performance-stat:nth-child(2n) .performance-definition { left: auto !important; right: 0 !important; } }
 
-/* The overview controls share the application header with account actions. */
+/* Report navigation and date controls share the application header. */
 .admin-topbar.dashboard-topbar { height: auto; min-height: 68px; grid-template-columns: minmax(0,1fr); gap: 16px; padding: 10px 18px; background: #fbfdff; }
 .dashboard-topbar-slot { min-width: 0; }
 .dashboard-topbar .overview-toolbar { margin: 0; }
@@ -111,10 +111,19 @@
 .membership-heading p { margin-top: .5rem; color: #52647b; }
 .membership-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
 .membership-filters input { display: block; width: 100%; min-height: 36px; border: 1px solid #cbd5e1; background: white; padding: .5rem; }
-.membership-table-scroll { overflow-x: auto; margin-top: 1rem; background: white; }
-.membership-table { width: 100%; border-collapse: collapse; font-size: .85rem; }
-.membership-table caption { text-align: left; padding: .75rem; font-weight: 600; }
-.membership-table th, .membership-table td { padding: .8rem; text-align: left; border-bottom: 1px solid #e8edf3; white-space: nowrap; }
-.membership-table th { background: #edf4fa; }
-.membership-pagination { display: flex; gap: 1rem; align-items: center; margin: 1rem 0; }
-.membership-pagination button { padding: .5rem .75rem; }
+.membership-table-container { min-width: 0; }
+.membership-table-scroll { overflow-x: auto; }
+.membership-table-scroll .cds--data-table th, .membership-table-scroll .cds--data-table td { white-space: nowrap; }
+.membership-table-scroll:focus-visible { outline: 2px solid var(--cds-focus, #0f62fe); outline-offset: -2px; }
+.membership-table-container .cds--pagination { flex-wrap: wrap; }
+
+.dashboard-header-navigation { min-width: 0; }
+.dashboard-header-navigation .dashboard-report-tabs { margin-bottom: 4px; padding: 4px; }
+.dashboard-header-navigation .dashboard-report-tabs button { min-width: 120px; min-height: 36px; padding: 8px 18px; font-size: 12px; cursor: pointer; }
+@media (max-width: 400px) { .dashboard-header-navigation .dashboard-report-tabs button { min-width: 0; padding: 8px 14px; } }
+
+.premium-report-controls { display: grid; grid-template-columns: minmax(180px, 280px) minmax(220px, 1fr); gap: 16px; margin-bottom: 12px; }
+.premium-report-summary { margin: 12px 0; font-size: 12px; color: #415a7c; }
+.dashboard-header-navigation .dashboard-report-tabs { overflow-x: auto; }
+.dashboard-header-navigation .dashboard-report-tabs button { white-space: nowrap; }
+@media (max-width: 600px) { .premium-report-controls { grid-template-columns: 1fr; } }

@@ -1,5 +1,5 @@
 import type { OrganisationUnit } from "../../api/users";
-import type { DashboardMetric, DemographicBucket } from "../../api/dashboard";
+import type { DashboardMetric, DemographicBucket } from "../../api/reports/dashboard";
 export function belongsTo(id: number, ancestor: number, units: OrganisationUnit[]): boolean {
   return hierarchyMatcher(units)(id, ancestor);
 }

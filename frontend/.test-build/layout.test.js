@@ -1,59 +1,11 @@
+import React, { useCallback, useEffect, useId, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { Button, Checkbox, ComposedModal, DataTableSkeleton, Form, FormGroup, InlineLoading, InlineNotification, ModalBody, MultiSelect, OverflowMenu, OverflowMenuItem, Pagination, PasswordInput, RadioButton, RadioButtonGroup, Search, Select, SelectItem, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow, TextArea, TextInput } from "@carbon/react";
+import { Add, ArrowLeft, ArrowRight, ChartLine, Checkmark, Close, Code, Dashboard, Download, Edit, Email, Filter, Folder, Gift, Group, Hospital, Identification, Information, Location, Locked, OverflowMenuVertical, Password, Phone, Plan, Renew, Save, Search as Search$1, Security, Settings, TrashCan, Umbrella, User, UserFollow, UserMultiple, UserRole, View } from "@carbon/icons-react";
+import { Fragment, jsx, jsxs } from "react/jsx-runtime";
+import { createPortal } from "react-dom";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import { Button, Checkbox, ComposedModal, Form, FormGroup, InlineLoading, InlineNotification, ModalBody, MultiSelect, OverflowMenu, OverflowMenuItem, RadioButton, RadioButtonGroup, Search, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
-import { Add, ArrowLeft, ArrowRight, Calendar, Checkmark, Close, Code, Dashboard, Edit, Email, Filter, Folder, Gift, Group, Help, Hospital, Identification, Information, Location, Locked, Logout, OverflowMenuVertical, Password, Phone, Plan, Renew, Save, Search as Search$1, Security, Settings, TrashCan, User, UserFollow, UserMultiple, UserRole, View } from "@carbon/icons-react";
-//#region src/utils/permissions.ts
-var restrictedSections = /* @__PURE__ */ new Set([
-	"Schemes",
-	"Policies",
-	"Services",
-	"Users",
-	"Roles & Privileges"
-]);
-function isSchemeAdministrator(roles = []) {
-	return roles.some((role) => role.trim().toLowerCase() === "scheme administrator");
-}
-function canAccessSection(section, roles = []) {
-	return !restrictedSections.has(section) || isSchemeAdministrator(roles);
-}
-//#endregion
-//#region src/components/layout/ListPage.tsx
-function ListPage({ children, className = "" }) {
-	return /* @__PURE__ */ jsx("section", {
-		className: `resource-browser ${className}`,
-		children
-	});
-}
-function PageHeading({ children }) {
-	return /* @__PURE__ */ jsx("header", {
-		className: "users-heading",
-		children
-	});
-}
-function ListPageFooter({ children }) {
-	return /* @__PURE__ */ jsx("footer", { children });
-}
-//#endregion
-//#region src/components/layout/AppLayout.tsx
-function AppLayout({ modals, switcher, sidebar, topbar, administration, children }) {
-	return /* @__PURE__ */ jsxs("main", {
-		className: "admin-shell",
-		children: [
-			modals,
-			switcher,
-			sidebar,
-			/* @__PURE__ */ jsxs("section", {
-				className: "admin-workspace",
-				children: [topbar, children]
-			}),
-			administration
-		]
-	});
-}
-//#endregion
 //#region src/components/layout/Registration.tsx
 var modalLayouts = {
 	member: "member-registration-modal",
@@ -125,6 +77,23 @@ function RegistrationForm({ className = "", ...props }) {
 	});
 }
 //#endregion
+//#region src/components/layout/ListPage.tsx
+function ListPage({ children, className = "" }) {
+	return /* @__PURE__ */ jsx("section", {
+		className: `resource-browser ${className}`,
+		children
+	});
+}
+function PageHeading({ children }) {
+	return /* @__PURE__ */ jsx("header", {
+		className: "users-heading",
+		children
+	});
+}
+function ListPageFooter({ children }) {
+	return /* @__PURE__ */ jsx("footer", { children });
+}
+//#endregion
 //#region src/api/client.ts
 var redirectingToLogin = false;
 function clearAuthSession() {
@@ -165,6 +134,240 @@ async function requestJSON(path, init) {
 }
 async function getJSON(path, init) {
 	return (await requestJSON(path, init)).data;
+}
+//#endregion
+//#region src/api/administrativeCosts.ts
+function listAdministrativeCosts() {
+	return getJSON("/api/v1/administrative-costs");
+}
+function saveAdministrativeCost(month, amount) {
+	return getJSON("/api/v1/administrative-costs", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			month,
+			amount
+		})
+	});
+}
+//#endregion
+//#region src/components/admin/AdministrativeCosts.tsx
+var currentMonth = () => {
+	const date = /* @__PURE__ */ new Date();
+	return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
+};
+var formatMonth = (month) => (/* @__PURE__ */ new Date(`${month}-01T12:00:00`)).toLocaleDateString("en-UG", {
+	month: "long",
+	year: "numeric"
+});
+var currency = (amount) => amount.toLocaleString("en-UG", {
+	minimumFractionDigits: 2,
+	maximumFractionDigits: 2
+});
+function AdministrativeCosts({ searchQuery = "" }) {
+	const [month, setMonth] = useState(currentMonth);
+	const [amount, setAmount] = useState("");
+	const [costs, setCosts] = useState([]);
+	const [loading, setLoading] = useState(true);
+	const [saving, setSaving] = useState(false);
+	const [error, setError] = useState("");
+	const [notice, setNotice] = useState("");
+	function load() {
+		setLoading(true);
+		setError("");
+		listAdministrativeCosts().then(setCosts).catch((cause) => setError(cause.message)).finally(() => setLoading(false));
+	}
+	useEffect(load, []);
+	async function submit(event) {
+		event.preventDefault();
+		setError("");
+		setNotice("");
+		if (!event.currentTarget.reportValidity()) return;
+		setSaving(true);
+		try {
+			const saved = await saveAdministrativeCost(month, Number(amount));
+			setCosts((current) => [...current.filter((cost) => cost.id !== saved.id), saved].sort((a, b) => b.month.localeCompare(a.month) || a.organisation_name.localeCompare(b.organisation_name)));
+			setNotice(`Administrative costs for ${formatMonth(saved.month)} saved for ${saved.organisation_name}.`);
+			setAmount("");
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Could not save administrative cost.");
+		} finally {
+			setSaving(false);
+		}
+	}
+	const visible = costs.filter((cost) => `${formatMonth(cost.month)} ${cost.organisation_name} ${cost.amount}`.toLowerCase().includes(searchQuery.toLowerCase()));
+	return /* @__PURE__ */ jsxs(ListPage, {
+		className: "administrative-costs-page",
+		children: [
+			/* @__PURE__ */ jsx(PageHeading, { children: /* @__PURE__ */ jsxs("div", { children: [
+				/* @__PURE__ */ jsx("p", {
+					className: "eyebrow",
+					children: "Financial records"
+				}),
+				/* @__PURE__ */ jsx("h1", { children: "Administrative costs" }),
+				/* @__PURE__ */ jsx("p", { children: "Record the amount spent on administration each month." })
+			] }) }),
+			error && /* @__PURE__ */ jsx(InlineNotification, {
+				kind: "error",
+				title: "Administrative costs need attention",
+				subtitle: error,
+				lowContrast: true,
+				onClose: () => setError("")
+			}),
+			notice && /* @__PURE__ */ jsx(InlineNotification, {
+				kind: "success",
+				title: "Costs saved",
+				subtitle: notice,
+				lowContrast: true,
+				onClose: () => setNotice("")
+			}),
+			/* @__PURE__ */ jsxs(RegistrationForm, {
+				onSubmit: submit,
+				className: "administrative-cost-form",
+				children: [/* @__PURE__ */ jsx(FormSection, {
+					id: "administrative-cost-form-section",
+					title: "Monthly administrative costs",
+					icon: /* @__PURE__ */ jsx(ChartLine, { size: 19 }),
+					children: /* @__PURE__ */ jsxs("div", {
+						className: "member-section-grid administrative-cost-fields",
+						children: [/* @__PURE__ */ jsx(TextInput, {
+							size: "sm",
+							id: "administrative-cost-month",
+							name: "month",
+							type: "month",
+							labelText: "Month",
+							value: month,
+							max: currentMonth(),
+							min: "0001-01",
+							onChange: (event) => setMonth(event.target.value),
+							required: true,
+							disabled: saving
+						}), /* @__PURE__ */ jsx(TextInput, {
+							size: "sm",
+							id: "administrative-cost-amount",
+							name: "amount",
+							type: "number",
+							labelText: "Amount spent (UGX)",
+							value: amount,
+							min: 0,
+							max: 999999999999.99,
+							step: "0.01",
+							onChange: (event) => setAmount(event.target.value),
+							required: true,
+							disabled: saving
+						})]
+					})
+				}), /* @__PURE__ */ jsx(FormActions, { children: /* @__PURE__ */ jsx(Button, {
+					size: "sm",
+					type: "submit",
+					renderIcon: Save,
+					disabled: saving,
+					children: saving ? "Saving…" : "Save costs"
+				}) })]
+			}),
+			/* @__PURE__ */ jsxs("section", {
+				className: "administrative-cost-history",
+				"aria-labelledby": "administrative-cost-history-title",
+				"aria-busy": loading,
+				children: [/* @__PURE__ */ jsx("h2", {
+					id: "administrative-cost-history-title",
+					children: "Saved monthly costs"
+				}), loading ? /* @__PURE__ */ jsx("p", {
+					role: "status",
+					children: "Loading administrative costs…"
+				}) : /* @__PURE__ */ jsxs(Fragment, { children: [
+					/* @__PURE__ */ jsx(TableContainer, {
+						className: "administrative-cost-table",
+						children: /* @__PURE__ */ jsxs(Table, {
+							size: "sm",
+							"aria-label": "Saved monthly administrative costs",
+							children: [/* @__PURE__ */ jsx(TableHead, { children: /* @__PURE__ */ jsxs(TableRow, { children: [
+								/* @__PURE__ */ jsx(TableHeader, { children: "Month" }),
+								/* @__PURE__ */ jsx(TableHeader, { children: "Organisation" }),
+								/* @__PURE__ */ jsx(TableHeader, { children: "Amount spent (UGX)" })
+							] }) }), /* @__PURE__ */ jsx(TableBody, { children: visible.map((cost) => /* @__PURE__ */ jsxs(TableRow, { children: [
+								/* @__PURE__ */ jsx(TableCell, { children: formatMonth(cost.month) }),
+								/* @__PURE__ */ jsx(TableCell, { children: cost.organisation_name }),
+								/* @__PURE__ */ jsx(TableCell, { children: currency(cost.amount) })
+							] }, cost.id)) })]
+						})
+					}),
+					!visible.length && /* @__PURE__ */ jsx("p", { children: "No administrative costs found." }),
+					error && /* @__PURE__ */ jsx(Button, {
+						size: "sm",
+						kind: "ghost",
+						onClick: load,
+						children: "Reload records"
+					})
+				] })]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/admin/GroupMembershipFields.tsx
+var fields = [
+	["total_members", "Total group members"],
+	["male_members", "Male members"],
+	["female_members", "Female members"]
+];
+function readGroupMembershipCounts(data) {
+	const values = Object.fromEntries(fields.map(([key]) => [key, String(data.get(key) ?? "").trim() === "" ? null : Number(data.get(key))]));
+	if (fields.some(([key]) => key === "total_members" && values[key] === null || values[key] !== null && (!Number.isInteger(values[key]) || values[key] < 0 || values[key] > 2147483647))) throw new Error("Enter a non-negative whole number for each membership count.");
+	if (values.male_members === null !== (values.female_members === null)) throw new Error("Enter both male and female counts, or leave both blank when unavailable.");
+	if (values.male_members !== null && values.total_members !== values.male_members + values.female_members) throw new Error("Gender counts must add up to total group members.");
+	return values;
+}
+function GroupMembershipFields({ id, counts = {} }) {
+	const [values, setValues] = useState(() => Object.fromEntries(fields.map(([key]) => [key, counts[key]?.toString() ?? ""])));
+	const complete = fields.every(([key]) => values[key] !== "");
+	const genderTotal = Number(values.male_members) + Number(values.female_members);
+	const mismatch = complete && Number(values.total_members) !== genderTotal;
+	return /* @__PURE__ */ jsx(FormSection, {
+		id,
+		title: "Group membership",
+		icon: /* @__PURE__ */ jsx(Group, { size: 19 }),
+		children: /* @__PURE__ */ jsx("div", {
+			className: "member-section-grid group-membership-grid",
+			children: fields.map(([key, label]) => /* @__PURE__ */ jsx(TextInput, {
+				id: `${id}-${key}`,
+				name: key,
+				labelText: label,
+				type: "number",
+				min: 0,
+				max: 2147483647,
+				step: 1,
+				required: key === "total_members" || (key === "male_members" ? values.female_members !== "" : values.male_members !== ""),
+				size: "sm",
+				value: values[key],
+				onChange: (event) => setValues((current) => ({
+					...current,
+					[key]: event.target.value
+				})),
+				invalid: key === "total_members" && mismatch,
+				invalidText: `Gender counts currently add up to ${genderTotal}.`
+			}, key))
+		})
+	});
+}
+//#endregion
+//#region src/api/groups.ts
+function listActiveGroupTypes() {
+	return getJSON("/api/v1/group-types?status=active");
+}
+function registerGroup(payload) {
+	return getJSON("/api/v1/groups", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(payload)
+	});
+}
+function updateGroup(id, payload) {
+	return getJSON(`/api/v1/groups/${id}`, {
+		method: "PUT",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify(payload)
+	});
 }
 //#endregion
 //#region src/api/locations.ts
@@ -228,6 +431,711 @@ function listLocations() {
 		throw error;
 	});
 	return locationCache;
+}
+//#endregion
+//#region src/components/admin/GroupCreatePanel.tsx
+var levels$3 = [
+	"country",
+	"sub_region",
+	"district",
+	"county",
+	"subcounty",
+	"parish",
+	"village"
+];
+var emptyAddress$2 = () => ({
+	...Object.fromEntries(levels$3.map((level) => [level, ""])),
+	country: "Uganda"
+});
+function GroupCreatePanel({ createdBy, onClose, onCreated }) {
+	const [groupTypes, setGroupTypes] = useState([]);
+	const [loadingTypes, setLoadingTypes] = useState(true);
+	const [locations, setLocations] = useState([]);
+	const [loadingLocations, setLoadingLocations] = useState(true);
+	const [address, setAddress] = useState(emptyAddress$2);
+	const [submitting, setSubmitting] = useState(false);
+	const [error, setError] = useState("");
+	const [activeSection, setActiveSection] = useState("group-information");
+	useEffect(() => {
+		listActiveGroupTypes().then(setGroupTypes).catch((cause) => setError(cause.message)).finally(() => setLoadingTypes(false));
+		listLocations().then(setLocations).catch((cause) => setError(cause.message)).finally(() => setLoadingLocations(false));
+	}, []);
+	function optionsFor(level) {
+		const position = levels$3.indexOf(level);
+		const parents = levels$3.slice(0, position);
+		if (parents.some((parent) => !address[parent])) return [];
+		return [...new Set(locations.filter((location) => parents.every((parent) => location[parent] === address[parent])).map((location) => location[level]).filter((value) => Boolean(value)))].sort();
+	}
+	function updateAddress(level, value) {
+		const position = levels$3.indexOf(level);
+		setAddress((current) => ({
+			...current,
+			...Object.fromEntries(levels$3.slice(position + 1).map((child) => [child, ""])),
+			[level]: value
+		}));
+	}
+	async function submit(event) {
+		event.preventDefault();
+		setError("");
+		const form = event.currentTarget;
+		const data = new FormData(form);
+		const value = (name) => String(data.get(name) ?? "").trim();
+		setSubmitting(true);
+		try {
+			await registerGroup({
+				...readGroupMembershipCounts(data),
+				group_number: value("group_number"),
+				group_name: value("group_name"),
+				group_type: value("group_type"),
+				registration_date: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
+				registration_number: value("registration_number") || null,
+				phone_number: value("phone_number") || null,
+				email: value("email") || null,
+				status: "active",
+				created_by: createdBy,
+				is_current: true,
+				address: {
+					...Object.fromEntries(levels$3.map((level) => [level, address[level] || null])),
+					is_primary: true,
+					status: "active",
+					effective_start_date: (/* @__PURE__ */ new Date()).toISOString()
+				},
+				members: []
+			});
+			onCreated();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Group registration failed.");
+		} finally {
+			setSubmitting(false);
+		}
+	}
+	return /* @__PURE__ */ jsxs("div", {
+		className: "member-create-panel group-registration-panel",
+		children: [
+			/* @__PURE__ */ jsx(RegistrationHeader, {
+				eyebrow: /* @__PURE__ */ jsx(Fragment, { children: " Group management " }),
+				title: /* @__PURE__ */ jsx(Fragment, { children: " Register community group " }),
+				description: /* @__PURE__ */ jsx(Fragment, { children: " Capture the group details, contact information, and primary location in one transaction. " }),
+				onClose
+			}),
+			error && /* @__PURE__ */ jsx(InlineNotification, {
+				kind: "error",
+				lowContrast: true,
+				title: "Could not register group",
+				subtitle: error,
+				onClose: () => setError("")
+			}),
+			/* @__PURE__ */ jsxs(RegistrationForm, {
+				className: " group-registration-form",
+				onSubmit: submit,
+				children: [
+					/* @__PURE__ */ jsxs("aside", {
+						className: "member-step-rail",
+						"aria-label": "Group registration sections",
+						children: [/* @__PURE__ */ jsx("ol", { children: [
+							[
+								"group-information",
+								"Group information",
+								"Registration and classification"
+							],
+							[
+								"new-group-membership",
+								"Group membership",
+								"Total members and gender counts"
+							],
+							[
+								"group-contact",
+								"Contact information",
+								"Phone and email details"
+							],
+							[
+								"group-location",
+								"Location details",
+								"Group's primary location"
+							],
+							[
+								"group-review",
+								"Review and confirm",
+								"Verify and submit"
+							]
+						].map(([id, title, description], index) => /* @__PURE__ */ jsx("li", {
+							className: activeSection === id ? "active" : "",
+							children: /* @__PURE__ */ jsxs("a", {
+								href: `#${id}`,
+								onClick: () => setActiveSection(id),
+								children: [/* @__PURE__ */ jsx("span", { children: index + 1 }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("strong", { children: title }), /* @__PURE__ */ jsx("small", { children: description })] })]
+							})
+						}, id)) }), /* @__PURE__ */ jsxs("div", {
+							className: "member-help",
+							children: [
+								/* @__PURE__ */ jsx("b", { children: "Need help?" }),
+								/* @__PURE__ */ jsx("p", { children: "Contact your system administrator if you need assistance registering a group." }),
+								/* @__PURE__ */ jsxs("button", {
+									type: "button",
+									children: ["View help guide ", /* @__PURE__ */ jsx("span", {
+										"aria-hidden": "true",
+										children: "↗"
+									})]
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: "member-form-sections",
+						children: [
+							/* @__PURE__ */ jsx(FormSection, {
+								id: "group-information",
+								title: /* @__PURE__ */ jsx(Fragment, { children: " Group information " }),
+								icon: /* @__PURE__ */ jsx(Group, { size: 19 }),
+								children: /* @__PURE__ */ jsxs("div", {
+									className: "member-section-grid",
+									children: [
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "panel-group-number",
+											name: "group_number",
+											labelText: "Group number",
+											placeholder: "GRP-000124",
+											required: true
+										}),
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "panel-group-name",
+											name: "group_name",
+											labelText: "Group name",
+											placeholder: "Bukoto Traders Association",
+											required: true
+										}),
+										/* @__PURE__ */ jsxs(Select, {
+											size: "sm",
+											id: "panel-group-type",
+											name: "group_type",
+											labelText: "Group type",
+											disabled: loadingTypes,
+											required: true,
+											children: [/* @__PURE__ */ jsx(SelectItem, {
+												value: "",
+												text: loadingTypes ? "Loading types…" : "Select group type"
+											}), groupTypes.map((type) => /* @__PURE__ */ jsx(SelectItem, {
+												value: type.type_name,
+												text: type.type_name
+											}, type.id))]
+										}),
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "panel-registration-number",
+											name: "registration_number",
+											labelText: "Registration number"
+										})
+									]
+								})
+							}),
+							/* @__PURE__ */ jsx(GroupMembershipFields, { id: "new-group-membership" }),
+							/* @__PURE__ */ jsx(FormSection, {
+								id: "group-contact",
+								title: /* @__PURE__ */ jsx(Fragment, { children: " Contact information " }),
+								icon: /* @__PURE__ */ jsx(Phone, { size: 19 }),
+								children: /* @__PURE__ */ jsxs("div", {
+									className: "member-section-grid",
+									children: [/* @__PURE__ */ jsx(TextInput, {
+										size: "sm",
+										id: "panel-group-phone",
+										name: "phone_number",
+										type: "tel",
+										labelText: "Phone number",
+										placeholder: "+256 700 000 000"
+									}), /* @__PURE__ */ jsx(TextInput, {
+										size: "sm",
+										id: "panel-group-email",
+										name: "email",
+										type: "email",
+										labelText: "Email address"
+									})]
+								})
+							}),
+							/* @__PURE__ */ jsxs("section", {
+								className: "member-form-section",
+								id: "group-location",
+								children: [/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("span", { children: /* @__PURE__ */ jsx(Location, { size: 19 }) }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("h3", { children: "Primary location" }), /* @__PURE__ */ jsx("small", { children: "Uganda" })] })] }), /* @__PURE__ */ jsx(FormGroup, {
+									className: "member-section-grid",
+									legendText: "",
+									children: levels$3.slice(1).map((level, index) => {
+										const options = optionsFor(level);
+										const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1);
+										return /* @__PURE__ */ jsxs(Select, {
+											size: "sm",
+											id: `panel-${level}`,
+											labelText: label,
+											value: address[level],
+											disabled: loadingLocations || !address[levels$3[index]],
+											onChange: (event) => updateAddress(level, event.target.value),
+											required: level === "sub_region",
+											children: [/* @__PURE__ */ jsx(SelectItem, {
+												value: "",
+												text: loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`
+											}), options.map((option) => /* @__PURE__ */ jsx(SelectItem, {
+												value: option,
+												text: option
+											}, option))]
+										}, level);
+									})
+								})]
+							})
+						]
+					}),
+					/* @__PURE__ */ jsxs(FormActions, {
+						id: "group-review",
+						children: [/* @__PURE__ */ jsx(Button, {
+							type: "button",
+							kind: "secondary",
+							onClick: onClose,
+							children: "Cancel"
+						}), /* @__PURE__ */ jsx(Button, {
+							type: "submit",
+							renderIcon: ArrowRight,
+							disabled: submitting || loadingTypes || loadingLocations,
+							children: submitting ? "Registering…" : "Save and continue"
+						})]
+					})
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/components/admin/GroupEditPanel.tsx
+function GroupEditPanel({ group, updatedBy, onClose, onUpdated }) {
+	const [types, setTypes] = useState([]);
+	const [error, setError] = useState("");
+	const [saving, setSaving] = useState(false);
+	const [selectedType, setSelectedType] = useState("");
+	const [activeSection, setActiveSection] = useState("edit-group-information");
+	useEffect(() => {
+		listActiveGroupTypes().then((items) => {
+			setTypes(items);
+			setSelectedType(items.find((item) => item.id === group.group_type_id)?.type_name ?? "");
+		}).catch((cause) => setError(cause.message));
+	}, [group.group_type_id]);
+	async function submit(event) {
+		event.preventDefault();
+		setError("");
+		setSaving(true);
+		const data = new FormData(event.currentTarget);
+		const value = (key) => String(data.get(key) ?? "").trim();
+		try {
+			await updateGroup(group.id, {
+				...readGroupMembershipCounts(data),
+				group_number: value("group_number"),
+				group_name: value("group_name"),
+				group_type: value("group_type"),
+				registration_date: value("registration_date") || null,
+				registration_number: value("registration_number") || null,
+				phone_number: value("phone_number") || null,
+				email: value("email") || null,
+				status: value("status"),
+				is_current: true,
+				updated_by: updatedBy
+			});
+			onUpdated();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Group update failed.");
+		} finally {
+			setSaving(false);
+		}
+	}
+	return /* @__PURE__ */ jsxs("div", {
+		className: "member-create-panel group-registration-panel",
+		children: [
+			/* @__PURE__ */ jsx(RegistrationHeader, {
+				eyebrow: /* @__PURE__ */ jsx(Fragment, { children: " Group management " }),
+				title: /* @__PURE__ */ jsx(Fragment, { children: " Edit community group " }),
+				description: /* @__PURE__ */ jsxs(Fragment, { children: [
+					" Update registration, contact, and account information for ",
+					group.group_name,
+					". "
+				] }),
+				onClose
+			}),
+			error && /* @__PURE__ */ jsx(InlineNotification, {
+				kind: "error",
+				lowContrast: true,
+				title: "Could not update group",
+				subtitle: error,
+				onClose: () => setError("")
+			}),
+			/* @__PURE__ */ jsxs(RegistrationForm, {
+				className: " group-registration-form",
+				onSubmit: submit,
+				children: [
+					/* @__PURE__ */ jsxs("aside", {
+						className: "member-step-rail",
+						"aria-label": "Group edit sections",
+						children: [/* @__PURE__ */ jsx("ol", { children: [
+							[
+								"edit-group-information",
+								"Group information",
+								"Registration and classification"
+							],
+							[
+								"edit-group-membership",
+								"Group membership",
+								"Total members and gender counts"
+							],
+							[
+								"edit-group-contact",
+								"Contact information",
+								"Phone and email details"
+							],
+							[
+								"edit-group-account",
+								"Status and review",
+								"Verify and save changes"
+							]
+						].map(([id, title, description], index) => /* @__PURE__ */ jsx("li", {
+							className: activeSection === id ? "active" : "",
+							children: /* @__PURE__ */ jsxs("a", {
+								href: `#${id}`,
+								onClick: () => setActiveSection(id),
+								children: [/* @__PURE__ */ jsx("span", { children: index + 1 }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("strong", { children: title }), /* @__PURE__ */ jsx("small", { children: description })] })]
+							})
+						}, id)) }), /* @__PURE__ */ jsxs("div", {
+							className: "member-help",
+							children: [
+								/* @__PURE__ */ jsx("b", { children: "Need help?" }),
+								/* @__PURE__ */ jsx("p", { children: "Contact your system administrator if you need assistance updating this group." }),
+								/* @__PURE__ */ jsxs("button", {
+									type: "button",
+									children: ["View help guide ", /* @__PURE__ */ jsx("span", {
+										"aria-hidden": "true",
+										children: "↗"
+									})]
+								})
+							]
+						})]
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: "member-form-sections",
+						children: [
+							/* @__PURE__ */ jsx(FormSection, {
+								id: "edit-group-information",
+								title: /* @__PURE__ */ jsx(Fragment, { children: " Group information " }),
+								icon: /* @__PURE__ */ jsx(Group, { size: 19 }),
+								children: /* @__PURE__ */ jsxs("div", {
+									className: "member-section-grid",
+									children: [
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "edit-group-number",
+											name: "group_number",
+											labelText: "Group number",
+											defaultValue: group.group_number,
+											required: true
+										}),
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "edit-group-name",
+											name: "group_name",
+											labelText: "Group name",
+											defaultValue: group.group_name,
+											required: true
+										}),
+										/* @__PURE__ */ jsxs(Select, {
+											size: "sm",
+											id: "edit-group-type",
+											name: "group_type",
+											labelText: "Group type",
+											value: selectedType,
+											onChange: (event) => setSelectedType(event.target.value),
+											required: true,
+											children: [/* @__PURE__ */ jsx(SelectItem, {
+												value: "",
+												text: "Select group type"
+											}), types.map((type) => /* @__PURE__ */ jsx(SelectItem, {
+												value: type.type_name,
+												text: type.type_name
+											}, type.id))]
+										}),
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "edit-registration-number",
+											name: "registration_number",
+											labelText: "Registration number",
+											defaultValue: group.registration_number ?? ""
+										}),
+										/* @__PURE__ */ jsx(TextInput, {
+											size: "sm",
+											id: "edit-registration-date",
+											name: "registration_date",
+											type: "date",
+											labelText: "Registration date",
+											defaultValue: group.registration_date?.slice(0, 10) ?? ""
+										})
+									]
+								})
+							}),
+							/* @__PURE__ */ jsx(GroupMembershipFields, {
+								id: "edit-group-membership",
+								counts: group
+							}),
+							/* @__PURE__ */ jsx(FormSection, {
+								id: "edit-group-contact",
+								title: /* @__PURE__ */ jsx(Fragment, { children: " Contact information " }),
+								icon: /* @__PURE__ */ jsx(Phone, { size: 19 }),
+								children: /* @__PURE__ */ jsxs("div", {
+									className: "member-section-grid",
+									children: [/* @__PURE__ */ jsx(TextInput, {
+										size: "sm",
+										id: "edit-group-phone",
+										name: "phone_number",
+										type: "tel",
+										labelText: "Phone number",
+										defaultValue: group.phone_number ?? ""
+									}), /* @__PURE__ */ jsx(TextInput, {
+										size: "sm",
+										id: "edit-group-email",
+										name: "email",
+										type: "email",
+										labelText: "Email address",
+										defaultValue: group.email ?? ""
+									})]
+								})
+							}),
+							/* @__PURE__ */ jsx(FormSection, {
+								id: "edit-group-account",
+								title: /* @__PURE__ */ jsx(Fragment, { children: " Account status " }),
+								icon: /* @__PURE__ */ jsx(Settings, { size: 19 }),
+								children: /* @__PURE__ */ jsx("div", {
+									className: "member-section-grid",
+									children: /* @__PURE__ */ jsxs(Select, {
+										size: "sm",
+										id: "edit-group-status",
+										name: "status",
+										labelText: "Status",
+										defaultValue: group.status,
+										children: [
+											/* @__PURE__ */ jsx(SelectItem, {
+												value: "active",
+												text: "Active"
+											}),
+											/* @__PURE__ */ jsx(SelectItem, {
+												value: "pending",
+												text: "Pending"
+											}),
+											/* @__PURE__ */ jsx(SelectItem, {
+												value: "inactive",
+												text: "Inactive"
+											})
+										]
+									})
+								})
+							})
+						]
+					}),
+					/* @__PURE__ */ jsxs(FormActions, { children: [/* @__PURE__ */ jsx(Button, {
+						type: "button",
+						kind: "secondary",
+						onClick: onClose,
+						children: "Cancel"
+					}), /* @__PURE__ */ jsx(Button, {
+						type: "submit",
+						renderIcon: ArrowRight,
+						disabled: saving,
+						children: saving ? "Saving…" : "Save changes"
+					})] })
+				]
+			})
+		]
+	});
+}
+//#endregion
+//#region src/api/auth.ts
+function changePassword(currentPassword, newPassword) {
+	return getJSON("/api/v1/auth/password", {
+		method: "POST",
+		headers: { "Content-Type": "application/json" },
+		body: JSON.stringify({
+			current_password: currentPassword,
+			new_password: newPassword
+		})
+	});
+}
+//#endregion
+//#region src/components/admin/AccountPasswordModal.tsx
+function AccountPasswordModal({ onClose }) {
+	const [currentPassword, setCurrentPassword] = useState("");
+	const [newPassword, setNewPassword] = useState("");
+	const [confirmation, setConfirmation] = useState("");
+	const [busy, setBusy] = useState(false);
+	const [error, setError] = useState("");
+	const [success, setSuccess] = useState(false);
+	return /* @__PURE__ */ jsx(RegistrationModal, {
+		layout: "user",
+		open: true,
+		onClose: () => {
+			if (!busy) onClose();
+		},
+		size: "sm",
+		children: /* @__PURE__ */ jsxs("div", {
+			className: "group-create-panel",
+			children: [/* @__PURE__ */ jsx(RegistrationHeader, {
+				eyebrow: "Your account",
+				title: "Reset password",
+				description: "Enter your current password and choose a new password.",
+				onClose,
+				busy
+			}), success ? /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(InlineNotification, {
+				kind: "success",
+				title: "Password updated successfully.",
+				hideCloseButton: true
+			}), /* @__PURE__ */ jsx(Button, {
+				onClick: onClose,
+				children: "Done"
+			})] }) : /* @__PURE__ */ jsxs("form", {
+				onSubmit: async (event) => {
+					event.preventDefault();
+					if (busy) return;
+					setError("");
+					if (newPassword !== confirmation) {
+						setError("New passwords do not match.");
+						return;
+					}
+					if (new TextEncoder().encode(newPassword).length > 72) {
+						setError("New password must be at most 72 bytes.");
+						return;
+					}
+					setBusy(true);
+					try {
+						await changePassword(currentPassword, newPassword);
+						setCurrentPassword("");
+						setNewPassword("");
+						setConfirmation("");
+						setSuccess(true);
+					} catch (failure) {
+						setError(failure instanceof Error ? failure.message : "Could not update password.");
+					} finally {
+						setBusy(false);
+					}
+				},
+				children: [
+					error && /* @__PURE__ */ jsx(InlineNotification, {
+						kind: "error",
+						title: "Could not reset password",
+						subtitle: error,
+						hideCloseButton: true
+					}),
+					/* @__PURE__ */ jsx(PasswordInput, {
+						id: "account-current-password",
+						labelText: "Current password",
+						autoComplete: "current-password",
+						required: true,
+						value: currentPassword,
+						disabled: busy,
+						onChange: (event) => setCurrentPassword(event.target.value)
+					}),
+					/* @__PURE__ */ jsx(PasswordInput, {
+						id: "account-new-password",
+						labelText: "New password",
+						helperText: "Use at least 8 characters.",
+						autoComplete: "new-password",
+						minLength: 8,
+						required: true,
+						value: newPassword,
+						disabled: busy,
+						onChange: (event) => setNewPassword(event.target.value)
+					}),
+					/* @__PURE__ */ jsx(PasswordInput, {
+						id: "account-confirm-password",
+						labelText: "Confirm new password",
+						autoComplete: "new-password",
+						required: true,
+						value: confirmation,
+						disabled: busy,
+						onChange: (event) => setConfirmation(event.target.value)
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: "member-form-actions",
+						children: [/* @__PURE__ */ jsx(Button, {
+							kind: "secondary",
+							disabled: busy,
+							onClick: onClose,
+							children: "Cancel"
+						}), /* @__PURE__ */ jsx(Button, {
+							type: "submit",
+							disabled: busy,
+							children: busy ? "Saving…" : "Reset password"
+						})]
+					})
+				]
+			})]
+		})
+	});
+}
+//#endregion
+//#region src/api/delete.ts
+var deletableResources = [
+	"users",
+	"members",
+	"groups",
+	"group-types",
+	"group-members",
+	"organisations",
+	"organisation-types",
+	"organisation-units",
+	"locations",
+	"schemes",
+	"policies",
+	"policy-members",
+	"policy-services",
+	"policy-premiums",
+	"providers",
+	"provider-services",
+	"services",
+	"encounters",
+	"service-utilizations",
+	"roles",
+	"relationship-types"
+];
+function deleteRecord(resource, id) {
+	return getJSON(`/api/v1/${resource}/${encodeURIComponent(id)}`, { method: "DELETE" });
+}
+async function deleteRecords(resource, ids) {
+	const results = await Promise.allSettled(ids.map((id) => deleteRecord(resource, id)));
+	return {
+		deleted: results.filter((result) => result.status === "fulfilled").length,
+		errors: results.flatMap((result) => result.status === "rejected" ? [result.reason instanceof Error ? result.reason.message : "Could not delete record."] : [])
+	};
+}
+//#endregion
+//#region src/utils/permissions.ts
+var restrictedSections = /* @__PURE__ */ new Set([
+	"Schemes",
+	"Policies",
+	"Services",
+	"Users",
+	"Roles & Privileges"
+]);
+function isSchemeAdministrator(roles = []) {
+	return roles.some((role) => role.trim().toLowerCase() === "scheme administrator");
+}
+function canAccessSection(section, roles = []) {
+	return !restrictedSections.has(section) || isSchemeAdministrator(roles);
+}
+//#endregion
+//#region src/components/layout/AppLayout.tsx
+function AppLayout({ modals, switcher, sidebar, topbar, administration, children }) {
+	return /* @__PURE__ */ jsxs("main", {
+		className: "admin-shell",
+		children: [
+			modals,
+			switcher,
+			sidebar,
+			/* @__PURE__ */ jsxs("section", {
+				className: "admin-workspace",
+				children: [topbar, children]
+			}),
+			administration
+		]
+	});
 }
 //#endregion
 //#region src/api/resources.ts
@@ -301,29 +1209,6 @@ function updateMember(id, payload) {
 		method: "PUT",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(payload)
-	});
-}
-function softDeleteMember(member, updatedBy) {
-	return updateMember(member.id, {
-		number: member.number,
-		national_id_number: member.national_id_number ?? null,
-		first_name: member.first_name,
-		last_name: member.last_name,
-		gender: member.gender ?? null,
-		nationality: member.nationality ?? null,
-		date_of_birth: member.date_of_birth.slice(0, 10),
-		deceased: member.deceased ?? false,
-		date_of_death: member.date_of_death?.slice(0, 10) ?? null,
-		primary_phone_number: member.primary_phone_number ?? null,
-		alternate_phone_number: member.alternate_phone_number ?? null,
-		email: member.email ?? null,
-		occupation: member.occupation ?? null,
-		level_of_education: member.level_of_education ?? null,
-		photo_url: member.photo_url ?? null,
-		biometric_id: member.biometric_id ?? null,
-		status: "inactive",
-		is_current: false,
-		updated_by: updatedBy
 	});
 }
 function getMemberRegistrationDetails(id) {
@@ -473,6 +1358,7 @@ function ProviderServices({ searchQuery }) {
 	const [activeSection, setActiveSection] = useState("priced-provider-section");
 	const [open, setOpen] = useState(false);
 	const [saving, setSaving] = useState(false);
+	const [deleting, setDeleting] = useState(false);
 	const [mode, setMode] = useState("existing");
 	const [selectedID, setSelectedID] = useState(null);
 	const [statusFilter, setStatusFilter] = useState("all");
@@ -500,6 +1386,21 @@ function ProviderServices({ searchQuery }) {
 	useEffect(() => {
 		load();
 	}, [load]);
+	async function deleteSelected() {
+		if (!selectedID || deleting || !window.confirm("Delete this provider service? Its record will be retained in the database.")) return;
+		setDeleting(true);
+		setError("");
+		try {
+			await deleteRecord("provider-services", selectedID);
+			setSelectedID(null);
+			setSuccess("Provider service deleted.");
+			await load();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Could not delete service.");
+		} finally {
+			setDeleting(false);
+		}
+	}
 	async function submit(event) {
 		event.preventDefault();
 		if (saving) return;
@@ -825,6 +1726,13 @@ function ProviderServices({ searchQuery }) {
 					onClick: () => void load(),
 					children: "Refresh"
 				}),
+				selected && /* @__PURE__ */ jsx(Button, {
+					kind: "danger--ghost",
+					size: "sm",
+					disabled: deleting,
+					onClick: () => void deleteSelected(),
+					children: deleting ? "Deleting…" : "Delete"
+				}),
 				selected && /* @__PURE__ */ jsx("button", {
 					className: "toolbar-close",
 					"aria-label": "Clear selection",
@@ -961,6 +1869,21 @@ function ProviderServices({ searchQuery }) {
 //#endregion
 //#region src/components/admin/OperationsConsole.tsx
 var allEndpoints = [
+	...deletableResources.map((resource) => ({
+		method: "DELETE",
+		path: `/api/v1/${resource}/${resource === "users" ? "USER_UUID" : "1"}`,
+		name: `Delete ${resource}`,
+		group: "Delete records",
+		description: "Delete the selected record while retaining it in the database. Enter its ID in the request path.",
+		adminOnly: ![
+			"members",
+			"groups",
+			"group-members",
+			"policy-members",
+			"encounters",
+			"service-utilizations"
+		].includes(resource)
+	})),
 	{
 		method: "GET",
 		path: "/health",
@@ -1243,6 +2166,9 @@ var allEndpoints = [
 		body: {
 			group_number: "GRP-0001",
 			group_name: "Example Community Group",
+			total_members: 20,
+			male_members: 8,
+			female_members: 12,
 			group_type: "Community Association",
 			status: "active",
 			created_by: "portal",
@@ -1274,7 +2200,7 @@ var allEndpoints = [
 	}
 ];
 function OperationsConsole({ searchQuery, canAdminister = false }) {
-	const endpoints = useMemo(() => allEndpoints.filter((endpoint) => canAdminister || ![
+	const endpoints = useMemo(() => allEndpoints.filter((endpoint) => canAdminister || !endpoint.adminOnly && ![
 		"Schemes",
 		"Packages",
 		"Services",
@@ -1303,6 +2229,7 @@ function OperationsConsole({ searchQuery, canAdminister = false }) {
 		setError("");
 	}
 	async function execute() {
+		if (selected.method === "DELETE" && !window.confirm("Delete this record? It will be retained in the database.")) return;
 		setRunning(true);
 		setError("");
 		setResponse("");
@@ -1318,7 +2245,7 @@ function OperationsConsole({ searchQuery, canAdminister = false }) {
 				method: selected.method,
 				headers: { "Content-Type": "application/json" },
 				body: JSON.stringify(parsedBody)
-			} : void 0);
+			} : { method: selected.method });
 			setStatus(result.status);
 			setResponse(JSON.stringify(result.data, null, 2));
 		} catch (cause) {
@@ -1373,7 +2300,7 @@ function OperationsConsole({ searchQuery, canAdminister = false }) {
 						value: path,
 						onChange: (event) => setPath(event.target.value)
 					}),
-					selected.method === "POST" && /* @__PURE__ */ jsx(TextArea, {
+					(selected.method === "POST" || selected.method === "PUT") && /* @__PURE__ */ jsx(TextArea, {
 						id: "operation-body",
 						labelText: "JSON request body",
 						rows: 12,
@@ -1747,523 +2674,6 @@ function PolicyEditPanel({ id, updatedBy, onClose, onUpdated }) {
 	});
 }
 //#endregion
-//#region src/api/groups.ts
-function listActiveGroupTypes() {
-	return getJSON("/api/v1/group-types?status=active");
-}
-function registerGroup(payload) {
-	return getJSON("/api/v1/groups", {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload)
-	});
-}
-function updateGroup(id, payload) {
-	return getJSON(`/api/v1/groups/${id}`, {
-		method: "PUT",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify(payload)
-	});
-}
-//#endregion
-//#region src/components/admin/GroupCreatePanel.tsx
-var levels$3 = [
-	"country",
-	"sub_region",
-	"district",
-	"county",
-	"subcounty",
-	"parish",
-	"village"
-];
-var emptyAddress$2 = () => ({
-	...Object.fromEntries(levels$3.map((level) => [level, ""])),
-	country: "Uganda"
-});
-function GroupCreatePanel({ createdBy, onClose, onCreated }) {
-	const [groupTypes, setGroupTypes] = useState([]);
-	const [loadingTypes, setLoadingTypes] = useState(true);
-	const [locations, setLocations] = useState([]);
-	const [loadingLocations, setLoadingLocations] = useState(true);
-	const [address, setAddress] = useState(emptyAddress$2);
-	const [submitting, setSubmitting] = useState(false);
-	const [error, setError] = useState("");
-	const [activeSection, setActiveSection] = useState("group-information");
-	useEffect(() => {
-		listActiveGroupTypes().then(setGroupTypes).catch((cause) => setError(cause.message)).finally(() => setLoadingTypes(false));
-		listLocations().then(setLocations).catch((cause) => setError(cause.message)).finally(() => setLoadingLocations(false));
-	}, []);
-	function optionsFor(level) {
-		const position = levels$3.indexOf(level);
-		const parents = levels$3.slice(0, position);
-		if (parents.some((parent) => !address[parent])) return [];
-		return [...new Set(locations.filter((location) => parents.every((parent) => location[parent] === address[parent])).map((location) => location[level]).filter((value) => Boolean(value)))].sort();
-	}
-	function updateAddress(level, value) {
-		const position = levels$3.indexOf(level);
-		setAddress((current) => ({
-			...current,
-			...Object.fromEntries(levels$3.slice(position + 1).map((child) => [child, ""])),
-			[level]: value
-		}));
-	}
-	async function submit(event) {
-		event.preventDefault();
-		setError("");
-		const form = event.currentTarget;
-		const data = new FormData(form);
-		const value = (name) => String(data.get(name) ?? "").trim();
-		setSubmitting(true);
-		try {
-			await registerGroup({
-				group_number: value("group_number"),
-				group_name: value("group_name"),
-				group_type: value("group_type"),
-				registration_date: (/* @__PURE__ */ new Date()).toISOString().slice(0, 10),
-				registration_number: value("registration_number") || null,
-				phone_number: value("phone_number") || null,
-				email: value("email") || null,
-				status: "active",
-				created_by: createdBy,
-				is_current: true,
-				address: {
-					...Object.fromEntries(levels$3.map((level) => [level, address[level] || null])),
-					is_primary: true,
-					status: "active",
-					effective_start_date: (/* @__PURE__ */ new Date()).toISOString()
-				},
-				members: []
-			});
-			onCreated();
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Group registration failed.");
-		} finally {
-			setSubmitting(false);
-		}
-	}
-	return /* @__PURE__ */ jsxs("div", {
-		className: "member-create-panel group-registration-panel",
-		children: [
-			/* @__PURE__ */ jsx(RegistrationHeader, {
-				eyebrow: /* @__PURE__ */ jsx(Fragment, { children: " Group management " }),
-				title: /* @__PURE__ */ jsx(Fragment, { children: " Register community group " }),
-				description: /* @__PURE__ */ jsx(Fragment, { children: " Capture the group details, contact information, and primary location in one transaction. " }),
-				onClose
-			}),
-			error && /* @__PURE__ */ jsx(InlineNotification, {
-				kind: "error",
-				lowContrast: true,
-				title: "Could not register group",
-				subtitle: error,
-				onClose: () => setError("")
-			}),
-			/* @__PURE__ */ jsxs(RegistrationForm, {
-				className: " group-registration-form",
-				onSubmit: submit,
-				children: [
-					/* @__PURE__ */ jsxs("aside", {
-						className: "member-step-rail",
-						"aria-label": "Group registration sections",
-						children: [/* @__PURE__ */ jsx("ol", { children: [
-							[
-								"group-information",
-								"Group information",
-								"Registration and classification"
-							],
-							[
-								"group-contact",
-								"Contact information",
-								"Phone and email details"
-							],
-							[
-								"group-location",
-								"Location details",
-								"Group's primary location"
-							],
-							[
-								"group-review",
-								"Review and confirm",
-								"Verify and submit"
-							]
-						].map(([id, title, description], index) => /* @__PURE__ */ jsx("li", {
-							className: activeSection === id ? "active" : "",
-							children: /* @__PURE__ */ jsxs("a", {
-								href: `#${id}`,
-								onClick: () => setActiveSection(id),
-								children: [/* @__PURE__ */ jsx("span", { children: index + 1 }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("strong", { children: title }), /* @__PURE__ */ jsx("small", { children: description })] })]
-							})
-						}, id)) }), /* @__PURE__ */ jsxs("div", {
-							className: "member-help",
-							children: [
-								/* @__PURE__ */ jsx("b", { children: "Need help?" }),
-								/* @__PURE__ */ jsx("p", { children: "Contact your system administrator if you need assistance registering a group." }),
-								/* @__PURE__ */ jsxs("button", {
-									type: "button",
-									children: ["View help guide ", /* @__PURE__ */ jsx("span", {
-										"aria-hidden": "true",
-										children: "↗"
-									})]
-								})
-							]
-						})]
-					}),
-					/* @__PURE__ */ jsxs("div", {
-						className: "member-form-sections",
-						children: [
-							/* @__PURE__ */ jsx(FormSection, {
-								id: "group-information",
-								title: /* @__PURE__ */ jsx(Fragment, { children: " Group information " }),
-								icon: /* @__PURE__ */ jsx(Group, { size: 19 }),
-								children: /* @__PURE__ */ jsxs("div", {
-									className: "member-section-grid",
-									children: [
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "panel-group-number",
-											name: "group_number",
-											labelText: "Group number",
-											placeholder: "GRP-000124",
-											required: true
-										}),
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "panel-group-name",
-											name: "group_name",
-											labelText: "Group name",
-											placeholder: "Bukoto Traders Association",
-											required: true
-										}),
-										/* @__PURE__ */ jsxs(Select, {
-											size: "sm",
-											id: "panel-group-type",
-											name: "group_type",
-											labelText: "Group type",
-											disabled: loadingTypes,
-											required: true,
-											children: [/* @__PURE__ */ jsx(SelectItem, {
-												value: "",
-												text: loadingTypes ? "Loading types…" : "Select group type"
-											}), groupTypes.map((type) => /* @__PURE__ */ jsx(SelectItem, {
-												value: type.type_name,
-												text: type.type_name
-											}, type.id))]
-										}),
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "panel-registration-number",
-											name: "registration_number",
-											labelText: "Registration number"
-										})
-									]
-								})
-							}),
-							/* @__PURE__ */ jsx(FormSection, {
-								id: "group-contact",
-								title: /* @__PURE__ */ jsx(Fragment, { children: " Contact information " }),
-								icon: /* @__PURE__ */ jsx(Phone, { size: 19 }),
-								children: /* @__PURE__ */ jsxs("div", {
-									className: "member-section-grid",
-									children: [/* @__PURE__ */ jsx(TextInput, {
-										size: "sm",
-										id: "panel-group-phone",
-										name: "phone_number",
-										type: "tel",
-										labelText: "Phone number",
-										placeholder: "+256 700 000 000"
-									}), /* @__PURE__ */ jsx(TextInput, {
-										size: "sm",
-										id: "panel-group-email",
-										name: "email",
-										type: "email",
-										labelText: "Email address"
-									})]
-								})
-							}),
-							/* @__PURE__ */ jsxs("section", {
-								className: "member-form-section",
-								id: "group-location",
-								children: [/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("span", { children: /* @__PURE__ */ jsx(Location, { size: 19 }) }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("h3", { children: "Primary location" }), /* @__PURE__ */ jsx("small", { children: "Uganda" })] })] }), /* @__PURE__ */ jsx(FormGroup, {
-									className: "member-section-grid",
-									legendText: "",
-									children: levels$3.slice(1).map((level, index) => {
-										const options = optionsFor(level);
-										const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1);
-										return /* @__PURE__ */ jsxs(Select, {
-											size: "sm",
-											id: `panel-${level}`,
-											labelText: label,
-											value: address[level],
-											disabled: loadingLocations || !address[levels$3[index]],
-											onChange: (event) => updateAddress(level, event.target.value),
-											required: level === "sub_region",
-											children: [/* @__PURE__ */ jsx(SelectItem, {
-												value: "",
-												text: loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`
-											}), options.map((option) => /* @__PURE__ */ jsx(SelectItem, {
-												value: option,
-												text: option
-											}, option))]
-										}, level);
-									})
-								})]
-							})
-						]
-					}),
-					/* @__PURE__ */ jsxs(FormActions, {
-						id: "group-review",
-						children: [/* @__PURE__ */ jsx(Button, {
-							type: "button",
-							kind: "secondary",
-							onClick: onClose,
-							children: "Cancel"
-						}), /* @__PURE__ */ jsx(Button, {
-							type: "submit",
-							renderIcon: ArrowRight,
-							disabled: submitting || loadingTypes || loadingLocations,
-							children: submitting ? "Registering…" : "Save and continue"
-						})]
-					})
-				]
-			})
-		]
-	});
-}
-//#endregion
-//#region src/components/admin/GroupEditPanel.tsx
-function GroupEditPanel({ group, updatedBy, onClose, onUpdated }) {
-	const [types, setTypes] = useState([]);
-	const [error, setError] = useState("");
-	const [saving, setSaving] = useState(false);
-	const [selectedType, setSelectedType] = useState("");
-	const [activeSection, setActiveSection] = useState("edit-group-information");
-	useEffect(() => {
-		listActiveGroupTypes().then((items) => {
-			setTypes(items);
-			setSelectedType(items.find((item) => item.id === group.group_type_id)?.type_name ?? "");
-		}).catch((cause) => setError(cause.message));
-	}, [group.group_type_id]);
-	async function submit(event) {
-		event.preventDefault();
-		setError("");
-		setSaving(true);
-		const data = new FormData(event.currentTarget);
-		const value = (key) => String(data.get(key) ?? "").trim();
-		try {
-			await updateGroup(group.id, {
-				group_number: value("group_number"),
-				group_name: value("group_name"),
-				group_type: value("group_type"),
-				registration_date: value("registration_date") || null,
-				registration_number: value("registration_number") || null,
-				phone_number: value("phone_number") || null,
-				email: value("email") || null,
-				status: value("status"),
-				is_current: true,
-				updated_by: updatedBy
-			});
-			onUpdated();
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Group update failed.");
-		} finally {
-			setSaving(false);
-		}
-	}
-	return /* @__PURE__ */ jsxs("div", {
-		className: "member-create-panel group-registration-panel",
-		children: [
-			/* @__PURE__ */ jsx(RegistrationHeader, {
-				eyebrow: /* @__PURE__ */ jsx(Fragment, { children: " Group management " }),
-				title: /* @__PURE__ */ jsx(Fragment, { children: " Edit community group " }),
-				description: /* @__PURE__ */ jsxs(Fragment, { children: [
-					" Update registration, contact, and account information for ",
-					group.group_name,
-					". "
-				] }),
-				onClose
-			}),
-			error && /* @__PURE__ */ jsx(InlineNotification, {
-				kind: "error",
-				lowContrast: true,
-				title: "Could not update group",
-				subtitle: error,
-				onClose: () => setError("")
-			}),
-			/* @__PURE__ */ jsxs(RegistrationForm, {
-				className: " group-registration-form",
-				onSubmit: submit,
-				children: [
-					/* @__PURE__ */ jsxs("aside", {
-						className: "member-step-rail",
-						"aria-label": "Group edit sections",
-						children: [/* @__PURE__ */ jsx("ol", { children: [
-							[
-								"edit-group-information",
-								"Group information",
-								"Registration and classification"
-							],
-							[
-								"edit-group-contact",
-								"Contact information",
-								"Phone and email details"
-							],
-							[
-								"edit-group-account",
-								"Status and review",
-								"Verify and save changes"
-							]
-						].map(([id, title, description], index) => /* @__PURE__ */ jsx("li", {
-							className: activeSection === id ? "active" : "",
-							children: /* @__PURE__ */ jsxs("a", {
-								href: `#${id}`,
-								onClick: () => setActiveSection(id),
-								children: [/* @__PURE__ */ jsx("span", { children: index + 1 }), /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("strong", { children: title }), /* @__PURE__ */ jsx("small", { children: description })] })]
-							})
-						}, id)) }), /* @__PURE__ */ jsxs("div", {
-							className: "member-help",
-							children: [
-								/* @__PURE__ */ jsx("b", { children: "Need help?" }),
-								/* @__PURE__ */ jsx("p", { children: "Contact your system administrator if you need assistance updating this group." }),
-								/* @__PURE__ */ jsxs("button", {
-									type: "button",
-									children: ["View help guide ", /* @__PURE__ */ jsx("span", {
-										"aria-hidden": "true",
-										children: "↗"
-									})]
-								})
-							]
-						})]
-					}),
-					/* @__PURE__ */ jsxs("div", {
-						className: "member-form-sections",
-						children: [
-							/* @__PURE__ */ jsx(FormSection, {
-								id: "edit-group-information",
-								title: /* @__PURE__ */ jsx(Fragment, { children: " Group information " }),
-								icon: /* @__PURE__ */ jsx(Group, { size: 19 }),
-								children: /* @__PURE__ */ jsxs("div", {
-									className: "member-section-grid",
-									children: [
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "edit-group-number",
-											name: "group_number",
-											labelText: "Group number",
-											defaultValue: group.group_number,
-											required: true
-										}),
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "edit-group-name",
-											name: "group_name",
-											labelText: "Group name",
-											defaultValue: group.group_name,
-											required: true
-										}),
-										/* @__PURE__ */ jsxs(Select, {
-											size: "sm",
-											id: "edit-group-type",
-											name: "group_type",
-											labelText: "Group type",
-											value: selectedType,
-											onChange: (event) => setSelectedType(event.target.value),
-											required: true,
-											children: [/* @__PURE__ */ jsx(SelectItem, {
-												value: "",
-												text: "Select group type"
-											}), types.map((type) => /* @__PURE__ */ jsx(SelectItem, {
-												value: type.type_name,
-												text: type.type_name
-											}, type.id))]
-										}),
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "edit-registration-number",
-											name: "registration_number",
-											labelText: "Registration number",
-											defaultValue: group.registration_number ?? ""
-										}),
-										/* @__PURE__ */ jsx(TextInput, {
-											size: "sm",
-											id: "edit-registration-date",
-											name: "registration_date",
-											type: "date",
-											labelText: "Registration date",
-											defaultValue: group.registration_date?.slice(0, 10) ?? ""
-										})
-									]
-								})
-							}),
-							/* @__PURE__ */ jsx(FormSection, {
-								id: "edit-group-contact",
-								title: /* @__PURE__ */ jsx(Fragment, { children: " Contact information " }),
-								icon: /* @__PURE__ */ jsx(Phone, { size: 19 }),
-								children: /* @__PURE__ */ jsxs("div", {
-									className: "member-section-grid",
-									children: [/* @__PURE__ */ jsx(TextInput, {
-										size: "sm",
-										id: "edit-group-phone",
-										name: "phone_number",
-										type: "tel",
-										labelText: "Phone number",
-										defaultValue: group.phone_number ?? ""
-									}), /* @__PURE__ */ jsx(TextInput, {
-										size: "sm",
-										id: "edit-group-email",
-										name: "email",
-										type: "email",
-										labelText: "Email address",
-										defaultValue: group.email ?? ""
-									})]
-								})
-							}),
-							/* @__PURE__ */ jsx(FormSection, {
-								id: "edit-group-account",
-								title: /* @__PURE__ */ jsx(Fragment, { children: " Account status " }),
-								icon: /* @__PURE__ */ jsx(Settings, { size: 19 }),
-								children: /* @__PURE__ */ jsx("div", {
-									className: "member-section-grid",
-									children: /* @__PURE__ */ jsxs(Select, {
-										size: "sm",
-										id: "edit-group-status",
-										name: "status",
-										labelText: "Status",
-										defaultValue: group.status,
-										children: [
-											/* @__PURE__ */ jsx(SelectItem, {
-												value: "active",
-												text: "Active"
-											}),
-											/* @__PURE__ */ jsx(SelectItem, {
-												value: "pending",
-												text: "Pending"
-											}),
-											/* @__PURE__ */ jsx(SelectItem, {
-												value: "inactive",
-												text: "Inactive"
-											})
-										]
-									})
-								})
-							})
-						]
-					}),
-					/* @__PURE__ */ jsxs(FormActions, { children: [/* @__PURE__ */ jsx(Button, {
-						type: "button",
-						kind: "secondary",
-						onClick: onClose,
-						children: "Cancel"
-					}), /* @__PURE__ */ jsx(Button, {
-						type: "submit",
-						renderIcon: ArrowRight,
-						disabled: saving,
-						children: saving ? "Saving…" : "Save changes"
-					})] })
-				]
-			})
-		]
-	});
-}
-//#endregion
 //#region src/components/admin/EnrollmentPaymentFields.tsx
 function localNow() {
 	const now = /* @__PURE__ */ new Date();
@@ -2456,7 +2866,7 @@ var emptyAddress$1 = () => ({
 	...Object.fromEntries(levels$2.map((level) => [level, ""])),
 	country: "Uganda"
 });
-var today$2 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+var today$3 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 var ugandaPhonePattern = /^(?:0[2-7]\d{8}|\+?256[2-7]\d{8})$/;
 var normalizePhone = (value) => value.replace(/[\s()-]/g, "");
 function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }) {
@@ -2529,7 +2939,7 @@ function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }) {
 		const alternatePhone = normalizePhone(value("alternate_phone_number"));
 		if (primaryPhone && !ugandaPhonePattern.test(primaryPhone)) validationErrors.primary_phone_number = "Enter a valid Ugandan phone number, for example 0772123456 or +256772123456.";
 		if (alternatePhone && !ugandaPhonePattern.test(alternatePhone)) validationErrors.alternate_phone_number = "Enter a valid Ugandan phone number, for example 0702123456.";
-		if (value("date_of_birth") > today$2) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
+		if (value("date_of_birth") > today$3) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
 		if (enrollNow && value("expiry_date") && value("expiry_date") < value("effective_date")) validationErrors.expiry_date = "Expiry date cannot be before the effective date.";
 		setFieldErrors(validationErrors);
 		if (Object.keys(validationErrors).length > 0) return;
@@ -2560,7 +2970,7 @@ function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }) {
 				...affiliation === "group" ? { group_assignment: {
 					group_number: value("group_number"),
 					member_role: "member",
-					join_date: today$2,
+					join_date: today$3,
 					is_current: true,
 					created_by: createdBy
 				} } : {},
@@ -2761,7 +3171,7 @@ function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }) {
 											name: "date_of_birth",
 											type: "date",
 											labelText: "Date of birth",
-											max: today$2,
+											max: today$3,
 											invalid: Boolean(fieldErrors.date_of_birth),
 											invalidText: fieldErrors.date_of_birth,
 											onChange: () => setFieldErrors((current) => ({
@@ -2946,7 +3356,7 @@ function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }) {
 													name: "effective_date",
 													type: "date",
 													labelText: "Start date",
-													defaultValue: today$2,
+													defaultValue: today$3,
 													readOnly: true,
 													required: true
 												}),
@@ -4364,7 +4774,7 @@ function PolicyMemberEnrollPanel({ member, createdBy, onClose, onEnrolled }) {
 }
 //#endregion
 //#region src/components/admin/PolicyMemberEditPanel.tsx
-var today$1 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+var today$2 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }) {
 	const [enrollments, setEnrollments] = useState([]);
 	const [policies, setPolicies] = useState([]);
@@ -4455,6 +4865,19 @@ function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }) {
 			setSaving(false);
 		}
 	}
+	async function deleteEnrollment() {
+		if (!selected || saving || !window.confirm("Delete this enrollment? Its record will be retained in the database.")) return;
+		setSaving(true);
+		setError("");
+		try {
+			await deleteRecord("policy-members", selected.id);
+			onUpdated();
+		} catch (cause) {
+			setError(cause instanceof Error ? cause.message : "Could not delete enrollment.");
+		} finally {
+			setSaving(false);
+		}
+	}
 	const selectablePrincipals = principals.filter((item) => item.member_id !== member.id);
 	const formKey = creating ? "new" : String(selected?.id ?? "none");
 	return /* @__PURE__ */ jsxs("div", {
@@ -4533,7 +4956,7 @@ function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }) {
 								name: "effective_date",
 								type: "date",
 								labelText: "Start date",
-								defaultValue: selected?.effective_date.slice(0, 10) ?? today$1,
+								defaultValue: selected?.effective_date.slice(0, 10) ?? today$2,
 								readOnly: true,
 								required: true
 							}),
@@ -4605,6 +5028,13 @@ function PolicyMemberEditPanel({ member, updatedBy, onClose, onUpdated }) {
 						value: String(selected.dependants_covered ?? 0),
 						readOnly: true
 					}),
+					!creating && selected && /* @__PURE__ */ jsx(Button, {
+						type: "button",
+						kind: "danger--ghost",
+						disabled: saving,
+						onClick: () => void deleteEnrollment(),
+						children: "Delete enrollment"
+					}),
 					/* @__PURE__ */ jsx(Button, {
 						type: "submit",
 						renderIcon: creating ? UserFollow : Save,
@@ -4657,7 +5087,7 @@ function MemberDependantsPanel({ memberID }) {
 }
 //#endregion
 //#region src/components/admin/GroupMemberAssignPanel.tsx
-var today = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
+var today$1 = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
 function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned }) {
 	const [groups, setGroups] = useState([]);
 	const [loading, setLoading] = useState(true);
@@ -4779,7 +5209,7 @@ function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned }) {
 						name: "join_date",
 						type: "date",
 						labelText: "Join date",
-						defaultValue: today,
+						defaultValue: today$1,
 						required: true
 					}),
 					/* @__PURE__ */ jsx(TextInput, {
@@ -4809,7 +5239,7 @@ function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned }) {
 //#region src/components/admin/ResourceBrowser.tsx
 var configs = {
 	Members: {
-		description: "View enrolled CBHI members and manage member registrations.",
+		description: "View registered CBHI members and manage package enrollments.",
 		icon: UserMultiple,
 		action: "Add member",
 		columns: [
@@ -4829,6 +5259,7 @@ var configs = {
 		columns: [
 			["group_number", "Group number"],
 			["group_name", "Group name"],
+			["total_members", "Total members"],
 			["registration_number", "Registration number"],
 			["phone_number", "Phone"]
 		]
@@ -4893,6 +5324,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 	const [error, setError] = useState("");
 	const [selected, setSelected] = useState([]);
 	const [notice, setNotice] = useState("");
+	const [deleting, setDeleting] = useState(false);
 	const [page, setPage] = useState(1);
 	const [total, setTotal] = useState(0);
 	const [schemePackages, setSchemePackages] = useState(null);
@@ -4901,6 +5333,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 	const [editing, setEditing] = useState(false);
 	const [enrolling, setEnrolling] = useState(false);
 	const [editingEnrollment, setEditingEnrollment] = useState(false);
+	const [enrolledMemberID, setEnrolledMemberID] = useState(null);
 	const [addingDependant, setAddingDependant] = useState(false);
 	const [assigningGroup, setAssigningGroup] = useState(false);
 	const [statusFilter, setStatusFilter] = useState("all");
@@ -4961,6 +5394,20 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 	const singular = resource === "Organisations" ? "facility" : resource === "Policies" ? "package" : resource.toLowerCase().replace(/s$/, "");
 	const selectedRows = rows.filter((row) => selected.includes(row.id));
 	const selectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
+	const selectedMemberID = resource === "Members" ? selectedRow?.id : void 0;
+	const hasEnrollment = selectedMemberID !== void 0 && enrolledMemberID === selectedMemberID;
+	useEffect(() => {
+		let cancelled = false;
+		setEnrolledMemberID(null);
+		if (selectedMemberID !== void 0) listMemberPolicyEnrollments(selectedMemberID).then((enrollments) => {
+			if (!cancelled && enrollments.length > 0) setEnrolledMemberID(selectedMemberID);
+		}).catch((cause) => {
+			if (!cancelled) setError(cause.message);
+		});
+		return () => {
+			cancelled = true;
+		};
+	}, [selectedMemberID, rows]);
 	const allVisibleSelected = visible.length > 0 && visible.every((row) => selected.includes(row.id));
 	const usesPersistentActions = [
 		"Members",
@@ -4982,18 +5429,21 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 		setNotice(message);
 		if (openOperations) onOpenOperations();
 	}
-	async function deleteSelectedMembers() {
-		const members = selectedRows;
-		const names = members.map((member) => `${member.first_name} ${member.last_name}`.trim()).join(", ");
-		if (!window.confirm(`Remove ${names || `${members.length} selected member${members.length === 1 ? "" : "s"}`}? The member records will be retained for audit purposes.`)) return;
+	async function deleteRows(records = selectedRows) {
+		if (deleting || !records.length || !window.confirm(`Delete ${records.length} selected ${singular}${records.length === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+		setDeleting(true);
 		setError("");
+		setNotice("");
 		try {
-			await Promise.all(members.map((member) => softDeleteMember(member, createdBy)));
+			const result = await deleteRecords(resource.toLowerCase(), records.map((row) => row.id));
 			setSelected([]);
-			setNotice(`${members.length} member${members.length === 1 ? "" : "s"} removed successfully.`);
+			setEditing(false);
+			setSchemePackages(null);
+			if (result.deleted) setNotice(`${result.deleted} record${result.deleted === 1 ? "" : "s"} deleted.`);
 			load();
-		} catch (cause) {
-			setError(cause instanceof Error ? cause.message : "Could not remove the selected members.");
+			if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+		} finally {
+			setDeleting(false);
 		}
 	}
 	return /* @__PURE__ */ jsxs(ListPage, { children: [
@@ -5107,7 +5557,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 				onClose: () => setCreating(false),
 				onCreated: () => {
 					setCreating(false);
-					setNotice("Member registered successfully and assigned a member number.");
+					setNotice("Member registered successfully.");
 					load();
 				}
 			})
@@ -5232,10 +5682,10 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 					setEditing(false);
 					setAddingDependant(true);
 				},
-				onEditEnrollment: () => {
+				onEditEnrollment: hasEnrollment ? () => {
 					setEditing(false);
 					setEditingEnrollment(true);
-				},
+				} : void 0,
 				onUpdated: () => {
 					setEditing(false);
 					setNotice("Member updated successfully.");
@@ -5245,7 +5695,24 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 		}),
 		/* @__PURE__ */ jsx(RegistrationModal, {
 			layout: "edit",
-			open: resource === "Members" && editingEnrollment && Boolean(selectedRow),
+			open: resource === "Members" && enrolling && Boolean(selectedRow),
+			onClose: () => setEnrolling(false),
+			size: "md",
+			"aria-label": "Enroll member in package",
+			children: resource === "Members" && enrolling && selectedRow && /* @__PURE__ */ jsx(PolicyMemberEnrollPanel, {
+				member: selectedRow,
+				createdBy,
+				onClose: () => setEnrolling(false),
+				onEnrolled: () => {
+					setEnrolling(false);
+					setNotice("Member enrolled in package successfully.");
+					load();
+				}
+			}, selectedRow.id)
+		}),
+		/* @__PURE__ */ jsx(RegistrationModal, {
+			layout: "edit",
+			open: resource === "Members" && editingEnrollment && hasEnrollment,
 			onClose: () => setEditingEnrollment(false),
 			size: "md",
 			children: selectedRow && /* @__PURE__ */ jsx(PolicyMemberEditPanel, {
@@ -5350,7 +5817,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 					},
 					children: "Add dependant"
 				}),
-				resource === "Members" && selected.length === 1 && /* @__PURE__ */ jsx(Button, {
+				resource === "Members" && hasEnrollment && /* @__PURE__ */ jsx(Button, {
 					kind: "ghost",
 					size: "sm",
 					renderIcon: Edit,
@@ -5374,12 +5841,13 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 					},
 					children: "Assign to group"
 				}),
-				resource === "Members" && /* @__PURE__ */ jsx(Button, {
+				/* @__PURE__ */ jsx(Button, {
 					kind: "danger--ghost",
 					size: "sm",
 					renderIcon: TrashCan,
-					onClick: deleteSelectedMembers,
-					children: "Remove"
+					disabled: deleting,
+					onClick: () => void deleteRows(),
+					children: deleting ? "Deleting…" : "Delete"
 				}),
 				resource === "Groups" && /* @__PURE__ */ jsx(Button, {
 					kind: "ghost",
@@ -5429,7 +5897,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 							/* @__PURE__ */ jsx("th", { children: "Actions" })
 						] }) }), /* @__PURE__ */ jsx("tbody", { children: visible.map((row) => /* @__PURE__ */ jsxs("tr", {
 							className: `${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`,
-							onClick: () => resource === "Members" && onOpenMember ? onOpenMember(String(row.number)) : toggle(row.id, !selected.includes(row.id)),
+							onClick: () => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : toggle(row.id, !selected.includes(row.id)),
 							children: [
 								/* @__PURE__ */ jsx("td", {
 									onClick: (event) => event.stopPropagation(),
@@ -5449,24 +5917,33 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 										iconDescription: `Actions for ${String(row.name)}`,
 										size: "sm",
 										flipped: true,
-										children: [/* @__PURE__ */ jsx(OverflowMenuItem, {
-											itemText: "Edit",
-											onClick: () => {
-												setSelected([row.id]);
-												setSchemePackages(null);
-												setEditing(true);
-											}
-										}), /* @__PURE__ */ jsx(OverflowMenuItem, {
-											itemText: "Add package",
-											onClick: () => {
-												setSelected([row.id]);
-												setEditing(false);
-												setSchemePackages({
-													id: row.id,
-													name: String(row.name)
-												});
-											}
-										})]
+										children: [
+											/* @__PURE__ */ jsx(OverflowMenuItem, {
+												itemText: "Edit",
+												onClick: () => {
+													setSelected([row.id]);
+													setSchemePackages(null);
+													setEditing(true);
+												}
+											}),
+											/* @__PURE__ */ jsx(OverflowMenuItem, {
+												isDelete: true,
+												itemText: "Delete",
+												disabled: deleting,
+												onClick: () => void deleteRows([row])
+											}),
+											/* @__PURE__ */ jsx(OverflowMenuItem, {
+												itemText: "Add package",
+												onClick: () => {
+													setSelected([row.id]);
+													setEditing(false);
+													setSchemePackages({
+														id: row.id,
+														name: String(row.name)
+													});
+												}
+											})
+										]
 									}) : /* @__PURE__ */ jsx("button", {
 										className: "row-menu",
 										"aria-label": "Record actions",
@@ -5500,17 +5977,8 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 					"Groups",
 					"Policies",
 					"Schemes"
-				].includes(resource) || enrolling ? " creating" : ""}`,
-				children: resource === "Members" && enrolling && selectedRow ? /* @__PURE__ */ jsx(PolicyMemberEnrollPanel, {
-					member: selectedRow,
-					createdBy,
-					onClose: () => setEnrolling(false),
-					onEnrolled: () => {
-						setEnrolling(false);
-						setNotice("Member enrolled in package successfully.");
-						load();
-					}
-				}) : selectedRow ? /* @__PURE__ */ jsxs(Fragment, { children: [
+				].includes(resource) ? " creating" : ""}`,
+				children: selectedRow ? /* @__PURE__ */ jsxs(Fragment, { children: [
 					/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("h2", { children: String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code) }), /* @__PURE__ */ jsx("button", {
 						"aria-label": "Close details",
 						onClick: () => setSelected([]),
@@ -5521,6 +5989,7 @@ function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, 
 						children: /* @__PURE__ */ jsx(Icon, { size: 28 })
 					}),
 					/* @__PURE__ */ jsx("dl", { children: config.columns.map(([key, label]) => /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("dt", { children: label }), /* @__PURE__ */ jsx("dd", { children: String(selectedRow[key] ?? "—") })] }, key)) }),
+					resource === "Groups" && /* @__PURE__ */ jsx("dl", { children: [["male_members", "Male members"], ["female_members", "Female members"]].map(([key, label]) => /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("dt", { children: label }), /* @__PURE__ */ jsx("dd", { children: String(selectedRow[key] ?? "—") })] }, key)) }),
 					resource === "Schemes" && /* @__PURE__ */ jsx(Fragment, { children: /* @__PURE__ */ jsx(SchemePackagesPanel, {
 						schemeID: selectedRow.id,
 						refreshKey: packagesRevision
@@ -6123,254 +6592,1196 @@ function UserEditPanel({ user, updatedBy, onClose, onUpdated }) {
 	});
 }
 //#endregion
-//#region src/components/admin/DashboardPage.tsx
-var empty = {
-	members: [],
-	groups: [],
-	organisations: [],
-	schemes: [],
-	policies: [],
-	organisationTotal: 0,
-	schemeTotal: 0
-};
-function DashboardPage({ accountName, onNavigate, canAdminister = false }) {
-	const [data, setData] = useState(empty);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState("");
-	useEffect(() => {
-		Promise.all([
-			listMembers(),
-			listGroups(),
-			listOrganisationPage(1, 5),
-			canAdminister ? listSchemePage(1, 100) : Promise.resolve({
-				items: [],
-				total: 0
-			}),
-			canAdminister ? listPolicies() : Promise.resolve([])
-		]).then(([members, groups, organisations, schemes, policies]) => setData({
-			members,
-			groups,
-			organisations: organisations.items,
-			schemes: schemes.items,
-			policies,
-			organisationTotal: organisations.total,
-			schemeTotal: schemes.total
-		})).catch((cause) => setError(cause.message)).finally(() => setLoading(false));
-	}, [canAdminister]);
-	const distribution = useMemo(() => {
-		const counts = /* @__PURE__ */ new Map();
-		data.members.forEach((member) => {
-			const name = member.scheme_name?.trim() || "Not assigned";
-			counts.set(name, (counts.get(name) ?? 0) + 1);
-		});
-		return [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-	}, [data.members]);
-	const memberCounts = useMemo(() => ({
-		active: data.members.filter((member) => member.status.toLowerCase() === "active").length,
-		inactive: data.members.filter((member) => member.status.toLowerCase() === "inactive").length
-	}), [data.members]);
-	const cards = [
-		{
-			label: "Registered members",
-			value: data.members.length,
-			section: "Members",
-			icon: UserMultiple,
-			tone: "blue",
-			detail: `Active: ${memberCounts.active.toLocaleString("en-UG")} • Inactive: ${memberCounts.inactive.toLocaleString("en-UG")}`
-		},
-		{
-			label: "Groups",
-			value: data.groups.length,
-			section: "Groups",
-			icon: Group,
-			tone: "green",
-			detail: "Currently available"
-		},
-		{
-			label: "Facilities",
-			value: data.organisationTotal,
-			section: "Organisations",
-			icon: Hospital,
-			tone: "orange",
-			detail: "Currently available"
-		},
-		{
-			label: "Schemes",
-			value: data.schemeTotal,
-			section: "Schemes",
-			icon: Plan,
-			tone: "purple",
-			detail: "Currently available"
-		},
-		{
-			label: "Packages",
-			value: data.policies.length,
-			section: "Policies",
-			icon: Gift,
-			tone: "gold",
-			detail: "Currently available"
+//#region src/api/reports/dashboard.ts
+function getDashboard(start, end, signal) {
+	return getJSON(`/api/v1/dashboard?${new URLSearchParams({
+		start,
+		end
+	})}`, { signal });
+}
+function getMembershipReport(signal) {
+	return getJSON("/api/v1/dashboard/membership", { signal });
+}
+//#endregion
+//#region src/components/reports/dashboardData.ts
+function belongsTo(id, ancestor, units) {
+	return hierarchyMatcher(units)(id, ancestor);
+}
+function hierarchyMatcher(units) {
+	const byID = new Map(units.map((unit) => [unit.id, unit]));
+	return (id, ancestor) => {
+		const seen = /* @__PURE__ */ new Set();
+		let current = id;
+		while (current !== null && !seen.has(current)) {
+			if (current === ancestor) return true;
+			seen.add(current);
+			current = byID.get(current)?.parent_id ?? null;
 		}
-	].filter(({ section }) => canAdminister || !["Schemes", "Policies"].includes(section));
-	const recent = [...data.members.slice(-3).reverse().map((item) => ({
-		name: `${item.first_name} ${item.last_name}`,
-		type: "Member",
-		detail: item.scheme_name || item.group_name || "—",
-		status: item.status
-	})), ...data.groups.slice(-2).reverse().map((item) => ({
-		name: item.group_name,
-		type: "Group",
-		detail: item.group_number,
-		status: item.status
-	}))].slice(0, 5);
-	return /* @__PURE__ */ jsxs("div", {
-		className: "dashboard-page",
+		return false;
+	};
+}
+function summarize(metrics) {
+	return metrics.reduce((sum, row) => ({
+		registered: sum.registered + row.registered,
+		enrolled: sum.enrolled + row.enrolled,
+		active: sum.active + row.active,
+		users: sum.users + row.service_users,
+		premiums: sum.premiums + row.premiums,
+		costs: sum.costs + row.service_costs,
+		cohort: sum.cohort + row.cohort,
+		retained: sum.retained + row.retained
+	}), {
+		registered: 0,
+		enrolled: 0,
+		active: 0,
+		users: 0,
+		premiums: 0,
+		costs: 0,
+		cohort: 0,
+		retained: 0
+	});
+}
+function percent(numerator, denominator) {
+	return denominator > 0 ? `${(numerator / denominator * 100).toLocaleString("en-UG", { maximumFractionDigits: 1 })}%` : "—";
+}
+function summarizeDemographics(metrics, dimension) {
+	const counts = /* @__PURE__ */ new Map();
+	for (const row of metrics) for (const bucket of row.demographics ?? []) if (bucket.dimension === dimension) counts.set(bucket.label, (counts.get(bucket.label) ?? 0) + bucket.count);
+	const ageOrder = [
+		"0–4",
+		"5–9",
+		"10–14",
+		"15–19",
+		"20–24",
+		"25–29",
+		"30–34",
+		"35–39",
+		"40–44",
+		"45–49",
+		"50+",
+		"Unknown"
+	];
+	return [...counts].sort(([a], [b]) => dimension === "age" ? ageOrder.indexOf(a) - ageOrder.indexOf(b) : a === "Unknown" ? 1 : b === "Unknown" ? -1 : a.localeCompare(b));
+}
+//#endregion
+//#region src/api/reports/premiumPayments.ts
+function getPremiumPayments(start, end, signal) {
+	return getJSON(`/api/v1/dashboard/premium-payments?${new URLSearchParams({
+		start,
+		end
+	})}`, { signal });
+}
+//#endregion
+//#region src/components/reports/premiumPaymentsData.ts
+var premiumColumns = [
+	["member_number", "Member ID"],
+	["age", "Age"],
+	["sex", "Sex"],
+	["household_id", "Household ID"],
+	["payment_status", "Premium payment status"],
+	["premium_paid", "Premium paid (UGX)"],
+	["scheme", "Scheme"],
+	["group_name", "Group"],
+	["facility_name", "Health facility"],
+	["facility_type", "Health facility type"],
+	["facility_category", "Health facility category"],
+	["bureau", "Affiliated bureau"],
+	["district", "District"],
+	["region", "Region"],
+	["date", "Date"],
+	["cover_period", "Cover period"],
+	["cover_start", "Cover start"],
+	["cover_end", "Cover end"],
+	["payment_method", "Payment method"]
+];
+var groupingOptions = premiumColumns.filter(([key]) => ![
+	"premium_paid",
+	"cover_start",
+	"cover_end"
+].includes(key)).map(([id, label]) => ({
+	id,
+	label
+}));
+function preparePremiumRows(rows, units, scope, status) {
+	const match = hierarchyMatcher(units);
+	const geography = (unitID, level) => units.find((unit) => unit.hierarchy_level === level && match(unitID, unit.id))?.org_unit_name ?? "";
+	return rows.filter((row) => (!scope || match(row.unit_id, Number(scope))) && (status === "payments" ? row.household_payment > 0 : !status || row.payment_status === status)).map((row) => ({
+		...row,
+		sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
+		district: geography(row.unit_id, 3),
+		region: geography(row.unit_id, 2)
+	}));
+}
+function aggregatePremiumRows(rows, dimensions) {
+	const groups = /* @__PURE__ */ new Map();
+	for (const row of rows) {
+		const values = dimensions.map((key) => row[key]);
+		const key = JSON.stringify(values);
+		let group = groups.get(key);
+		if (!group) {
+			group = {
+				values,
+				members: /* @__PURE__ */ new Set(),
+				payments: /* @__PURE__ */ new Set(),
+				amount: 0
+			};
+			groups.set(key, group);
+		}
+		group.members.add(row.member_id);
+		if (row.payment_id !== null) group.payments.add(`${row.invoice_id}:${row.payment_id}`);
+		group.amount += row.premium_paid;
+	}
+	return [...groups.values()].map((group) => [
+		...group.values,
+		group.members.size,
+		group.payments.size,
+		group.amount
+	]);
+}
+function premiumValue(key, value) {
+	if (value == null || value === "") return "";
+	if ([
+		"date",
+		"cover_start",
+		"cover_end"
+	].includes(key)) return String(value).slice(0, 10).split("-").reverse().join("-");
+	if (key === "premium_paid") return Number(value).toLocaleString("en-UG", {
+		minimumFractionDigits: 2,
+		maximumFractionDigits: 2
+	});
+	if (key === "cover_period") return {
+		MONTHLY: "Monthly",
+		QUARTERLY: "Quarterly",
+		SEMI_ANNUALLY: "Semi-annual",
+		ANNUALLY: "Annual"
+	}[String(value).toUpperCase()] ?? String(value);
+	if (key === "payment_method") return {
+		CASH: "Cash",
+		MOBILE_MONEY: "Mobile Money",
+		BANK_TRANSFER: "Bank transfer",
+		CARD: "Card",
+		CHEQUE: "Cheque"
+	}[String(value).toUpperCase()] ?? String(value);
+	return String(value);
+}
+//#endregion
+//#region src/components/reports/PremiumPaymentsReport.tsx
+function PremiumPaymentsReport({ units, start, end, scope, revision, reportRef, onStatusChange }) {
+	const [rows, setRows] = useState([]);
+	const [loading, setLoading] = useState(true), [error, setError] = useState("");
+	const [updated, setUpdated] = useState(null);
+	const [status, setStatus] = useState("payments");
+	const [grouping, setGrouping] = useState([]);
+	const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(25);
+	useEffect(() => {
+		const controller = new AbortController();
+		setLoading(true);
+		setError("");
+		setRows([]);
+		getPremiumPayments(start, end, controller.signal).then((data) => {
+			if (!controller.signal.aborted) {
+				setRows(data);
+				setUpdated(/* @__PURE__ */ new Date());
+			}
+		}).catch((cause) => {
+			if (!controller.signal.aborted) setError(cause.message);
+		}).finally(() => {
+			if (!controller.signal.aborted) setLoading(false);
+		});
+		return () => controller.abort();
+	}, [
+		start,
+		end,
+		revision
+	]);
+	useEffect(() => {
+		onStatusChange({
+			loading,
+			error,
+			updated
+		});
+	}, [
+		loading,
+		error,
+		updated,
+		onStatusChange
+	]);
+	useEffect(() => {
+		setPage(1);
+	}, [
+		start,
+		end,
+		scope,
+		revision,
+		status,
+		grouping
+	]);
+	const filtered = useMemo(() => preparePremiumRows(rows, units, scope, status), [
+		rows,
+		units,
+		scope,
+		status
+	]);
+	const headers = grouping.length ? [
+		...grouping.map((item) => [item.id, item.label]),
+		["members", "Members"],
+		["payments", "Payments"],
+		["premium_paid", "Premium paid (UGX)"]
+	] : premiumColumns;
+	const records = grouping.length ? aggregatePremiumRows(filtered, grouping.map((item) => item.id)) : filtered.map((row) => premiumColumns.map(([key]) => row[key]));
+	const formatted = records.map((row) => row.map((value, index) => premiumValue(headers[index][0], value)));
+	useImperativeHandle(reportRef, () => ({ exportCSV: () => {
+		const escape = (value) => `"${value.replace(/^[=+@\-]/, "'$&").replaceAll("\"", "\"\"")}"`;
+		const csv = [headers.map(([, label]) => label), ...formatted].map((row) => row.map(escape).join(",")).join("\r\n");
+		const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" }));
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = `cbhi-premium-payments-${end}.csv`;
+		link.click();
+		URL.revokeObjectURL(url);
+	} }));
+	return /* @__PURE__ */ jsxs("section", {
+		"aria-label": "Premium payments report",
 		children: [
-			/* @__PURE__ */ jsxs("header", {
-				className: "dashboard-welcome",
-				children: [/* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsxs("h1", { children: [
-					"Welcome back, ",
-					accountName,
-					" "
-				] }), /* @__PURE__ */ jsx("p", { children: "Here’s what’s currently available in your CBHI system." })] }), /* @__PURE__ */ jsxs("button", { children: [/* @__PURE__ */ jsx(Calendar, { size: 18 }), " Current overview"] })]
+			/* @__PURE__ */ jsxs("div", {
+				className: "premium-report-controls",
+				children: [/* @__PURE__ */ jsxs(Select, {
+					id: "premium-report-status",
+					labelText: "Premium payment status",
+					value: status,
+					onChange: (event) => setStatus(event.target.value),
+					children: [
+						/* @__PURE__ */ jsx(SelectItem, {
+							value: "payments",
+							text: "Members with payments"
+						}),
+						/* @__PURE__ */ jsx(SelectItem, {
+							value: "",
+							text: "All statuses"
+						}),
+						[
+							"Paid",
+							"Unpaid",
+							"Overdue",
+							"Waived/free",
+							"Partial"
+						].map((value) => /* @__PURE__ */ jsx(SelectItem, {
+							value,
+							text: value
+						}, value))
+					]
+				}), /* @__PURE__ */ jsx(MultiSelect, {
+					id: "premium-report-grouping",
+					titleText: "Aggregate by",
+					label: "Member payment details",
+					items: groupingOptions,
+					itemToString: (item) => item?.label ?? "",
+					selectedItems: grouping,
+					onChange: ({ selectedItems }) => setGrouping(selectedItems ?? [])
+				})]
 			}),
-			error && /* @__PURE__ */ jsx(InlineNotification, {
+			/* @__PURE__ */ jsx("p", {
+				className: "overview-detail-note",
+				children: "Premium paid is each household payment divided by the members linked to its invoice cover period. Dates filter completed payments; unpaid invoices use invoice date. Status is as of the selected end date; partial payments remain Partial even when overdue. Zero-value invoices show Waived/free. Service co-payments are excluded. Missing facility metadata is left blank."
+			}),
+			loading ? /* @__PURE__ */ jsx("div", {
+				role: "status",
+				"aria-label": "Loading premium payments report",
+				children: /* @__PURE__ */ jsx(DataTableSkeleton, {
+					columnCount: headers.length,
+					rowCount: 10,
+					showHeader: false,
+					showToolbar: false
+				})
+			}) : error ? /* @__PURE__ */ jsx(InlineNotification, {
 				kind: "error",
-				lowContrast: true,
-				title: "Could not load dashboard",
+				title: "Could not load premium payments report",
 				subtitle: error,
-				onClose: () => setError("")
-			}),
-			/* @__PURE__ */ jsx("section", {
-				className: "dashboard-stats",
-				children: cards.map(({ label, value, section, icon: Icon, tone, detail }) => /* @__PURE__ */ jsxs("article", {
-					className: `dashboard-stat ${tone}`,
-					children: [/* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("span", { children: /* @__PURE__ */ jsx(Icon, { size: 25 }) }), /* @__PURE__ */ jsxs("section", { children: [
-						/* @__PURE__ */ jsx("small", { children: label }),
-						/* @__PURE__ */ jsx("strong", { children: loading ? "—" : value.toLocaleString("en-UG") }),
-						/* @__PURE__ */ jsx("p", { children: loading ? "Loading…" : detail })
-					] })] }), /* @__PURE__ */ jsxs("button", {
-						onClick: () => onNavigate(section),
-						children: [
-							"View all ",
-							label.toLowerCase(),
-							" ",
-							/* @__PURE__ */ jsx(ArrowRight, { size: 16 })
-						]
-					})]
-				}, label))
-			}),
-			/* @__PURE__ */ jsxs("section", {
-				className: "dashboard-middle",
+				hideCloseButton: true
+			}) : /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsxs("p", {
+				className: "premium-report-summary",
+				role: "status",
 				children: [
-					/* @__PURE__ */ jsxs("article", {
-						className: "dashboard-card membership-overview",
-						children: [
-							/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("h2", { children: "Membership overview" }), /* @__PURE__ */ jsx("small", { children: "Current enrolment" })] }),
-							/* @__PURE__ */ jsx("div", {
-								className: "dashboard-bars",
-								children: [
-									42,
-									49,
-									56,
-									62,
-									72,
-									82,
-									92
-								].map((height) => /* @__PURE__ */ jsx("i", { style: { height: `${height}%` } }, height))
+					new Set(filtered.map((row) => row.member_id)).size.toLocaleString(),
+					" members · ",
+					filtered.reduce((total, row) => total + row.premium_paid, 0).toLocaleString("en-UG", {
+						minimumFractionDigits: 2,
+						maximumFractionDigits: 2
+					}),
+					" UGX paid"
+				]
+			}), /* @__PURE__ */ jsxs(TableContainer, {
+				className: "membership-table-container",
+				children: [/* @__PURE__ */ jsx("div", {
+					className: "membership-table-scroll",
+					tabIndex: 0,
+					role: "region",
+					"aria-label": "Premium payments table, scroll to see all columns",
+					children: /* @__PURE__ */ jsxs(Table, {
+						size: "md",
+						useZebraStyles: true,
+						"aria-label": "Premium payments report results",
+						children: [/* @__PURE__ */ jsx(TableHead, { children: /* @__PURE__ */ jsx(TableRow, { children: headers.map(([key, label]) => /* @__PURE__ */ jsx(TableHeader, {
+							scope: "col",
+							children: label
+						}, key)) }) }), /* @__PURE__ */ jsxs(TableBody, { children: [formatted.slice((page - 1) * pageSize, page * pageSize).map((row, index) => /* @__PURE__ */ jsx(TableRow, { children: row.map((value, cell) => /* @__PURE__ */ jsx(TableCell, { children: value }, headers[cell][0])) }, index)), !records.length && /* @__PURE__ */ jsx(TableRow, { children: /* @__PURE__ */ jsx(TableCell, {
+							colSpan: headers.length,
+							children: "No premium records match these filters."
+						}) })] })]
+					})
+				}), /* @__PURE__ */ jsx(Pagination, {
+					page,
+					pageSize,
+					pageSizes: [
+						10,
+						25,
+						50,
+						100
+					],
+					totalItems: records.length,
+					itemsPerPageText: "Rows per page:",
+					backwardText: "Previous page",
+					forwardText: "Next page",
+					onChange: ({ page, pageSize }) => {
+						setPage(page);
+						setPageSize(pageSize);
+					}
+				})]
+			})] })
+		]
+	});
+}
+//#endregion
+//#region src/components/reports/MembershipReport.tsx
+var columns = [
+	["household_id", "Household ID"],
+	["member_number", "Member number"],
+	["enrollment_date", "Enrollment date"],
+	["sex", "Sex"],
+	["age", "Age"],
+	["group_name", "Group"],
+	["scheme", "Scheme"],
+	["facility_name", "Health facility name"],
+	["facility_type", "Level of Care"],
+	["bureau", "Affiliated bureau"],
+	["status", "Status"]
+];
+function displayEnrollmentDate(value) {
+	if (!value) return "";
+	const [year, month, day] = value.slice(0, 10).split("-");
+	return `${day}-${month}-${year}`;
+}
+function displaySex(value) {
+	switch (value.trim().toLowerCase()) {
+		case "male": return "M";
+		case "female": return "F";
+		default: return value;
+	}
+}
+function MembershipReport({ units, start, end, scope, revision, reportRef, onStatusChange }) {
+	const [rows, setRows] = useState([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
+	const [page, setPage] = useState(1);
+	const [pageSize, setPageSize] = useState(25);
+	const [updated, setUpdated] = useState(null);
+	const match = useMemo(() => hierarchyMatcher(units), [units]);
+	useEffect(() => {
+		const controller = new AbortController();
+		setLoading(true);
+		setError("");
+		setRows([]);
+		getMembershipReport(controller.signal).then((data) => {
+			if (!controller.signal.aborted) {
+				setRows(data);
+				setUpdated(/* @__PURE__ */ new Date());
+			}
+		}).catch((cause) => {
+			if (!controller.signal.aborted) setError(cause.message);
+		}).finally(() => {
+			if (!controller.signal.aborted) setLoading(false);
+		});
+		return () => controller.abort();
+	}, [revision]);
+	useEffect(() => {
+		setPage(1);
+	}, [
+		start,
+		end,
+		scope,
+		revision
+	]);
+	useEffect(() => {
+		onStatusChange({
+			loading,
+			error,
+			updated
+		});
+	}, [
+		loading,
+		error,
+		updated,
+		onStatusChange
+	]);
+	const geography = (row, level) => units.find((unit) => unit.hierarchy_level === level && match(row.unit_id, unit.id))?.org_unit_name ?? "";
+	const filtered = rows.filter((row) => (!scope || match(row.unit_id, Number(scope))) && !!row.enrollment_date && row.enrollment_date >= start && row.enrollment_date <= end);
+	const exportCSV = () => {
+		const escape = (value) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll("\"", "\"\"")}"`;
+		const records = [[
+			...columns.map(([, label]) => label),
+			"Region",
+			"District"
+		], ...filtered.map((row) => [
+			...columns.map(([key]) => key === "sex" ? displaySex(row.sex) : key === "enrollment_date" ? displayEnrollmentDate(row.enrollment_date) : row[key]),
+			geography(row, 2),
+			geography(row, 3)
+		])];
+		const url = URL.createObjectURL(new Blob(["﻿" + records.map((record) => record.map(escape).join(",")).join("\r\n")], { type: "text/csv;charset=utf-8;" }));
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = "cbhi-membership.csv";
+		link.click();
+		URL.revokeObjectURL(url);
+	};
+	useImperativeHandle(reportRef, () => ({ exportCSV }));
+	return /* @__PURE__ */ jsx("section", {
+		className: "membership-report",
+		"aria-label": "Membership report",
+		children: loading ? /* @__PURE__ */ jsx("div", {
+			role: "status",
+			"aria-label": "Loading membership report",
+			children: /* @__PURE__ */ jsx(DataTableSkeleton, {
+				columnCount: columns.length + 2,
+				rowCount: 10,
+				showHeader: false,
+				showToolbar: false
+			})
+		}) : error ? /* @__PURE__ */ jsx(InlineNotification, {
+			kind: "error",
+			title: "Could not load membership report",
+			subtitle: error,
+			hideCloseButton: true
+		}) : /* @__PURE__ */ jsx(Fragment, { children: /* @__PURE__ */ jsxs(TableContainer, {
+			className: "membership-table-container",
+			children: [/* @__PURE__ */ jsx("div", {
+				className: "membership-table-scroll",
+				tabIndex: 0,
+				role: "region",
+				"aria-label": "Membership report table, scroll to see all columns",
+				children: /* @__PURE__ */ jsxs(Table, {
+					size: "md",
+					useZebraStyles: true,
+					"aria-label": "Membership report results",
+					children: [/* @__PURE__ */ jsx(TableHead, { children: /* @__PURE__ */ jsxs(TableRow, { children: [
+						columns.map(([key, label]) => /* @__PURE__ */ jsx(TableHeader, {
+							scope: "col",
+							children: label
+						}, key)),
+						/* @__PURE__ */ jsx(TableHeader, {
+							scope: "col",
+							children: "Region"
+						}),
+						/* @__PURE__ */ jsx(TableHeader, {
+							scope: "col",
+							children: "District"
+						})
+					] }) }), /* @__PURE__ */ jsxs(TableBody, { children: [filtered.slice((page - 1) * pageSize, page * pageSize).map((row, index) => /* @__PURE__ */ jsxs(TableRow, { children: [
+						columns.map(([key]) => /* @__PURE__ */ jsx(TableCell, { children: row[key] == null || row[key] === "" ? "" : key === "sex" ? displaySex(row.sex) : key === "enrollment_date" ? displayEnrollmentDate(row.enrollment_date) : row[key] }, key)),
+						/* @__PURE__ */ jsx(TableCell, { children: geography(row, 2) }),
+						/* @__PURE__ */ jsx(TableCell, { children: geography(row, 3) })
+					] }, `${row.member_id}-${index}`)), !filtered.length && /* @__PURE__ */ jsx(TableRow, { children: /* @__PURE__ */ jsx(TableCell, {
+						colSpan: columns.length + 2,
+						children: "No members match these filters."
+					}) })] })]
+				})
+			}), /* @__PURE__ */ jsx(Pagination, {
+				page,
+				pageSize,
+				pageSizes: [
+					10,
+					25,
+					50,
+					100
+				],
+				totalItems: filtered.length,
+				itemsPerPageText: "Rows per page:",
+				backwardText: "Previous page",
+				forwardText: "Next page",
+				onChange: ({ page, pageSize }) => {
+					setPage(page);
+					setPageSize(pageSize);
+				}
+			})]
+		}) })
+	});
+}
+//#endregion
+//#region src/components/reports/DashboardPage.tsx
+var empty = {
+	units: [],
+	metrics: []
+};
+var number = (value) => value.toLocaleString("en-UG");
+var dateString = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+var today = () => dateString(/* @__PURE__ */ new Date());
+var icons = [
+	UserMultiple,
+	UserFollow,
+	UserMultiple,
+	Renew,
+	Umbrella,
+	Hospital,
+	ChartLine,
+	ChartLine
+];
+function IndicatorCard({ label, value, definition, note, index }) {
+	const [dismissed, setDismissed] = useState(false);
+	const Icon = icons[index];
+	const definitionID = `performance-definition-${index}`;
+	return /* @__PURE__ */ jsxs("article", {
+		className: `performance-stat tone-${index}${dismissed ? " tooltip-dismissed" : ""}`,
+		tabIndex: 0,
+		"aria-describedby": definitionID,
+		onMouseEnter: () => setDismissed(false),
+		onFocus: () => setDismissed(false),
+		onKeyDown: (event) => {
+			if (event.key === "Escape") setDismissed(true);
+		},
+		children: [
+			/* @__PURE__ */ jsx("span", {
+				className: "performance-stat-icon",
+				"aria-hidden": "true",
+				children: /* @__PURE__ */ jsx(Icon, { size: 23 })
+			}),
+			/* @__PURE__ */ jsxs("h2", { children: [
+				label,
+				" ",
+				/* @__PURE__ */ jsx(Information, {
+					size: 12,
+					"aria-hidden": "true"
+				})
+			] }),
+			/* @__PURE__ */ jsx("strong", { children: value }),
+			/* @__PURE__ */ jsx("p", {
+				className: "performance-stat-note",
+				children: note
+			}),
+			/* @__PURE__ */ jsxs("div", {
+				className: "performance-definition",
+				id: definitionID,
+				role: "tooltip",
+				children: [/* @__PURE__ */ jsx("strong", { children: label }), /* @__PURE__ */ jsx("p", { children: definition })]
+			})
+		]
+	});
+}
+function Panel({ title, children, className = "", action }) {
+	return /* @__PURE__ */ jsxs("article", {
+		className: `dashboard-card overview-panel ${className}`,
+		children: [/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("h2", { children: title }), action] }), children]
+	});
+}
+function EmptyReport({ children }) {
+	return /* @__PURE__ */ jsxs("div", {
+		className: "overview-unavailable",
+		children: [/* @__PURE__ */ jsx(Information, { size: 22 }), /* @__PURE__ */ jsx("p", { children })]
+	});
+}
+function DemographicsChart({ metrics }) {
+	const [dimension, setDimension] = useState("age");
+	const tabs = [
+		["age", "Age group"],
+		["gender", "Gender"],
+		["education", "Education"]
+	];
+	const label = tabs.find(([key]) => key === dimension)[1];
+	const values = summarizeDemographics(metrics, dimension);
+	const ageGroups = [
+		"0–4",
+		"5–9",
+		"10–14",
+		"15–19",
+		"20–24",
+		"25–29",
+		"30–34",
+		"35–39",
+		"40–44",
+		"45–49",
+		"50+"
+	];
+	const counts = new Map(values);
+	const buckets = dimension === "age" && values.length ? [...ageGroups.map((name) => [name, counts.get(name) ?? 0]), ...values.filter(([name]) => !ageGroups.includes(name))] : values;
+	const tick = Math.max(1, Math.ceil(Math.max(1, ...buckets.map(([, count]) => count)) / 4));
+	const maximum = tick * 4;
+	const width = Math.max(300, buckets.length * 48 + 40);
+	const step = (width - 40) / Math.max(1, buckets.length);
+	return /* @__PURE__ */ jsxs("div", {
+		className: "overview-demographics",
+		children: [/* @__PURE__ */ jsx("div", {
+			className: "demographics-tabs",
+			role: "group",
+			"aria-label": "Demographic breakdown",
+			children: tabs.map(([key, name]) => /* @__PURE__ */ jsx("button", {
+				type: "button",
+				"aria-pressed": key === dimension,
+				className: key === dimension ? "selected" : "",
+				onClick: () => setDimension(key),
+				children: name
+			}, key))
+		}), buckets.length ? /* @__PURE__ */ jsx("div", {
+			className: "demographics-chart-container",
+			children: /* @__PURE__ */ jsxs("svg", {
+				className: "demographics-chart",
+				viewBox: `0 0 ${width} 145`,
+				role: "img",
+				"aria-label": `${label} of registered members: ${buckets.map(([name, count]) => `${name}: ${number(count)}`).join(", ")}`,
+				children: [
+					[
+						0,
+						1,
+						2,
+						3,
+						4
+					].map((index) => /* @__PURE__ */ jsxs("g", { children: [/* @__PURE__ */ jsx("line", {
+						x1: "28",
+						x2: width - 8,
+						y1: 112 - index * 23,
+						y2: 112 - index * 23,
+						stroke: "#e8edf3"
+					}), /* @__PURE__ */ jsx("text", {
+						x: "20",
+						y: 115 - index * 23,
+						textAnchor: "end",
+						children: number(index * tick)
+					})] }, index)),
+					/* @__PURE__ */ jsx("line", {
+						x1: "28",
+						x2: "28",
+						y1: "20",
+						y2: "112",
+						stroke: "#d6e1ed"
+					}),
+					buckets.map(([name, count], index) => {
+						const height = count / maximum * 92;
+						const x = 28 + step * index + step / 2;
+						return /* @__PURE__ */ jsxs("g", { children: [
+							/* @__PURE__ */ jsx("rect", {
+								x: x - step * .31,
+								y: 112 - height,
+								width: step * .62,
+								height,
+								fill: "#73b9ff",
+								children: /* @__PURE__ */ jsx("title", { children: `${name}: ${number(count)} members` })
 							}),
-							/* @__PURE__ */ jsxs("footer", { children: [/* @__PURE__ */ jsx("span", { children: "Registered members" }), /* @__PURE__ */ jsx("strong", { children: data.members.length.toLocaleString("en-UG") })] })
-						]
-					}),
-					canAdminister && /* @__PURE__ */ jsxs("article", {
-						className: "dashboard-card scheme-summary",
-						children: [
-							/* @__PURE__ */ jsx("header", { children: /* @__PURE__ */ jsx("h2", { children: "Members by scheme" }) }),
-							/* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsxs("div", {
-								className: "dashboard-donut",
-								children: [/* @__PURE__ */ jsx("strong", { children: data.members.length.toLocaleString("en-UG") }), /* @__PURE__ */ jsx("small", { children: "Total" })]
-							}), /* @__PURE__ */ jsx("ul", { children: distribution.length ? distribution.map(([name, count], index) => /* @__PURE__ */ jsxs("li", { children: [/* @__PURE__ */ jsx("i", { className: `dot-${index}` }), /* @__PURE__ */ jsxs("span", { children: [name, /* @__PURE__ */ jsxs("small", { children: [
-								count.toLocaleString("en-UG"),
-								" (",
-								data.members.length ? Math.round(count / data.members.length * 100) : 0,
-								"%)"
-							] })] })] }, name)) : /* @__PURE__ */ jsx("li", { children: "No scheme assignments yet." }) })] }),
-							/* @__PURE__ */ jsxs("button", {
-								onClick: () => onNavigate("Schemes"),
-								children: ["View all schemes ", /* @__PURE__ */ jsx(ArrowRight, { size: 15 })]
+							/* @__PURE__ */ jsx("text", {
+								className: "demographics-count",
+								x,
+								y: 106 - height,
+								textAnchor: "middle",
+								children: number(count)
+							}),
+							/* @__PURE__ */ jsx("text", {
+								x,
+								y: "132",
+								textAnchor: "middle",
+								children: name
 							})
-						]
+						] }, name);
+					})
+				]
+			})
+		}) : /* @__PURE__ */ jsx(EmptyReport, { children: "No demographic breakdown available." })]
+	});
+}
+function FinancialSummary({ premiums, costs, available }) {
+	const difference = premiums - costs;
+	const maximum = Math.max(1, premiums, costs);
+	const currency = (value) => available ? `UGX ${number(value)}` : "—";
+	return /* @__PURE__ */ jsxs("div", {
+		className: "financial-summary",
+		children: [
+			/* @__PURE__ */ jsxs("div", {
+				className: "financial-totals",
+				children: [
+					/* @__PURE__ */ jsxs("div", {
+						className: "financial-total premiums",
+						children: [/* @__PURE__ */ jsx("span", { children: "Premiums collected" }), /* @__PURE__ */ jsx("strong", { children: currency(premiums) })]
 					}),
-					/* @__PURE__ */ jsxs("article", {
-						className: "dashboard-card quick-actions",
-						children: [/* @__PURE__ */ jsx("header", { children: /* @__PURE__ */ jsx("h2", { children: "Quick actions" }) }), [
-							{
-								label: "Register member",
-								section: "Members",
-								icon: UserMultiple
-							},
-							{
-								label: "Create group",
-								section: "Groups",
-								icon: Group
-							},
-							{
-								label: "Add facility",
-								section: "Organisations",
-								icon: Folder
-							},
-							{
-								label: "Create scheme",
-								section: "Schemes",
-								icon: Plan
-							},
-							{
-								label: "Create package",
-								section: "Policies",
-								icon: Gift
-							}
-						].filter(({ section }) => canAdminister || !["Schemes", "Policies"].includes(section)).map(({ label, section, icon: Icon }) => /* @__PURE__ */ jsxs("button", {
-							onClick: () => onNavigate(section),
-							children: [
-								/* @__PURE__ */ jsx("span", { children: /* @__PURE__ */ jsx(Icon, { size: 18 }) }),
-								label,
-								/* @__PURE__ */ jsx(ArrowRight, { size: 16 })
-							]
-						}, label))]
+					/* @__PURE__ */ jsxs("div", {
+						className: "financial-total costs",
+						children: [/* @__PURE__ */ jsx("span", { children: "Utilization Costs" }), /* @__PURE__ */ jsx("strong", { children: currency(costs) })]
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						className: `financial-total ${difference < 0 ? "negative" : "positive"}`,
+						children: [/* @__PURE__ */ jsx("span", { children: "Premiums less service costs" }), /* @__PURE__ */ jsx("strong", { children: currency(difference) })]
 					})
 				]
 			}),
-			/* @__PURE__ */ jsxs("section", {
-				className: "dashboard-bottom",
-				children: [/* @__PURE__ */ jsxs("article", {
-					className: "dashboard-card recent-registrations",
+			available && /* @__PURE__ */ jsxs("div", {
+				className: "financial-comparison",
+				role: "img",
+				"aria-label": `Premiums collected: ${currency(premiums)}. Utilization Costs: ${currency(costs)}.`,
+				children: [[[
+					"Premiums collected",
+					premiums,
+					"premiums"
+				], [
+					"Covered service costs",
+					costs,
+					"costs"
+				]].map(([label, value, tone]) => /* @__PURE__ */ jsxs("div", {
+					className: "financial-bar-row",
 					children: [
-						/* @__PURE__ */ jsxs("header", { children: [/* @__PURE__ */ jsx("h2", { children: "Recent registrations" }), /* @__PURE__ */ jsx("button", {
-							onClick: () => onNavigate("Members"),
-							children: "View all"
-						})] }),
-						/* @__PURE__ */ jsxs("table", { children: [/* @__PURE__ */ jsx("thead", { children: /* @__PURE__ */ jsxs("tr", { children: [
-							/* @__PURE__ */ jsx("th", { children: "Name" }),
-							/* @__PURE__ */ jsx("th", { children: "Type" }),
-							/* @__PURE__ */ jsx("th", { children: "Scheme / Group" }),
-							/* @__PURE__ */ jsx("th", { children: "Status" })
-						] }) }), /* @__PURE__ */ jsx("tbody", { children: recent.map((item, index) => /* @__PURE__ */ jsxs("tr", { children: [
-							/* @__PURE__ */ jsx("td", { children: item.name }),
-							/* @__PURE__ */ jsx("td", { children: item.type }),
-							/* @__PURE__ */ jsx("td", { children: item.detail }),
-							/* @__PURE__ */ jsx("td", { children: /* @__PURE__ */ jsx("span", { children: item.status }) })
-						] }, `${item.type}-${item.name}-${index}`)) })] }),
-						!recent.length && !loading && /* @__PURE__ */ jsx("p", {
-							className: "dashboard-empty",
-							children: "No registrations are available yet."
-						})
+						/* @__PURE__ */ jsx("span", { children: label }),
+						/* @__PURE__ */ jsx("div", {
+							className: "financial-bar-track",
+							children: /* @__PURE__ */ jsx("i", {
+								className: String(tone),
+								style: { width: `${Math.max(0, Number(value)) / maximum * 100}%` }
+							})
+						}),
+						/* @__PURE__ */ jsx("strong", { children: currency(Number(value)) })
 					]
-				}), /* @__PURE__ */ jsxs("article", {
-					className: "dashboard-card recent-activity",
-					children: [/* @__PURE__ */ jsx("header", { children: /* @__PURE__ */ jsx("h2", { children: "Current system activity" }) }), cards.map(({ label, value, icon: Icon, tone }) => /* @__PURE__ */ jsxs("div", { children: [/* @__PURE__ */ jsx("span", {
-						className: tone,
-						children: /* @__PURE__ */ jsx(Icon, { size: 17 })
-					}), /* @__PURE__ */ jsxs("p", { children: [/* @__PURE__ */ jsx("strong", { children: label }), /* @__PURE__ */ jsxs("small", { children: [value.toLocaleString("en-UG"), " records currently available"] })] })] }, label))]
+				}, label)), /* @__PURE__ */ jsx("p", {
+					className: "financial-cost-share",
+					children: premiums > 0 ? `Service costs represent ${percent(costs, premiums)} of premiums collected.` : "No premiums collected in the selected period."
 				})]
+			}),
+			/* @__PURE__ */ jsx("p", {
+				className: "overview-detail-note",
+				children: "Completed premium payments and recorded utilization Costs in the selected period and geography. The difference excludes other income and expenses."
+			})
+		]
+	});
+}
+function DashboardPage({ accountName, toolbarTarget }) {
+	const premiumsRef = useRef(null);
+	const [premiumsStatus, setPremiumsStatus] = useState({
+		loading: true,
+		error: "",
+		updated: null
+	});
+	const membershipRef = useRef(null);
+	const [membershipStatus, setMembershipStatus] = useState({
+		loading: true,
+		error: "",
+		updated: null
+	});
+	const [tab, setTab] = useState("overview");
+	const [data, setData] = useState(empty), [loading, setLoading] = useState(true), [error, setError] = useState("");
+	const [revision, setRevision] = useState(0), [start, setStart] = useState(`${today().slice(0, 4)}-01-01`), [end, setEnd] = useState(today());
+	const [period, setPeriod] = useState("Current Year");
+	const [region, setRegion] = useState(""), [district, setDistrict] = useState(""), [facility, setFacility] = useState("");
+	const [updated, setUpdated] = useState(null);
+	useEffect(() => {
+		const controller = new AbortController();
+		setLoading(true);
+		setError("");
+		getDashboard(start, end, controller.signal).then((report) => {
+			if (!controller.signal.aborted) {
+				setData(report);
+				setUpdated(/* @__PURE__ */ new Date());
+			}
+		}).catch((cause) => {
+			if (!controller.signal.aborted) {
+				setData(empty);
+				setError(cause.message);
+			}
+		}).finally(() => {
+			if (!controller.signal.aborted) setLoading(false);
+		});
+		return () => controller.abort();
+	}, [
+		start,
+		end,
+		revision
+	]);
+	const inScope = useMemo(() => hierarchyMatcher(data.units), [data.units]);
+	const scope = facility || district || region;
+	const scoped = useMemo(() => data.metrics.filter((row) => !scope || inScope(row.unit_id, Number(scope))), [
+		data,
+		scope,
+		inScope
+	]);
+	const totals = summarize(scoped);
+	const regions = data.units.filter((u) => u.hierarchy_level === 2);
+	const districts = data.units.filter((u) => u.hierarchy_level === 3 && (!region || inScope(u.id, Number(region))));
+	const facilities = data.units.filter((u) => u.hierarchy_level === 6 && (!(district || region) || inScope(u.id, Number(district || region))));
+	const implementing = facilities.filter((u) => (!facility || u.id === Number(facility)) && scoped.some((row) => row.enrolled > 0 && inScope(row.unit_id, u.id)));
+	const scopeName = data.units.find((u) => u.id === Number(scope))?.org_unit_name ?? "All assigned facilities";
+	const monthly = /* @__PURE__ */ new Map();
+	scoped.forEach((row) => row.trend.forEach((p) => monthly.set(p.month, (monthly.get(p.month) ?? 0) + p.enrolled)));
+	const points = [...monthly].sort(([a], [b]) => a.localeCompare(b));
+	const max = Math.max(1, ...points.map(([, v]) => v));
+	const available = !loading && !error;
+	const cards = [
+		[
+			"Ever enrolled members",
+			number(totals.enrolled),
+			"Distinct current member records enrolled on or before the period end.",
+			`${percent(totals.enrolled, totals.registered)} of registered members`
+		],
+		[
+			"Currently enrolled members",
+			number(totals.active),
+			"Active, living members with an active package enrollment covering the period end. Uses current record statuses.",
+			`${percent(totals.active, totals.registered)} of registered members`
+		],
+		[
+			"Retention rate",
+			percent(totals.active, totals.enrolled),
+			"Currently enrolled members ÷ ever enrolled members × 100, using the selected reporting period end and organisation scope.",
+			"Currently enrolled / ever enrolled"
+		],
+		[
+			"CBHI coverage",
+			"—",
+			"Active covered members ÷ target population for the selected geography × 100.",
+			"Target population not configured"
+		],
+		[
+			"Implementing facilities",
+			number(implementing.length),
+			"Facilities in the organisation hierarchy with enrolled members at that facility or its descendants.",
+			"Of assigned facilities"
+		],
+		[
+			"Utilization rate",
+			percent(totals.users, totals.active),
+			"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100.",
+			"Active members accessing services"
+		],
+		[
+			"Utilization ratio",
+			percent(totals.costs, totals.premiums),
+			"Utilization cost (covered service costs) ÷ premiums collected × 100 for the selected period and organisation scope. Undefined when no premiums are collected.",
+			"Utilization cost / premiums collected"
+		]
+	];
+	const changeScope = (update) => {
+		update();
+	};
+	const setPreset = (label) => {
+		setPeriod(label);
+		if (label === "Custom") return;
+		const now = /* @__PURE__ */ new Date();
+		let from = new Date(now.getFullYear(), 0, 1), to = now;
+		if (label === "Current Month") from = new Date(now.getFullYear(), now.getMonth(), 1);
+		if (label === "Last Month") {
+			from = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+			to = new Date(now.getFullYear(), now.getMonth(), 0);
+		}
+		if (label === "Current Quarter") from = new Date(now.getFullYear(), Math.floor(now.getMonth() / 3) * 3, 1);
+		setStart(dateString(from));
+		setEnd(dateString(to));
+	};
+	const exportReport = () => {
+		const csv = [[
+			"Indicator",
+			"Value",
+			"Scope",
+			"Period start",
+			"Period end"
+		], ...cards.map(([label, value]) => [
+			label,
+			value,
+			scopeName,
+			start,
+			end
+		])].map((row) => row.map((value) => `"${value.replaceAll("\"", "\"\"")}"`).join(",")).join("\r\n");
+		const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
+		const link = document.createElement("a");
+		link.href = url;
+		link.download = `cbhi-overview-${end}.csv`;
+		link.click();
+		URL.revokeObjectURL(url);
+	};
+	const reportStatus = tab === "premiums" ? premiumsStatus : tab === "membership" ? membershipStatus : {
+		loading,
+		error,
+		updated
+	};
+	const navigation = /* @__PURE__ */ jsx("div", {
+		className: "dashboard-report-tabs",
+		role: "group",
+		"aria-label": "Dashboard reports",
+		children: [
+			"overview",
+			"membership",
+			"premiums"
+		].map((value) => /* @__PURE__ */ jsx("button", {
+			"aria-pressed": tab === value,
+			onClick: () => setTab(value),
+			children: value === "overview" ? "Overview" : value === "membership" ? "Membership" : "Premium payments"
+		}, value))
+	});
+	const toolbar = /* @__PURE__ */ jsxs("header", {
+		className: "overview-toolbar",
+		children: [/* @__PURE__ */ jsxs("div", {
+			className: "dashboard-header-navigation",
+			children: [navigation, /* @__PURE__ */ jsx("p", { children: scopeName })]
+		}), /* @__PURE__ */ jsxs("div", {
+			className: "overview-toolbar-actions",
+			children: [
+				/* @__PURE__ */ jsxs("label", { children: ["From", /* @__PURE__ */ jsx("input", {
+					type: "date",
+					value: start,
+					max: end,
+					onChange: (e) => {
+						setStart(e.target.value);
+						setPeriod("Custom");
+					}
+				})] }),
+				/* @__PURE__ */ jsx("span", {
+					className: "date-separator",
+					children: "–"
+				}),
+				/* @__PURE__ */ jsxs("label", { children: ["To", /* @__PURE__ */ jsx("input", {
+					type: "date",
+					value: end,
+					min: start,
+					max: today(),
+					onChange: (e) => {
+						setEnd(e.target.value);
+						setPeriod("Custom");
+					}
+				})] }),
+				/* @__PURE__ */ jsxs("span", {
+					className: "overview-updated",
+					children: [/* @__PURE__ */ jsx("i", {}), reportStatus.loading ? "Updating…" : reportStatus.error ? "Update failed" : reportStatus.updated ? `Updated ${reportStatus.updated.toLocaleTimeString("en-UG", {
+						hour: "2-digit",
+						minute: "2-digit"
+					})}` : "Not loaded"]
+				}),
+				/* @__PURE__ */ jsx("button", {
+					className: "overview-refresh",
+					"aria-label": "Refresh dashboard",
+					onClick: () => setRevision((v) => v + 1),
+					disabled: reportStatus.loading,
+					children: /* @__PURE__ */ jsx(Renew, { size: 17 })
+				}),
+				/* @__PURE__ */ jsxs("button", {
+					className: "overview-export",
+					onClick: () => tab === "premiums" ? premiumsRef.current?.exportCSV() : tab === "membership" ? membershipRef.current?.exportCSV() : exportReport(),
+					disabled: reportStatus.loading || !!reportStatus.error,
+					children: [/* @__PURE__ */ jsx(Download, { size: 16 }), "Export"]
+				})
+			]
+		})]
+	});
+	return /* @__PURE__ */ jsxs("div", {
+		className: "dashboard-page performance-dashboard",
+		"aria-label": `CBHI overview for ${accountName}`,
+		children: [
+			toolbarTarget === void 0 ? toolbar : toolbarTarget ? createPortal(toolbar, toolbarTarget) : null,
+			/* @__PURE__ */ jsxs("section", {
+				className: "performance-filters",
+				"aria-label": "Dashboard filters",
+				children: [
+					/* @__PURE__ */ jsxs("label", { children: ["Region", /* @__PURE__ */ jsxs("select", {
+						value: region,
+						onChange: (e) => changeScope(() => {
+							setRegion(e.target.value);
+							setDistrict("");
+							setFacility("");
+						}),
+						children: [/* @__PURE__ */ jsx("option", {
+							value: "",
+							children: "All assigned regions"
+						}), regions.map((u) => /* @__PURE__ */ jsx("option", {
+							value: u.id,
+							children: u.org_unit_name
+						}, u.id))]
+					})] }),
+					/* @__PURE__ */ jsxs("label", { children: ["District", /* @__PURE__ */ jsxs("select", {
+						value: district,
+						onChange: (e) => changeScope(() => {
+							setDistrict(e.target.value);
+							setFacility("");
+						}),
+						children: [/* @__PURE__ */ jsx("option", {
+							value: "",
+							children: "All assigned districts"
+						}), districts.map((u) => /* @__PURE__ */ jsx("option", {
+							value: u.id,
+							children: u.org_unit_name
+						}, u.id))]
+					})] }),
+					/* @__PURE__ */ jsxs("label", { children: ["Facility", /* @__PURE__ */ jsxs("select", {
+						value: facility,
+						onChange: (e) => changeScope(() => setFacility(e.target.value)),
+						children: [/* @__PURE__ */ jsx("option", {
+							value: "",
+							children: "All assigned facilities"
+						}), facilities.map((u) => /* @__PURE__ */ jsx("option", {
+							value: u.id,
+							children: u.org_unit_name
+						}, u.id))]
+					})] }),
+					/* @__PURE__ */ jsx("div", {
+						className: "overview-periods",
+						"aria-label": "Reporting period",
+						children: [
+							"Current Month",
+							"Last Month",
+							"Current Quarter",
+							"Current Year",
+							"Custom"
+						].map((label) => /* @__PURE__ */ jsx("button", {
+							className: period === label ? "selected" : "",
+							"aria-pressed": period === label,
+							onClick: () => setPreset(label),
+							children: label
+						}, label))
+					}),
+					scope && /* @__PURE__ */ jsx("button", {
+						className: "overview-reset",
+						onClick: () => changeScope(() => {
+							setRegion("");
+							setDistrict("");
+							setFacility("");
+						}),
+						children: "Reset geography"
+					})
+				]
+			}),
+			/* @__PURE__ */ jsx("div", {
+				hidden: tab !== "membership",
+				children: /* @__PURE__ */ jsx(MembershipReport, {
+					units: data.units,
+					start,
+					end,
+					scope,
+					revision,
+					reportRef: membershipRef,
+					onStatusChange: setMembershipStatus
+				})
+			}),
+			/* @__PURE__ */ jsx("div", {
+				hidden: tab !== "premiums",
+				children: /* @__PURE__ */ jsx(PremiumPaymentsReport, {
+					units: data.units,
+					start,
+					end,
+					scope,
+					revision,
+					reportRef: premiumsRef,
+					onStatusChange: setPremiumsStatus
+				})
+			}),
+			/* @__PURE__ */ jsxs("div", {
+				hidden: tab !== "overview",
+				children: [
+					error && /* @__PURE__ */ jsxs("div", {
+						className: "performance-error",
+						children: [/* @__PURE__ */ jsx(InlineNotification, {
+							kind: "error",
+							lowContrast: true,
+							title: "Could not load dashboard",
+							subtitle: error,
+							hideCloseButton: true
+						}), /* @__PURE__ */ jsx("button", {
+							onClick: () => setRevision((v) => v + 1),
+							children: "Try again"
+						})]
+					}),
+					/* @__PURE__ */ jsx("section", {
+						className: "performance-stats",
+						"aria-label": "Performance indicators",
+						"aria-busy": loading,
+						children: cards.map(([label, value, definition, note], index) => /* @__PURE__ */ jsx(IndicatorCard, {
+							label,
+							value: available ? value : "—",
+							definition,
+							note: available ? note : "Awaiting dashboard data",
+							index: index + 1
+						}, label))
+					}),
+					/* @__PURE__ */ jsxs("section", {
+						className: "overview-primary",
+						children: [/* @__PURE__ */ jsxs(Panel, {
+							title: "Member demographics",
+							children: [/* @__PURE__ */ jsx("p", {
+								className: "overview-detail-note",
+								children: "Registered members · age at period end"
+							}), loading ? /* @__PURE__ */ jsx("p", {
+								className: "performance-empty",
+								role: "status",
+								children: "Loading demographics…"
+							}) : error ? /* @__PURE__ */ jsx(EmptyReport, { children: "Demographics could not be loaded." }) : !totals.registered ? /* @__PURE__ */ jsx(EmptyReport, { children: "No registered members in this scope." }) : /* @__PURE__ */ jsx(DemographicsChart, { metrics: scoped })]
+						}), /* @__PURE__ */ jsxs(Panel, {
+							title: "Enrollment trend",
+							className: "performance-enrollment",
+							children: [/* @__PURE__ */ jsxs("div", {
+								className: "performance-legend",
+								children: [/* @__PURE__ */ jsx("i", {}), "Cumulative members"]
+							}), loading ? /* @__PURE__ */ jsx("p", {
+								className: "performance-empty",
+								role: "status",
+								children: "Loading enrollment…"
+							}) : points.length ? /* @__PURE__ */ jsxs("svg", {
+								viewBox: "0 0 420 220",
+								role: "img",
+								"aria-label": `Cumulative enrollment: ${points.map(([m, v]) => `${m}: ${v}`).join(", ")}`,
+								children: [
+									[
+										0,
+										.25,
+										.5,
+										.75,
+										1
+									].map((f) => /* @__PURE__ */ jsxs("g", { children: [/* @__PURE__ */ jsx("line", {
+										x1: "35",
+										x2: "400",
+										y1: 175 - f * 140,
+										y2: 175 - f * 140,
+										stroke: "#e8edf3"
+									}), /* @__PURE__ */ jsx("text", {
+										x: "27",
+										y: 179 - f * 140,
+										textAnchor: "end",
+										children: number(Math.round(max * f))
+									})] }, f)),
+									/* @__PURE__ */ jsx("polyline", {
+										fill: "none",
+										stroke: "#0869ad",
+										strokeWidth: "2.5",
+										points: points.map(([, v], i) => `${35 + i / Math.max(1, points.length - 1) * 365},${175 - v / max * 140}`).join(" ")
+									}),
+									points.map(([m, v], i) => /* @__PURE__ */ jsxs("g", { children: [/* @__PURE__ */ jsx("circle", {
+										cx: 35 + i / Math.max(1, points.length - 1) * 365,
+										cy: 175 - v / max * 140,
+										r: "4",
+										fill: "#0869ad",
+										children: /* @__PURE__ */ jsxs("title", { children: [
+											m,
+											": ",
+											number(v),
+											" members"
+										] })
+									}), /* @__PURE__ */ jsx("text", {
+										x: 35 + i / Math.max(1, points.length - 1) * 365,
+										y: "199",
+										textAnchor: "middle",
+										children: (/* @__PURE__ */ new Date(`${m}-01T12:00:00`)).toLocaleDateString("en-UG", { month: "short" })
+									})] }, m))
+								]
+							}) : /* @__PURE__ */ jsx("p", {
+								className: "performance-empty",
+								children: "No enrollment records for this scope."
+							})]
+						})]
+					}),
+					/* @__PURE__ */ jsx("section", {
+						className: "overview-bottom",
+						children: /* @__PURE__ */ jsx(Panel, {
+							title: "Financial performance",
+							children: /* @__PURE__ */ jsx(FinancialSummary, {
+								premiums: totals.premiums,
+								costs: totals.costs,
+								available
+							})
+						})
+					})
+				]
 			})
 		]
 	});
@@ -7065,6 +8476,10 @@ var systems = [{
 			icon: Group
 		},
 		{
+			label: "Administrative costs",
+			icon: Folder
+		},
+		{
 			label: "Schemes",
 			icon: Plan
 		},
@@ -7123,6 +8538,7 @@ var sectionDescriptions = {
 	Users: "Manage system users and their access",
 	Members: "View enrolled CBHI members and registrations",
 	Groups: "Manage community insurance groups",
+	"Administrative costs": "Record monthly administrative spending",
 	Organisations: "View participating CBHI organisations",
 	Schemes: "Manage insurance schemes under participating organisations",
 	Policies: "Create and manage scheme packages",
@@ -7131,9 +8547,11 @@ var sectionDescriptions = {
 	Operations: "Run authenticated CBHI transactions"
 };
 function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemberNumber }) {
+	const [dashboardToolbarTarget, setDashboardToolbarTarget] = useState(null);
 	const [users, setUsers] = useState([]);
 	const [loadingUsers, setLoadingUsers] = useState(true);
 	const [usersError, setUsersError] = useState("");
+	const [deletingUsers, setDeletingUsers] = useState(false);
 	const [selected, setSelected] = useState([]);
 	const [sectionQuery, setSectionQuery] = useState("");
 	const [statusFilter, setStatusFilter] = useState("all");
@@ -7146,6 +8564,7 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 	const [organisationTreeOpen, setOrganisationTreeOpen] = useState(false);
 	const [schemeTreeOpen, setSchemeTreeOpen] = useState(false);
 	const [systemConfigOpen, setSystemConfigOpen] = useState(false);
+	const [resettingPassword, setResettingPassword] = useState(false);
 	const [adminRailOpen, setAdminRailOpen] = useState(false);
 	const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
 	const [systemMenuOpen, setSystemMenuOpen] = useState(true);
@@ -7158,8 +8577,6 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 	const canUpdateUsers = canAdminister;
 	const canDisableUsers = canAdminister;
 	const canManageRoles = canAdminister;
-	const canManageSystem = true;
-	const canViewAudit = true;
 	const accountName = currentUser?.username ?? "Authenticated user";
 	const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
 	const primaryRole = roles[0] ?? "No role assigned";
@@ -7220,6 +8637,22 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 	const selectedUsers = users.filter((user) => selected.includes(user.id));
 	const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
 	const allVisibleSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selected.includes(user.id));
+	async function deleteSelectedUsers() {
+		if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
+		setDeletingUsers(true);
+		setUsersError("");
+		setNotice("");
+		try {
+			const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));
+			setSelected([]);
+			setEditingUser(false);
+			loadUsers();
+			if (result.deleted) setNotice(`${result.deleted} user(s) deleted.`);
+			if (result.errors.length) setUsersError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+		} finally {
+			setDeletingUsers(false);
+		}
+	}
 	function toggleUser(id, checked) {
 		setSelected((current) => checked ? [...current, id] : current.filter((item) => item !== id));
 		setDetailTab("Overview");
@@ -7246,7 +8679,7 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 		if (window.location.pathname.startsWith("/members/")) window.history.pushState({}, "", "/dashboard");
 	}
 	return /* @__PURE__ */ jsx(AppLayout, {
-		modals: canViewUsers ? /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(RegistrationModal, {
+		modals: /* @__PURE__ */ jsxs(Fragment, { children: [resettingPassword && /* @__PURE__ */ jsx(AccountPasswordModal, { onClose: () => setResettingPassword(false) }), canViewUsers ? /* @__PURE__ */ jsxs(Fragment, { children: [/* @__PURE__ */ jsx(RegistrationModal, {
 			layout: "user",
 			open: creatingUser,
 			onClose: () => setCreatingUser(false),
@@ -7275,7 +8708,7 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 					loadUsers();
 				}
 			})
-		})] }) : null,
+		})] }) : null] }),
 		switcher: /* @__PURE__ */ jsxs("aside", {
 			className: "system-switcher",
 			"aria-label": "Systems",
@@ -7333,7 +8766,8 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 									"Organisations",
 									"Schemes",
 									"Policies",
-									"Services"
+									"Services",
+									"Administrative costs"
 								].includes(targetSection)) openSection(targetSection);
 								else action(`${item.label} is coming next.`);
 							},
@@ -7348,41 +8782,17 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 			]
 		}),
 		topbar: /* @__PURE__ */ jsxs("header", {
-			className: "admin-topbar",
-			children: [/* @__PURE__ */ jsx(Search, {
-				id: "section-search",
+			className: `admin-topbar${activeSection === "Dashboard" && !memberNumber ? " dashboard-topbar" : ""}`,
+			children: [activeSection === "Dashboard" && !memberNumber && /* @__PURE__ */ jsx("div", {
+				className: "dashboard-topbar-slot",
+				ref: setDashboardToolbarTarget
+			}), activeSection !== "Dashboard" && /* @__PURE__ */ jsx(Search, {
+				id: "section-search\n          ",
 				labelText: `Search ${activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection}`,
 				placeholder: `Search ${(activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection).toLowerCase()}`,
 				value: sectionQuery,
 				onChange: (event) => setSectionQuery(event.target.value),
 				size: "md"
-			}), /* @__PURE__ */ jsxs("div", {
-				className: "admin-profile-actions",
-				children: [
-					/* @__PURE__ */ jsx("button", {
-						"aria-label": "Help",
-						children: /* @__PURE__ */ jsx(Help, { size: 19 })
-					}),
-					/* @__PURE__ */ jsx("div", {
-						className: "admin-avatar",
-						children: accountInitials
-					}),
-					/* @__PURE__ */ jsxs("div", {
-						className: "admin-name",
-						children: [/* @__PURE__ */ jsx("strong", { children: accountName }), /* @__PURE__ */ jsx("small", { children: primaryRole })]
-					}),
-					/* @__PURE__ */ jsx("button", {
-						"aria-label": "Sign out",
-						onClick: () => {
-							localStorage.removeItem("cbhi_access_token");
-							localStorage.removeItem("cbhi_user");
-							sessionStorage.removeItem("cbhi_access_token");
-							sessionStorage.removeItem("cbhi_user");
-							window.location.assign("/");
-						},
-						children: /* @__PURE__ */ jsx(Logout, { size: 18 })
-					})
-				]
 			})]
 		}),
 		administration: /* @__PURE__ */ jsxs("aside", {
@@ -7396,6 +8806,59 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 			}), /* @__PURE__ */ jsxs("nav", {
 				"aria-label": "System administration",
 				children: [
+					/* @__PURE__ */ jsxs("button", {
+						className: "utility-rail-account",
+						"aria-label": `${accountName}, ${primaryRole}. Account options`,
+						title: `${accountName} · ${primaryRole}`,
+						popoverTarget: "account-options",
+						children: [/* @__PURE__ */ jsx("div", {
+							className: "admin-avatar",
+							"aria-hidden": "true",
+							children: accountInitials
+						}), /* @__PURE__ */ jsxs("div", {
+							className: "utility-rail-account-details",
+							hidden: !adminRailOpen,
+							children: [/* @__PURE__ */ jsx("strong", { children: accountName }), /* @__PURE__ */ jsx("small", { children: primaryRole })]
+						})]
+					}),
+					/* @__PURE__ */ jsxs("div", {
+						id: "account-options",
+						popover: "auto",
+						className: "account-popover",
+						"aria-label": "Your account",
+						children: [
+							/* @__PURE__ */ jsxs("div", {
+								className: "account-popover-profile",
+								children: [
+									/* @__PURE__ */ jsx("div", {
+										className: "admin-avatar",
+										"aria-hidden": "true",
+										children: accountInitials
+									}),
+									/* @__PURE__ */ jsx("strong", { children: accountName }),
+									/* @__PURE__ */ jsx("small", { children: primaryRole })
+								]
+							}),
+							/* @__PURE__ */ jsx("button", {
+								onClick: () => {
+									document.getElementById("account-options")?.hidePopover();
+									setResettingPassword(true);
+								},
+								children: "Reset password"
+							}),
+							/* @__PURE__ */ jsx("button", {
+								onClick: () => {
+									localStorage.removeItem("cbhi_access_token");
+									localStorage.removeItem("cbhi_user");
+									sessionStorage.removeItem("cbhi_access_token");
+									sessionStorage.removeItem("cbhi_user");
+									window.location.assign("/");
+								},
+								children: "Sign out"
+							})
+						]
+					}),
+					/* @__PURE__ */ jsx("hr", {}),
 					/* @__PURE__ */ jsx("small", { children: "Admin" }),
 					administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => {
 						const Icon = item.icon;
@@ -7412,28 +8875,7 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 							children: [/* @__PURE__ */ jsx(Icon, { size: 18 }), /* @__PURE__ */ jsx("span", { children: item.label })]
 						}, item.label);
 					}),
-					/* @__PURE__ */ jsx("hr", {}),
-					/* @__PURE__ */ jsx("small", { children: "System" }),
-					administrationNavigation.slice(2).filter(({ label }) => label !== "Audit Logs" || canViewAudit).filter(({ label }) => ![
-						"System Config",
-						"Operations",
-						"Security",
-						"Integrations"
-					].includes(label) || canManageSystem).map((item) => {
-						const Icon = item.icon;
-						const targetSection = item.section ?? item.label;
-						return /* @__PURE__ */ jsxs("button", {
-							className: targetSection === activeSection ? "active" : "",
-							title: !adminRailOpen ? item.label : void 0,
-							onClick: () => {
-								if (["Locations", "Operations"].includes(targetSection)) {
-									setActiveSection(targetSection);
-									setSectionQuery("");
-								} else action(`${item.label} is coming next.`);
-							},
-							children: [/* @__PURE__ */ jsx(Icon, { size: 18 }), /* @__PURE__ */ jsx("span", { children: item.label })]
-						}, item.label);
-					})
+					/* @__PURE__ */ jsx("hr", {})
 				]
 			})]
 		}),
@@ -7443,10 +8885,11 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 			embedded: true,
 			onBack: () => openSection("Members")
 		}) : activeSection === "Dashboard" ? /* @__PURE__ */ jsx(DashboardPage, {
+			toolbarTarget: dashboardToolbarTarget,
 			canAdminister,
 			accountName,
 			onNavigate: openSection
-		}, String(canAdminister)) : activeSection === "Services" ? /* @__PURE__ */ jsx(ProviderServices, { searchQuery: sectionQuery }) : activeSection === "Operations" ? /* @__PURE__ */ jsxs("div", {
+		}, String(canAdminister)) : activeSection === "Administrative costs" ? /* @__PURE__ */ jsx(AdministrativeCosts, { searchQuery: sectionQuery }) : activeSection === "Services" ? /* @__PURE__ */ jsx(ProviderServices, { searchQuery: sectionQuery }) : activeSection === "Operations" ? /* @__PURE__ */ jsxs("div", {
 			className: "admin-content operations-page-layout",
 			children: [/* @__PURE__ */ jsx("section", {
 				className: "users-pane",
@@ -7596,11 +9039,12 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 								children: "Manage roles"
 							}),
 							/* @__PURE__ */ jsx(Button, {
-								kind: "ghost",
+								kind: "danger--ghost",
 								size: "sm",
-								renderIcon: OverflowMenuVertical,
-								onClick: () => action("More actions are available for the current selection."),
-								children: "More"
+								renderIcon: TrashCan,
+								disabled: deletingUsers,
+								onClick: () => void deleteSelectedUsers(),
+								children: deletingUsers ? "Deleting…" : "Delete"
 							}),
 							/* @__PURE__ */ jsx("button", {
 								className: "toolbar-close",
@@ -7789,6 +9233,238 @@ function AdminUsersPage({ currentUser, initialSection = "Dashboard", initialMemb
 	});
 }
 //#endregion
+//#region tests/reports/dashboard.test.ts
+var units$1 = [
+	{
+		id: 1,
+		org_unit_name: "Uganda",
+		hierarchy_level: 1,
+		parent_id: null
+	},
+	{
+		id: 2,
+		org_unit_name: "Region A",
+		hierarchy_level: 2,
+		parent_id: 1
+	},
+	{
+		id: 3,
+		org_unit_name: "District A",
+		hierarchy_level: 3,
+		parent_id: 2
+	},
+	{
+		id: 4,
+		org_unit_name: "Facility A",
+		hierarchy_level: 6,
+		parent_id: 3
+	},
+	{
+		id: 5,
+		org_unit_name: "Region B",
+		hierarchy_level: 2,
+		parent_id: 1
+	}
+];
+test("geographic scopes include descendants and exclude other regions", () => {
+	assert.equal(belongsTo(4, 2, units$1), true);
+	assert.equal(belongsTo(4, 3, units$1), true);
+	assert.equal(belongsTo(4, 4, units$1), true);
+	assert.equal(belongsTo(4, 5, units$1), false);
+	assert.equal(belongsTo(99, 2, units$1), false);
+});
+test("invalid cyclic parent links terminate safely", () => {
+	const cycle = [{
+		...units$1[1],
+		parent_id: 3
+	}, {
+		...units$1[2],
+		parent_id: 2
+	}];
+	assert.equal(belongsTo(3, 1, cycle), false);
+});
+test("rates use summed numerators and denominators, including empty cohorts", () => {
+	const row = (active, service_users) => ({
+		unit_id: 4,
+		registered: active + 5,
+		enrolled: active,
+		active,
+		service_users,
+		premiums: 100,
+		service_costs: 20,
+		cohort: 0,
+		retained: 0,
+		trend: []
+	});
+	const sum = summarize([row(10, 8), row(90, 9)]);
+	assert.equal(percent(sum.users, sum.active), "17%");
+	assert.equal(sum.registered, 110);
+	assert.equal(sum.premiums, 200);
+	assert.equal(sum.costs, 40);
+	assert.equal(percent(0, 0), "—");
+	assert.equal(percent(0, 10), "0%");
+});
+test("demographics combine scoped counts and keep age groups in order", () => {
+	const row = (demographics) => ({
+		unit_id: 4,
+		registered: 3,
+		enrolled: 0,
+		active: 0,
+		service_users: 0,
+		premiums: 0,
+		service_costs: 0,
+		cohort: 0,
+		retained: 0,
+		trend: [],
+		demographics
+	});
+	const metrics = [row([
+		{
+			dimension: "age",
+			label: "50+",
+			count: 1
+		},
+		{
+			dimension: "age",
+			label: "15–19",
+			count: 2
+		},
+		{
+			dimension: "gender",
+			label: "Female",
+			count: 3
+		}
+	]), row([{
+		dimension: "age",
+		label: "15–19",
+		count: 1
+	}, {
+		dimension: "age",
+		label: "Unknown",
+		count: 2
+	}])];
+	assert.deepEqual(summarizeDemographics(metrics, "age"), [
+		["15–19", 3],
+		["50+", 1],
+		["Unknown", 2]
+	]);
+	assert.deepEqual(summarizeDemographics(metrics, "gender"), [["Female", 3]]);
+	assert.deepEqual(summarizeDemographics(metrics, "education"), []);
+});
+//#endregion
+//#region tests/reports/premiumPayments.test.ts
+var units = [
+	{
+		id: 1,
+		org_unit_name: "Region",
+		hierarchy_level: 2,
+		parent_id: null
+	},
+	{
+		id: 2,
+		org_unit_name: "District",
+		hierarchy_level: 3,
+		parent_id: 1
+	},
+	{
+		id: 3,
+		org_unit_name: "Facility",
+		hierarchy_level: 6,
+		parent_id: 2
+	}
+];
+var base = {
+	invoice_id: 1,
+	payment_id: 1,
+	member_id: 1,
+	member_number: "M1",
+	age: 26,
+	sex: "male",
+	household_id: "SCH-000001",
+	household_size: 2,
+	household_payment: 100,
+	premium_paid: 50,
+	payment_status: "Paid",
+	scheme: "Scheme",
+	unit_id: 3,
+	group_name: "Group",
+	facility_name: "Facility",
+	facility_type: "III",
+	facility_category: "PNFP",
+	bureau: "UCMB",
+	date: "2026-02-02",
+	cover_start: "2026-01-01",
+	cover_end: "2026-03-31",
+	cover_period: "QUARTERLY",
+	payment_method: "CASH"
+};
+test("premium groups sum allocated amounts without multiplying household receipts", () => {
+	const rows = preparePremiumRows([
+		base,
+		{
+			...base,
+			member_id: 2,
+			sex: "female"
+		},
+		{
+			...base,
+			payment_id: 2,
+			household_payment: 200,
+			premium_paid: 100
+		},
+		{
+			...base,
+			member_id: 2,
+			sex: "female",
+			payment_id: 2,
+			household_payment: 200,
+			premium_paid: 100
+		}
+	], units, "1", "payments");
+	assert.deepEqual(aggregatePremiumRows(rows, ["household_id"]), [[
+		"SCH-000001",
+		2,
+		2,
+		300
+	]]);
+	assert.deepEqual(aggregatePremiumRows(rows, ["sex", "payment_method"]), [[
+		"M",
+		"CASH",
+		1,
+		2,
+		150
+	], [
+		"F",
+		"CASH",
+		1,
+		2,
+		150
+	]]);
+	assert.equal(rows[0].district, "District");
+	assert.equal(rows[0].region, "Region");
+});
+test("premium filters retain unpaid rows only when requested and honor geography", () => {
+	const rows = [base, {
+		...base,
+		payment_id: null,
+		household_payment: 0,
+		premium_paid: 0,
+		payment_status: "Overdue"
+	}];
+	assert.equal(preparePremiumRows(rows, units, "", "payments").length, 1);
+	assert.equal(preparePremiumRows(rows, units, "", "Overdue")[0].premium_paid, 0);
+	assert.equal(preparePremiumRows(rows, units, "99", "").length, 0);
+	assert.equal(preparePremiumRows(rows, units, "", "").length, 2);
+});
+test("premium formats preserve blanks, dates, cover periods, methods and zero amounts", () => {
+	assert.equal(premiumValue("date", "2026-02-02"), "02-02-2026");
+	assert.equal(premiumValue("age", null), "");
+	assert.equal(premiumValue("premium_paid", 0), "0.00");
+	assert.equal(premiumValue("cover_period", "SEMI_ANNUALLY"), "Semi-annual");
+	assert.equal(premiumValue("payment_method", "MOBILE_MONEY"), "Mobile Money");
+	assert.equal(premiumValue("payment_method", "VISA"), "VISA");
+});
+//#endregion
 //#region tests/permissions.test.tsx
 var h$1 = React.createElement;
 test("only the scheme administrator role grants restricted resource access", () => {
@@ -7826,7 +9502,7 @@ test("restricted initial pages fall back to the dashboard and hide navigation", 
 			},
 			initialSection
 		}));
-		assert.match(html, /Welcome back/);
+		assert.match(html, /aria-label="CBHI overview for clerk"/);
 		for (const label of [
 			"Schemes",
 			"Packages",
@@ -7844,14 +9520,14 @@ test("dashboard hides configuration cards and shortcuts from non-administrators"
 		canAdminister: false
 	}));
 	assert.doesNotMatch(html, /View all schemes|Create scheme|Create package|>Packages<|>Schemes</);
-	assert.match(html, /Register member/);
+	assert.doesNotMatch(html, /Register member|Create group|Quick actions/);
 	const admin = renderToStaticMarkup(h$1(DashboardPage, {
 		accountName: "admin",
 		onNavigate: () => {},
 		canAdminister: true
 	}));
-	assert.match(admin, /Create scheme/);
-	assert.match(admin, /Create package/);
+	assert.doesNotMatch(admin, /Create scheme|Create package|Quick actions/);
+	assert.doesNotMatch(admin, /View packages|Enrollment by package|Reporting target achievement/);
 });
 test("operations catalog hides configuration endpoints while retaining enrollment", () => {
 	const html = renderToStaticMarkup(h$1(OperationsConsole, {
@@ -7928,6 +9604,164 @@ test("list pages share existing CSS hooks", () => {
 	const html = renderToStaticMarkup(h(ListPage, null, h(PageHeading, null, h("h1", null, "Services"))));
 	assert.match(html, /resource-browser/);
 	assert.match(html, /users-heading/);
+});
+test("dashboard overview renders remaining panels without removed sections or sample totals", () => {
+	const html = renderToStaticMarkup(h(DashboardPage, {
+		accountName: "reporter",
+		onNavigate: () => {}
+	}));
+	assert.equal((html.match(/class="performance-stat tone-/g) || []).length, 7);
+	assert.match(html, /Utilization ratio/);
+	for (const title of [
+		"Enrollment trend",
+		"Member demographics",
+		"Financial performance"
+	]) assert.ok(html.includes(title), title);
+	assert.match(html, /Loading demographics/);
+	const primary = html.slice(html.indexOf("class=\"overview-primary\""), html.indexOf("class=\"overview-bottom\""));
+	assert.ok(primary.includes("Enrollment trend") && primary.includes("Member demographics"));
+	assert.ok(primary.indexOf("Member demographics") < primary.indexOf("Enrollment trend"));
+	assert.doesNotMatch(html, /Enrollment status|overview-donut|conic-gradient|Enrollment by package|Reporting target achievement|Claims|Membership cascade|Quick actions|Utilization overview|Regional enrollment|District enrollment|Facility enrollment|This Month|This Quarter|This Year|<h2>Registered members/);
+	assert.match(html, /class="overview-export" disabled/);
+	assert.match(html, /aria-busy="true"/);
+	for (const label of [
+		"Current Month",
+		"Current Quarter",
+		"Current Year"
+	]) assert.ok(html.includes(label), label);
+	assert.doesNotMatch(html, /<strong>0<\/strong>/);
+});
+test("demographics render a vertical bar chart with breakdown controls and zero age buckets", () => {
+	const html = renderToStaticMarkup(h(DemographicsChart, { metrics: [{
+		unit_id: 1,
+		registered: 2,
+		enrolled: 0,
+		active: 0,
+		service_users: 0,
+		premiums: 0,
+		service_costs: 0,
+		cohort: 0,
+		retained: 0,
+		trend: [],
+		demographics: [{
+			dimension: "age",
+			label: "25–29",
+			count: 2
+		}]
+	}] }));
+	assert.match(html, /aria-label="Demographic breakdown"/);
+	assert.match(html, /Age group/);
+	assert.match(html, /Gender/);
+	assert.match(html, /Education/);
+	for (const band of [
+		"0–4",
+		"5–9",
+		"10–14",
+		"15–19",
+		"20–24",
+		"30–34",
+		"35–39",
+		"40–44",
+		"45–49",
+		"50+"
+	]) assert.ok(html.includes(`${band}: 0`), band);
+	assert.match(html, /25–29: 2/);
+	assert.equal((html.match(/<rect /g) || []).length, 11);
+	assert.doesNotMatch(html, /min-width|demographics-chart-scroll/);
+});
+test("financial comparison uses a shared scale and handles costs above premiums", () => {
+	const html = renderToStaticMarkup(h(FinancialSummary, {
+		premiums: 100,
+		costs: 200,
+		available: true
+	}));
+	assert.match(html, /width:50%/);
+	assert.match(html, /width:100%/);
+	assert.match(html, /UGX -100/);
+	assert.match(html, /200% of premiums/);
+	assert.match(html, /financial-total negative/);
+	const zero = renderToStaticMarkup(h(FinancialSummary, {
+		premiums: 0,
+		costs: 0,
+		available: true
+	}));
+	assert.doesNotMatch(zero, /NaN|Infinity/);
+	assert.match(zero, /No premiums collected/);
+	const pending = renderToStaticMarkup(h(FinancialSummary, {
+		premiums: 0,
+		costs: 0,
+		available: false
+	}));
+	assert.doesNotMatch(pending, /UGX 0|financial-comparison/);
+});
+test("group counts are compact and accept total membership without gender data", () => {
+	const html = renderToStaticMarkup(h(GroupMembershipFields, { id: "counts" }));
+	assert.match(html, /group-membership-grid/);
+	assert.doesNotMatch(html, /other_members/);
+	const data = new FormData();
+	data.set("total_members", "20");
+	assert.deepEqual(readGroupMembershipCounts(data), {
+		total_members: 20,
+		male_members: null,
+		female_members: null
+	});
+	data.set("male_members", "8");
+	assert.throws(() => readGroupMembershipCounts(data), /both male and female/);
+	data.set("female_members", "12");
+	assert.equal(readGroupMembershipCounts(data).total_members, 20);
+	data.set("total_members", "19");
+	assert.throws(() => readGroupMembershipCounts(data), /add up/);
+	data.set("male_members", "-1");
+	assert.throws(() => readGroupMembershipCounts(data), /whole number/);
+});
+test("registration and edit forms include group membership fields", () => {
+	const create = renderToStaticMarkup(h(GroupCreatePanel, {
+		createdBy: "admin",
+		onClose: () => {},
+		onCreated: () => {}
+	}));
+	const edit = renderToStaticMarkup(h(GroupEditPanel, {
+		group: {
+			id: 1,
+			group_number: "G1",
+			group_name: "Group",
+			group_type_id: 1,
+			status: "active",
+			is_current: true,
+			total_members: 20
+		},
+		updatedBy: "admin",
+		onClose: () => {},
+		onUpdated: () => {}
+	}));
+	for (const html of [create, edit]) for (const key of [
+		"total_members",
+		"male_members",
+		"female_members"
+	]) assert.ok(html.includes(`name="${key}"`), key);
+	assert.match(edit, /value="20"/);
+});
+test("administrative costs use Carbon controls and shared form sections", () => {
+	const html = renderToStaticMarkup(h(AdministrativeCosts));
+	for (const text of [
+		"type=\"month\"",
+		"name=\"month\"",
+		"name=\"amount\"",
+		"step=\"0.01\"",
+		"Save costs",
+		"Saved monthly costs",
+		"member-form-section",
+		"member-section-grid",
+		"cds--form"
+	]) assert.ok(html.includes(text), text);
+});
+test("administrative costs are reachable from the application navigation", () => {
+	const html = renderToStaticMarkup(h(AdminUsersPage, {
+		currentUser: null,
+		initialSection: "Administrative costs"
+	}));
+	assert.match(html, /Administrative costs/);
+	assert.match(html, /administrative-cost-month/);
 });
 //#endregion
 export {};

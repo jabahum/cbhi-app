@@ -4,7 +4,7 @@ import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { isSchemeAdministrator, canAccessSection } from '../src/utils/permissions';
 import { AdminUsersPage } from '../src/pages/AdminUsersPage';
-import { DashboardPage } from '../src/components/admin/DashboardPage';
+import { DashboardPage } from '../src/components/reports/DashboardPage';
 import { OperationsConsole } from '../src/components/admin/OperationsConsole';
 
 const h = React.createElement;

@@ -1,10 +1,10 @@
-package repository_test
+package reports_test
 
 import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
-	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"github.com/moh-uganda/cbhi/backend/internal/repository/reports"
 	"os"
 	"testing"
 )
@@ -53,14 +53,14 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hierarchy, err := repository.DashboardHierarchy(ctx, tx, 10)
+	hierarchy, err := reports.DashboardHierarchy(ctx, tx, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hierarchy) != 3 {
 		t.Fatalf("expected facility and its ancestors only, got %v", hierarchy)
 	}
-	rows, err := repository.Dashboard(ctx, tx, 10, "2026-01-01", "2026-02-28")
+	rows, err := reports.Dashboard(ctx, tx, 10, "2026-01-01", "2026-02-28")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err := json.Unmarshal(r.Trend, &trend); err != nil || len(trend) != 2 || trend[0].Enrolled != 1 || trend[1].Enrolled != 1 {
 		t.Fatalf("incorrect monthly trend: %s (%v)", r.Trend, err)
 	}
-	rows, err = repository.Dashboard(ctx, tx, 11, "2026-01-01", "2026-02-28")
+	rows, err = reports.Dashboard(ctx, tx, 11, "2026-01-01", "2026-02-28")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,7 +110,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if enrolled != 2 {
 		t.Fatalf("overlapping assignments or multiple policies duplicated members: %d", enrolled)
 	}
-	rows, err = repository.Dashboard(ctx, tx, 99, "2026-01-01", "2026-02-28")
+	rows, err = reports.Dashboard(ctx, tx, 99, "2026-01-01", "2026-02-28")
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("unassigned user report: %v %v", rows, err)
 	}
@@ -125,7 +125,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	membership, err := repository.MembershipReport(ctx, tx, 10)
+	membership, err := reports.MembershipReport(ctx, tx, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,7 +148,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 			t.Fatalf("incorrect deceased household: %s", membership)
 		}
 	}
-	membership, err = repository.MembershipReport(ctx, tx, 99)
+	membership, err = reports.MembershipReport(ctx, tx, 99)
 	if err != nil || string(membership) != "[]" {
 		t.Fatalf("unassigned membership report: %s %v", membership, err)
 	}

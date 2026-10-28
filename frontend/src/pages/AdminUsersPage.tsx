@@ -9,7 +9,7 @@ import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from "@carbon/react";
 import {
-  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, FolderOpen, Group, Help, Hospital, Location,
+  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
   Locked, OverflowMenuVertical, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
@@ -19,7 +19,7 @@ import { ResourceBrowser } from "../components/admin/ResourceBrowser";
 import { listUsers } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
-import { DashboardPage } from "../components/admin/DashboardPage";
+import { DashboardPage } from "../components/reports/DashboardPage";
 import { MemberDashboardPage } from "./MemberDashboardPage";
 
 type UserStatus = "Active" | "Inactive";
@@ -106,9 +106,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [detailTab, setDetailTab] = useState("Overview");
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
-  const [organisationTreeOpen, setOrganisationTreeOpen] = useState(false);
-  const [schemeTreeOpen, setSchemeTreeOpen] = useState(false);
-  const [systemConfigOpen, setSystemConfigOpen] = useState(false);
   const [resettingPassword, setResettingPassword] = useState(false);
   const [adminRailOpen, setAdminRailOpen] = useState(false);
   const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
@@ -122,8 +119,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const canUpdateUsers = canAdminister;
   const canDisableUsers = canAdminister;
   const canManageRoles = canAdminister;
-  const canManageSystem = true;
-  const canViewAudit = true;
   const accountName = currentUser?.username ?? "Authenticated user";
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
   const primaryRole = roles[0] ?? "No role assigned";
@@ -257,8 +252,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           <hr />
           <small>Admin</small>
           {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (targetSection === "Users") { setActiveSection("Users"); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
-          <hr /><small>System</small>
-          {administrationNavigation.slice(2).filter(({ label }) => label !== "Audit Logs" || canViewAudit).filter(({ label }) => !["System Config", "Operations", "Security", "Integrations"].includes(label) || canManageSystem).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (["Locations", "Operations"].includes(targetSection)) { setActiveSection(targetSection); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
+          <hr />
         </nav>
       </aside>
 }
