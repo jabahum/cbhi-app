@@ -38,6 +38,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	mux.HandleFunc("POST /api/v1/auth/login", h.Login)
 	handleProtected("GET /api/v1/status", h.Status)
 	handleProtected("GET /api/v1/dashboard", h.Dashboard)
+	handleProtected("GET /api/v1/dashboard/membership", h.MembershipReport)
 	handleProtected("GET /api/v1/administrative-costs", h.ListAdministrativeCosts)
 	handleProtected("POST /api/v1/administrative-costs", h.SaveAdministrativeCost)
 	handleProtected("GET /api/v1/locations", h.ListLocations)
@@ -94,6 +95,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	handleProtected("GET /api/v1/policies/{id}/principal-members", h.ListPolicyPrincipals)
 	handleProtected("POST /api/v1/group-members", h.AssignGroupMember)
 	handleProtected("GET /api/v1/auth/me", h.CurrentUser)
+	handleProtected("POST /api/v1/auth/password", h.ChangePassword)
 
 	handleSchemeAdmin("DELETE /api/v1/users/{uuid}", h.DeleteResource("users"))
 	handleProtected("DELETE /api/v1/members/{id}", h.DeleteResource("members"))

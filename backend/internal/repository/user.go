@@ -316,3 +316,15 @@ func scanUser(row rowScanner) (*model.User, error) {
 	}
 	return &user, nil
 }
+
+// ChangePassword uses the previous hash to reject concurrent password changes.
+func (r *UserRepository) ChangePassword(ctx context.Context, userID int64, previousHash, nextHash, username string) error {
+	result, err := r.db.Exec(ctx, `UPDATE "user" SET password_hash = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND password_hash = $4 AND is_active = TRUE AND LOWER(status) = 'active'`, nextHash, username, userID, previousHash)
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	if result.RowsAffected() != 1 {
+		return ErrInvalidCredentials
+	}
+	return nil
+}

@@ -5,6 +5,7 @@ import { UserMultiple, UserFollow, Renew, Umbrella, Hospital, ChartLine, Downloa
 import { getDashboard, type DashboardReport } from "../../api/dashboard";
 import { hierarchyMatcher, percent, summarize, summarizeDemographics } from "./dashboardData";
 import "./DashboardPage.css";
+import { MembershipReport } from "./MembershipReport";
 const empty: DashboardReport = { units: [], metrics: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
 const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -70,6 +71,7 @@ export function FinancialSummary({ premiums, costs, available }: { premiums: num
   </div>;
 }
 export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: HTMLElement | null; canAdminister?: boolean; accountName: string; onNavigate: (section: string) => void }) {
+  const [tab, setTab] = useState("overview");
   const [data, setData] = useState(empty), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [revision, setRevision] = useState(0), [start, setStart] = useState(`${today().slice(0,4)}-01-01`), [end, setEnd] = useState(today());
   const [period, setPeriod] = useState("Current Year");
@@ -117,9 +119,12 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const link = document.createElement("a"); link.href = url; link.download = `cbhi-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
   };
-  const toolbar = (<header className="overview-toolbar"><div><h1>Overview</h1><p>{scopeName}</p></div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{loading ? "Updating…" : error ? "Update failed" : updated ? `Updated ${updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={loading}><Renew size={17} /></button><button className="overview-export" onClick={exportReport} disabled={!available}><Download size={16} />Export</button></div></header>);
+  const toolbar = (<header className="overview-toolbar"><div><h1>{tab === "overview" ? "Overview" : "Membership"}</h1><p>{tab === "overview" ? scopeName : "All assigned organisations"}</p></div><div className="overview-toolbar-actions" hidden={tab !== "overview"}><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{loading ? "Updating…" : error ? "Update failed" : updated ? `Updated ${updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={loading}><Renew size={17} /></button><button className="overview-export" onClick={exportReport} disabled={!available}><Download size={16} />Export</button></div></header>);
   return <div className="dashboard-page performance-dashboard" aria-label={`CBHI overview for ${accountName}`}>
     {toolbarTarget === undefined ? toolbar : toolbarTarget ? createPortal(toolbar,toolbarTarget) : null}
+    <div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : "Membership"}</button>)}</div>
+    {tab === "membership" && <MembershipReport units={data.units} />}
+    <div hidden={tab !== "overview"}>
     <section className="performance-filters" aria-label="Dashboard filters">
       <label>Region<select value={region} onChange={e => changeScope(() => { setRegion(e.target.value); setDistrict(""); setFacility(""); })}><option value="">All assigned regions</option>{regions.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
       <label>District<select value={district} onChange={e => changeScope(() => { setDistrict(e.target.value); setFacility(""); })}><option value="">All assigned districts</option>{districts.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
@@ -142,5 +147,6 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     <section className="overview-bottom">
       <Panel title="Financial performance"><FinancialSummary premiums={totals.premiums} costs={totals.costs} available={available} /></Panel>
     </section>
+    </div>
   </div>;
 }

@@ -6,3 +6,13 @@ export type DashboardReport = { units: OrganisationUnit[]; metrics: DashboardMet
 export function getDashboard(start: string, end: string, signal?: AbortSignal) {
   return getJSON<DashboardReport>(`/api/v1/dashboard?${new URLSearchParams({ start, end })}`, { signal });
 }
+
+export type MembershipRow = {
+  member_id: number; member_number: string; member_name: string; unit_id: number;
+  status: string; enrollment_date: string | null; sex: string; age: number | null;
+  group_name: string; household_id: string; scheme: string; facility_name: string;
+  facility_category: string; facility_type: string; bureau: string;
+};
+export function getMembershipReport(signal?: AbortSignal) {
+  return getJSON<MembershipRow[]>("/api/v1/dashboard/membership", { signal });
+}
