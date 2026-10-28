@@ -12,7 +12,6 @@ export function PremiumPaymentsReport({ units, start, end, scope, revision, repo
   const [rows, setRows] = useState<PremiumPaymentRow[]>([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [updated, setUpdated] = useState<Date | null>(null);
-  const [status, setStatus] = useState("payments");
   const [grouping, setGrouping] = useState<typeof groupingOptions>([]);
   const [page, setPage] = useState(1), [pageSize, setPageSize] = useState(25);
   useEffect(() => {
