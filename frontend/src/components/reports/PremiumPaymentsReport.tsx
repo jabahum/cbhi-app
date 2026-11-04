@@ -22,8 +22,8 @@ export function PremiumPaymentsReport({ units, start, end, scope, revision, repo
     return () => controller.abort();
   }, [start, end, revision]);
   useEffect(() => { onStatusChange({ loading, error, updated }); }, [loading, error, updated, onStatusChange]);
-  useEffect(() => { setPage(1); }, [start, end, scope, revision, status, grouping]);
-  const filtered = useMemo(() => preparePremiumRows(rows, units, scope, status), [rows, units, scope, status]);
+  useEffect(() => { setPage(1); }, [start, end, scope, revision, grouping]);
+  const filtered = useMemo(() => preparePremiumRows(rows, units, scope, ""), [rows, units, scope]);
   const headers = grouping.length ? [...grouping.map(item => [item.id, item.label]), ["members", "Members"], ["payments", "Payments"], ["premium_paid", "Premium paid (UGX)"]] : premiumColumns;
   const records = grouping.length ? aggregatePremiumRows(filtered, grouping.map(item => item.id)) : filtered.map(row => premiumColumns.map(([key]) => row[key]));
   const formatted = records.map(row => row.map((value, index) => premiumValue(headers[index][0], value)));

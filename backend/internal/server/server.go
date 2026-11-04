@@ -41,6 +41,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	handleProtected("GET /api/v1/status", h.Status)
 	handleProtected("GET /api/v1/dashboard", reports.Dashboard)
 	handleProtected("GET /api/v1/dashboard/membership", reports.MembershipReport)
+	handleProtected("GET /api/v1/dashboard/service-utilization", reports.ServiceUtilization)
 	handleProtected("GET /api/v1/dashboard/premium-payments", reports.PremiumPayments)
 	handleProtected("GET /api/v1/administrative-costs", h.ListAdministrativeCosts)
 	handleProtected("POST /api/v1/administrative-costs", h.SaveAdministrativeCost)

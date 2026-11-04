@@ -3,12 +3,12 @@ import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
 
 export const premiumColumns = [
-  ["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"], ["household_id", "Household ID"],
-  ["payment_status", "Premium payment status"], ["premium_paid", "Premium paid (UGX)"],
+  ["household_id", "Household ID"],["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
+  ["payment_status", "Payment status"], ["premium_paid", "Premium paid (UGX)"],
   ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
   ["facility_type", "Level of Care"], /*["facility_category", "Health facility category"]*/
-  ["bureau", "Affiliated bureau"], ["district", "District"], ["region", "Region"], ["date", "Date"],
-  ["cover_period", "Cover period"], ["cover_start", "Cover start"], ["cover_end", "Cover end"], ["payment_method", "Payment method"],
+  ["bureau", "Affiliated Bureau"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
+  ["cover_period", "Cover Period"], ["cover_start", "Cover Start"], ["cover_end", "Cover End"], ["payment_method", "Payment Method"],
 ] as const;
 export type PremiumColumn = typeof premiumColumns[number][0];
 export type PremiumDisplayRow = PremiumPaymentRow & { district: string; region: string };
