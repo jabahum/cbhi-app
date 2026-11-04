@@ -3,13 +3,14 @@ import { GroupMembershipFields, readGroupMembershipCounts } from "../src/compone
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
-import './dashboard.test';
+import './reports/dashboard.test';
+import './reports/premiumPayments.test';
 import './permissions.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/admin/DashboardPage';
+import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/reports/DashboardPage';
 import { AppLayout } from '../src/components/layout/AppLayout';
 import { FormSection, FormNavigation, RegistrationHeader, RegistrationForm, FormActions } from '../src/components/layout/Registration';
 import { ListPage, PageHeading } from '../src/components/layout/ListPage';

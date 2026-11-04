@@ -1,8 +1,10 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"io"
 	"log/slog"
 	"net/http"
@@ -48,4 +50,48 @@ func (h *Handler) CurrentUser(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, principal)
+}
+
+func (h *Handler) ChangePassword(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	var request struct {
+		CurrentPassword string `json:"current_password"`
+		NewPassword     string `json:"new_password"`
+	}
+	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid request body"})
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
+		return
+	}
+	changer, available := h.auth.(interface {
+		ChangePassword(context.Context, model.Principal, string, string) error
+	})
+	if !available {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "password updates are unavailable"})
+		return
+	}
+	err := changer.ChangePassword(r.Context(), principal, request.CurrentPassword, request.NewPassword)
+	if errors.Is(err, service.ErrInvalidPassword) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, service.ErrAuthenticationFailed) {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "current password is incorrect"})
+		return
+	}
+	if err != nil {
+		slog.Error("change password", "error", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "could not change password"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"message": "Password updated successfully."})
 }

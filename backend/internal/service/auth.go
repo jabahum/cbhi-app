@@ -64,3 +64,36 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 func formatUUID(value [16]byte) string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", value[0:4], value[4:6], value[6:8], value[8:10], value[10:16])
 }
+
+var ErrInvalidPassword = errors.New("new password must contain between 8 and 72 bytes and differ from your current password")
+
+func (s *AuthService) ChangePassword(ctx context.Context, principal model.Principal, currentPassword, newPassword string) error {
+	if len(newPassword) < 8 || len(newPassword) > 72 || newPassword == currentPassword {
+		return ErrInvalidPassword
+	}
+	user, err := s.users.FindUserByIdentifier(ctx, principal.Username)
+	if errors.Is(err, repository.ErrInvalidCredentials) {
+		return ErrAuthenticationFailed
+	}
+	if err != nil {
+		return fmt.Errorf("find account: %w", err)
+	}
+	if user.ID != principal.UserID || !user.IsActive || !strings.EqualFold(user.Status, "active") || bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(currentPassword)) != nil {
+		return ErrAuthenticationFailed
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(newPassword), bcrypt.DefaultCost)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	writer, ok := s.users.(interface {
+		ChangePassword(context.Context, int64, string, string, string) error
+	})
+	if !ok {
+		return errors.New("password updates are unavailable")
+	}
+	err = writer.ChangePassword(ctx, user.ID, user.PasswordHash, string(hash), principal.Username)
+	if errors.Is(err, repository.ErrInvalidCredentials) {
+		return ErrAuthenticationFailed
+	}
+	return err
+}

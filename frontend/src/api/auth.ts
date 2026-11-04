@@ -25,3 +25,11 @@ export function login(identifier: string, password: string) {
 export function getCurrentUser() {
   return getJSON<AuthUser>("/api/v1/auth/me");
 }
+
+export function changePassword(currentPassword: string, newPassword: string) {
+  return getJSON<{ message: string }>("/api/v1/auth/password", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
+  });
+}

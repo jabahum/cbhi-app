@@ -67,7 +67,8 @@ func (r *OrganisationRepository) CanAccessUnit(ctx context.Context, userID, unit
 
 // Assigned units and their active descendants. UNION deduplicates overlapping
 // assignments and terminates even if parent links contain a cycle.
-const assignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
+// AssignedOrganisationHierarchy scopes queries to the user’s assigned organisations.
+const AssignedOrganisationHierarchy = `WITH RECURSIVE accessible(id) AS (
  SELECT unit.id FROM user_organization membership
  JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
  WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'

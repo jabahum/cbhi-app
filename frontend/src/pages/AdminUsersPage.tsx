@@ -1,3 +1,4 @@
+import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
@@ -8,8 +9,8 @@ import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from "@carbon/react";
 import {
-  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, FolderOpen, Group, Help, Hospital, Location,
-  Locked, Logout, OverflowMenuVertical, Password, Security,
+  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
+  Locked, OverflowMenuVertical, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -18,7 +19,7 @@ import { ResourceBrowser } from "../components/admin/ResourceBrowser";
 import { listUsers } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
-import { DashboardPage } from "../components/admin/DashboardPage";
+import { DashboardPage } from "../components/reports/DashboardPage";
 import { MemberDashboardPage } from "./MemberDashboardPage";
 
 type UserStatus = "Active" | "Inactive";
@@ -105,9 +106,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [detailTab, setDetailTab] = useState("Overview");
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
-  const [organisationTreeOpen, setOrganisationTreeOpen] = useState(false);
-  const [schemeTreeOpen, setSchemeTreeOpen] = useState(false);
-  const [systemConfigOpen, setSystemConfigOpen] = useState(false);
+  const [resettingPassword, setResettingPassword] = useState(false);
   const [adminRailOpen, setAdminRailOpen] = useState(false);
   const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
   const [systemMenuOpen, setSystemMenuOpen] = useState(true);
@@ -120,8 +119,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const canUpdateUsers = canAdminister;
   const canDisableUsers = canAdminister;
   const canManageRoles = canAdminister;
-  const canManageSystem = true;
-  const canViewAudit = true;
   const accountName = currentUser?.username ?? "Authenticated user";
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
   const primaryRole = roles[0] ?? "No role assigned";
@@ -214,10 +211,12 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
   return (
     <AppLayout
-      modals={canViewUsers ? <>
+      modals={<>
+      {resettingPassword && <AccountPasswordModal onClose={() => setResettingPassword(false)} />}
+      {canViewUsers ? <>
       <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
-</> : null}
+</> : null}</>}
       switcher={      <aside className="system-switcher" aria-label="Systems">
         <button className="system-menu-toggle" aria-label={systemMenuOpen ? "Hide system menu" : "Show system menu"} title={systemMenuOpen ? "Hide system menu" : "Show system menu"} aria-expanded={systemMenuOpen} onClick={() => setSystemMenuOpen((open) => !open)}>{systemMenuOpen ? "«" : "»"}</button>
         <nav>{systems.map((system) => <button key={system.id} className={selectedSystemID === system.id ? "active" : ""} aria-label={`Open ${system.name}`} title={system.description} onClick={() => { setSelectedSystemID(system.id); openSection("Members"); }}>{system.shortCode}</button>)}</nav>
@@ -235,20 +234,25 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 }
       topbar={        <header className={`admin-topbar${activeSection === "Dashboard" && !memberNumber ? " dashboard-topbar" : ""}`}>
           {activeSection === "Dashboard" && !memberNumber && <div className="dashboard-topbar-slot" ref={setDashboardToolbarTarget} />}
-          {activeSection !== "Dashboard" && (<Search id="section-search" labelText={`Search ${activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection}`} placeholder={`Search ${(activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection).toLowerCase()}`} value={sectionQuery} onChange={(event) => setSectionQuery(event.target.value)} size="md" />)}
-          <div className="admin-profile-actions">
-            <button aria-label="Help"><Help size={19} /></button>
-            <div className="admin-avatar">{accountInitials}</div><div className="admin-name"><strong>{accountName}</strong><small>{primaryRole}</small></div>
-            <button aria-label="Sign out" onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}><Logout size={18} /></button>
-          </div>
+          {activeSection !== "Dashboard" && (<Search id="section-search
+          " labelText={`Search ${activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection}`} placeholder={`Search ${(activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection).toLowerCase()}`} value={sectionQuery} onChange={(event) => setSectionQuery(event.target.value)} size="md" />)}
         </header>}
       administration={      <aside className={`admin-utility-rail${adminRailOpen ? " expanded" : ""}`}>
         <button className="utility-rail-toggle" aria-label={adminRailOpen ? "Collapse administration rail" : "Expand administration rail"} aria-expanded={adminRailOpen} onClick={() => setAdminRailOpen((open) => !open)}>{adminRailOpen ? "»" : "«"}</button>
         <nav aria-label="System administration">
+          <button className="utility-rail-account" aria-label={`${accountName}, ${primaryRole}. Account options`} title={`${accountName} · ${primaryRole}`} popoverTarget="account-options">
+            <div className="admin-avatar" aria-hidden="true">{accountInitials}</div>
+            <div className="utility-rail-account-details" hidden={!adminRailOpen}><strong>{accountName}</strong><small>{primaryRole}</small></div>
+          </button>
+          <div id="account-options" popover="auto" className="account-popover" aria-label="Your account">
+            <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><strong>{accountName}</strong><small>{primaryRole}</small></div>
+            <button onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}>Reset password</button>
+            <button onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}>Sign out</button>
+          </div>
+          <hr />
           <small>Admin</small>
           {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (targetSection === "Users") { setActiveSection("Users"); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
-          <hr /><small>System</small>
-          {administrationNavigation.slice(2).filter(({ label }) => label !== "Audit Logs" || canViewAudit).filter(({ label }) => !["System Config", "Operations", "Security", "Integrations"].includes(label) || canManageSystem).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (["Locations", "Operations"].includes(targetSection)) { setActiveSection(targetSection); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
+          <hr />
         </nav>
       </aside>
 }

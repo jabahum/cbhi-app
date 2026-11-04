@@ -1,10 +1,10 @@
-package repository_test
+package reports_test
 
 import (
 	"context"
 	"encoding/json"
 	"github.com/jackc/pgx/v5"
-	"github.com/moh-uganda/cbhi/backend/internal/repository"
+	"github.com/moh-uganda/cbhi/backend/internal/repository/reports"
 	"os"
 	"testing"
 )
@@ -53,14 +53,14 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	hierarchy, err := repository.DashboardHierarchy(ctx, tx, 10)
+	hierarchy, err := reports.DashboardHierarchy(ctx, tx, 10)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(hierarchy) != 3 {
 		t.Fatalf("expected facility and its ancestors only, got %v", hierarchy)
 	}
-	rows, err := repository.Dashboard(ctx, tx, 10, "2026-01-01", "2026-02-28")
+	rows, err := reports.Dashboard(ctx, tx, 10, "2026-01-01", "2026-02-28")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if err := json.Unmarshal(r.Trend, &trend); err != nil || len(trend) != 2 || trend[0].Enrolled != 1 || trend[1].Enrolled != 1 {
 		t.Fatalf("incorrect monthly trend: %s (%v)", r.Trend, err)
 	}
-	rows, err = repository.Dashboard(ctx, tx, 11, "2026-01-01", "2026-02-28")
+	rows, err = reports.Dashboard(ctx, tx, 11, "2026-01-01", "2026-02-28")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -110,8 +110,47 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	if enrolled != 2 {
 		t.Fatalf("overlapping assignments or multiple policies duplicated members: %d", enrolled)
 	}
-	rows, err = repository.Dashboard(ctx, tx, 99, "2026-01-01", "2026-02-28")
+	rows, err = reports.Dashboard(ctx, tx, 99, "2026-01-01", "2026-02-28")
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("unassigned user report: %v %v", rows, err)
 	}
+	// Exercise membership reporting against the same isolated access fixtures.
+	_, err = tx.Exec(ctx, `ALTER TABLE member ADD number text DEFAULT 'M', ADD first_name text DEFAULT 'Test', ADD last_name text DEFAULT 'Member';
+ ALTER TABLE scheme ADD name text DEFAULT 'Scheme', ADD scheme_code text DEFAULT 'SCH';
+ ALTER TABLE policy_member ADD principal_policy_member_id bigint;
+ CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean);
+ CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
+ UPDATE policy_member SET status='inactive' WHERE id=1;
+ UPDATE member SET deceased=TRUE WHERE id=1;`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	membership, err := reports.MembershipReport(ctx, tx, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var members []struct {
+		MemberID  int64  `json:"member_id"`
+		Status    string `json:"status"`
+		Household string `json:"household_id"`
+	}
+	if err := json.Unmarshal(membership, &members); err != nil {
+		t.Fatal(err)
+	}
+	if len(members) != 4 {
+		t.Fatalf("expected two enrollments and two registrations, got %s", membership)
+	}
+	for _, member := range members {
+		if member.MemberID == 2 || member.MemberID == 4 {
+			t.Fatalf("out of scope member: %s", membership)
+		}
+		if member.MemberID == 1 && (member.Status != "Deceased" || member.Household == "") {
+			t.Fatalf("incorrect deceased household: %s", membership)
+		}
+	}
+	membership, err = reports.MembershipReport(ctx, tx, 99)
+	if err != nil || string(membership) != "[]" {
+		t.Fatalf("unassigned membership report: %s %v", membership, err)
+	}
+
 }

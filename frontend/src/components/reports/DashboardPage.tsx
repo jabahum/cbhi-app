@@ -1,10 +1,13 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { ServiceUtilizationReport } from "./ServiceUtilizationReport";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { InlineNotification } from "@carbon/react";
 import { UserMultiple, UserFollow, Renew, Umbrella, Hospital, ChartLine, Download, Information } from "@carbon/icons-react";
-import { getDashboard, type DashboardReport } from "../../api/dashboard";
+import { getDashboard, type DashboardReport } from "../../api/reports/dashboard";
 import { hierarchyMatcher, percent, summarize, summarizeDemographics } from "./dashboardData";
 import "./DashboardPage.css";
+import { PremiumPaymentsReport } from "./PremiumPaymentsReport";
+import { MembershipReport, type MembershipReportHandle, type MembershipReportStatus } from "./MembershipReport";
 const empty: DashboardReport = { units: [], metrics: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
 const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
@@ -70,6 +73,13 @@ export function FinancialSummary({ premiums, costs, available }: { premiums: num
   </div>;
 }
 export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: HTMLElement | null; canAdminister?: boolean; accountName: string; onNavigate: (section: string) => void }) {
+  const utilizationRef = useRef<MembershipReportHandle>(null);
+  const [utilizationStatus, setUtilizationStatus] = useState<MembershipReportStatus>({ loading: true, error: "", updated: null });
+  const premiumsRef = useRef<MembershipReportHandle>(null);
+  const [premiumsStatus, setPremiumsStatus] = useState<MembershipReportStatus>({ loading: true, error: "", updated: null });
+  const membershipRef = useRef<MembershipReportHandle>(null);
+  const [membershipStatus, setMembershipStatus] = useState<MembershipReportStatus>({ loading: true, error: "", updated: null });
+  const [tab, setTab] = useState("overview");
   const [data, setData] = useState(empty), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [revision, setRevision] = useState(0), [start, setStart] = useState(`${today().slice(0,4)}-01-01`), [end, setEnd] = useState(today());
   const [period, setPeriod] = useState("Current Year");
@@ -88,7 +98,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
   const districts = data.units.filter(u => u.hierarchy_level === 3 && (!region || inScope(u.id,Number(region))));
   const facilities = data.units.filter(u => u.hierarchy_level === 6 && (!(district || region) || inScope(u.id,Number(district || region))));
   const implementing = facilities.filter(u => (!facility || u.id === Number(facility)) && scoped.some(row => row.enrolled > 0 && inScope(row.unit_id,u.id)));
-  const scopeName = data.units.find(u => u.id === Number(scope))?.org_unit_name ?? "All assigned organisations";
+  const scopeName = data.units.find(u => u.id === Number(scope))?.org_unit_name ?? "All assigned facilities";
   const monthly = new Map<string,number>(); scoped.forEach(row => row.trend.forEach(p => monthly.set(p.month,(monthly.get(p.month) ?? 0)+p.enrolled)));
   const points = [...monthly].sort(([a],[b]) => a.localeCompare(b));
   const max = Math.max(1,...points.map(([,v]) => v));
@@ -117,7 +127,9 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const link = document.createElement("a"); link.href = url; link.download = `cbhi-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
   };
-  const toolbar = (<header className="overview-toolbar"><div><h1>Overview</h1><p>{scopeName}</p></div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{loading ? "Updating…" : error ? "Update failed" : updated ? `Updated ${updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={loading}><Renew size={17} /></button><button className="overview-export" onClick={exportReport} disabled={!available}><Download size={16} />Export</button></div></header>);
+  const reportStatus = tab === "utilization" ? utilizationStatus : tab === "premiums" ? premiumsStatus : tab === "membership" ? membershipStatus : { loading, error, updated };
+  const navigation = (<div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership", "premiums", "utilization"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : value === "membership" ? "Membership" : value === "premiums" ? "Premiums" : " Utilization"}</button>)}</div>);
+  const toolbar = (<header className="overview-toolbar"><div className="dashboard-header-navigation">{navigation}<p>{scopeName}</p></div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{reportStatus.loading ? "Updating…" : reportStatus.error ? "Update failed" : reportStatus.updated ? `Updated ${reportStatus.updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={reportStatus.loading}><Renew size={17} /></button><button className="overview-export" onClick={() => tab === "utilization" ? utilizationRef.current?.exportCSV() : tab === "premiums" ? premiumsRef.current?.exportCSV() : tab === "membership" ? membershipRef.current?.exportCSV() : exportReport()} disabled={reportStatus.loading || !!reportStatus.error}><Download size={16} />Export</button></div></header>);
   return <div className="dashboard-page performance-dashboard" aria-label={`CBHI overview for ${accountName}`}>
     {toolbarTarget === undefined ? toolbar : toolbarTarget ? createPortal(toolbar,toolbarTarget) : null}
     <section className="performance-filters" aria-label="Dashboard filters">
@@ -127,6 +139,10 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
       <div className="overview-periods" aria-label="Reporting period">{["Current Month","Last Month","Current Quarter","Current Year","Custom"].map(label => <button key={label} className={period===label ? "selected" : ""} aria-pressed={period===label} onClick={() => setPreset(label)}>{label}</button>)}</div>
       {scope && <button className="overview-reset" onClick={() => changeScope(() => { setRegion(""); setDistrict(""); setFacility(""); })}>Reset geography</button>}
     </section>
+    <div hidden={tab !== "utilization"}><ServiceUtilizationReport units={data.units} start={start} end={end} scope={scope} revision={revision} reportRef={utilizationRef} onStatusChange={setUtilizationStatus} /></div>
+    <div hidden={tab !== "membership"}><MembershipReport units={data.units} start={start} end={end} scope={scope} revision={revision} reportRef={membershipRef} onStatusChange={setMembershipStatus} /></div>
+    <div hidden={tab !== "premiums"}><PremiumPaymentsReport units={data.units} start={start} end={end} scope={scope} revision={revision} reportRef={premiumsRef} onStatusChange={setPremiumsStatus} /></div>
+    <div hidden={tab !== "overview"}>
     {error && <div className="performance-error"><InlineNotification kind="error" lowContrast title="Could not load dashboard" subtitle={error} hideCloseButton /><button onClick={() => setRevision(v => v+1)}>Try again</button></div>}
     <section className="performance-stats" aria-label="Performance indicators" aria-busy={loading}>{cards.map(([label,value,definition,note],index) => <IndicatorCard key={label} label={label} value={available ? value : "—"} definition={definition} note={available ? note : "Awaiting dashboard data"} index={index+1} />)}</section>
     <section className="overview-primary">
@@ -142,5 +158,6 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     <section className="overview-bottom">
       <Panel title="Financial performance"><FinancialSummary premiums={totals.premiums} costs={totals.costs} available={available} /></Panel>
     </section>
+    </div>
   </div>;
 }

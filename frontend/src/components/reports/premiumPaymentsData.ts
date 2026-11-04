@@ -1,0 +1,46 @@
+import type { PremiumPaymentRow } from "../../api/reports/premiumPayments";
+import type { OrganisationUnit } from "../../api/users";
+import { hierarchyMatcher } from "./dashboardData";
+
+export const premiumColumns = [
+  ["household_id", "Household ID"],["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
+  ["payment_status", "Payment status"], ["premium_paid", "Premium paid (UGX)"],
+  ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
+  ["facility_type", "Level of Care"], /*["facility_category", "Health facility category"]*/
+  ["bureau", "Affiliated Bureau"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
+  ["cover_period", "Cover Period"], ["cover_start", "Cover Start"], ["cover_end", "Cover End"], ["payment_method", "Payment Method"],
+] as const;
+export type PremiumColumn = typeof premiumColumns[number][0];
+export type PremiumDisplayRow = PremiumPaymentRow & { district: string; region: string };
+export const groupingOptions = premiumColumns.filter(([key]) => !["premium_paid", "cover_start", "cover_end"].includes(key)).map(([id, label]) => ({ id, label }));
+
+export function preparePremiumRows(rows: PremiumPaymentRow[], units: OrganisationUnit[], scope: string, status: string): PremiumDisplayRow[] {
+  const match = hierarchyMatcher(units);
+  const geography = (unitID: number, level: number) => units.find(unit => unit.hierarchy_level === level && match(unitID, unit.id))?.org_unit_name ?? "";
+  return rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && (status === "payments" ? row.household_payment > 0 : !status || row.payment_status === status))
+    .map(row => ({ ...row, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
+      district: geography(row.unit_id, 3), region: geography(row.unit_id, 2) }));
+}
+
+export function aggregatePremiumRows(rows: PremiumDisplayRow[], dimensions: PremiumColumn[]) {
+  const groups = new Map<string, { values: (string | number | null)[]; members: Set<number>; payments: Set<string>; amount: number }>();
+  for (const row of rows) {
+    const values = dimensions.map(key => row[key]);
+    const key = JSON.stringify(values);
+    let group = groups.get(key);
+    if (!group) { group = { values, members: new Set(), payments: new Set(), amount: 0 }; groups.set(key, group); }
+    group.members.add(row.member_id);
+    if (row.payment_id !== null) group.payments.add(`${row.invoice_id}:${row.payment_id}`);
+    group.amount += row.premium_paid;
+  }
+  return [...groups.values()].map(group => [...group.values, group.members.size, group.payments.size, group.amount]);
+}
+
+export function premiumValue(key: string, value: unknown): string {
+  if (value == null || value === "") return "";
+  if (["date", "cover_start", "cover_end"].includes(key)) return String(value).slice(0, 10).split("-").reverse().join("-");
+  if (key === "premium_paid") return Number(value).toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (key === "cover_period") return ({ MONTHLY: "Monthly", QUARTERLY: "Quarterly", SEMI_ANNUALLY: "Semi-annual", ANNUALLY: "Annual" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);
+  if (key === "payment_method") return ({ CASH: "Cash", MOBILE_MONEY: "Mobile Money", BANK_TRANSFER: "Bank transfer", CARD: "Card", CHEQUE: "Cheque" } as Record<string, string>)[String(value).toUpperCase()] ?? String(value);
+  return String(value);
+}

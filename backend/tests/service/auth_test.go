@@ -69,3 +69,47 @@ func TestTokenManagerRejectsTamperedToken(t *testing.T) {
 		t.Fatalf("expected invalid token, got %v", err)
 	}
 }
+
+type passwordRepositoryStub struct {
+	authRepositoryStub
+	savedHash string
+}
+
+func (s *passwordRepositoryStub) ChangePassword(_ context.Context, id int64, previousHash, nextHash, username string) error {
+	if id != s.user.ID || previousHash != s.user.PasswordHash || username != s.user.Username {
+		return errors.New("incorrect account update")
+	}
+	s.savedHash = nextHash
+	return nil
+}
+
+func TestChangePassword(t *testing.T) {
+	for _, tc := range []struct {
+		name, current, next string
+		userID              int64
+		want                error
+	}{
+		{"success", "old-password", "new-password", 7, nil},
+		{"wrong current password", "wrong-password", "new-password", 7, service.ErrAuthenticationFailed},
+		{"different account", "old-password", "new-password", 8, service.ErrAuthenticationFailed},
+		{"short password", "old-password", "short", 7, service.ErrInvalidPassword},
+		{"unchanged password", "old-password", "old-password", 7, service.ErrInvalidPassword},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			hash, _ := bcrypt.GenerateFromPassword([]byte("old-password"), bcrypt.MinCost)
+			repo := &passwordRepositoryStub{authRepositoryStub: authRepositoryStub{user: &model.User{ID: 7, Username: "admin", PasswordHash: string(hash), IsActive: true, Status: "active"}}}
+			auth := service.NewAuthService(repo, nil)
+			err := auth.ChangePassword(context.Background(), model.Principal{UserID: tc.userID, Username: "admin"}, tc.current, tc.next)
+			if !errors.Is(err, tc.want) {
+				t.Fatalf("got %v, want %v", err, tc.want)
+			}
+			if tc.want == nil {
+				if bcrypt.CompareHashAndPassword([]byte(repo.savedHash), []byte(tc.next)) != nil {
+					t.Fatal("new password was not hashed and saved")
+				}
+			} else if repo.savedHash != "" {
+				t.Fatal("password changed after rejected request")
+			}
+		})
+	}
+}
