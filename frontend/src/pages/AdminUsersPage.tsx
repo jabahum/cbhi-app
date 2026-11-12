@@ -62,7 +62,7 @@ const membershipNavigation: NavigationItem[] = [
 ];
 
 const systems = [
-  { id: "cbhi", shortCode: "CB", name: "CBHI", description: "Community Health Insurance", navigation: membershipNavigation },
+  { id: "cbhi", shortCode: "CB", name: "CBHI", description: "Community Health Financing", navigation: membershipNavigation },
 ];
 
 const administrationNavigation: NavigationItem[] = [

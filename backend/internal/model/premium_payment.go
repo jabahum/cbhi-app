@@ -14,13 +14,14 @@ var paymentAmountPattern = regexp.MustCompile(`^\d{1,12}(\.\d{1,2})?$`)
 
 // EnrollmentPayment records money received; audit and status are set by the server.
 type EnrollmentPayment struct {
-	DependantsCovered int         `json:"dependants_covered"`
-	ReceiptNumber     string      `json:"receipt_number"`
-	PaymentReference  string      `json:"payment_reference"`
-	PaymentDate       string      `json:"payment_date"`
-	PaymentAmount     json.Number `json:"payment_amount"`
-	PaymentMethod     string      `json:"payment_method"`
-	PaidBy            string      `json:"paid_by"`
+	TotalAmountPayable json.Number `json:"total_amount_payable"`
+	DependantsCovered  int         `json:"dependants_covered"`
+	ReceiptNumber      string      `json:"receipt_number"`
+	PaymentReference   string      `json:"payment_reference"`
+	PaymentDate        string      `json:"payment_date"`
+	PaymentAmount      json.Number `json:"payment_amount"`
+	PaymentMethod      string      `json:"payment_method"`
+	PaidBy             string      `json:"paid_by"`
 }
 
 func (p *EnrollmentPayment) Validate() error {
@@ -35,7 +36,7 @@ func (p *EnrollmentPayment) Validate() error {
 	if p.DependantsCovered < 0 || p.DependantsCovered > 2147483647 {
 		return ErrInvalidCoveredDependants
 	}
-	if err != nil || p.ReceiptNumber == "" || len(p.ReceiptNumber) > 255 || len(p.PaymentReference) > 255 || p.PaymentMethod == "" || len(p.PaymentMethod) > 100 || p.PaidBy == "" || len(p.PaidBy) > 255 || !paymentAmountPattern.MatchString(p.PaymentAmount.String()) {
+	if !paymentAmountPattern.MatchString(p.TotalAmountPayable.String()) || err != nil || p.ReceiptNumber == "" || len(p.ReceiptNumber) > 255 || len(p.PaymentReference) > 255 || p.PaymentMethod == "" || len(p.PaymentMethod) > 100 || p.PaidBy == "" || len(p.PaidBy) > 255 || !paymentAmountPattern.MatchString(p.PaymentAmount.String()) {
 		return ErrInvalidEnrollmentPayment
 	}
 	return nil

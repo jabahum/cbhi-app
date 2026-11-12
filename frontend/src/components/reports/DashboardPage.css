@@ -127,3 +127,9 @@
 .dashboard-header-navigation .dashboard-report-tabs { overflow-x: auto; }
 .dashboard-header-navigation .dashboard-report-tabs button { white-space: nowrap; }
 @media (max-width: 600px) { .premium-report-controls { grid-template-columns: 1fr; } }
+
+/* Match the member package font family while preserving dashboard typography. */
+.performance-dashboard .overview-dashboard-content,
+.performance-dashboard .overview-dashboard-content * {
+  font-family: "IBM Plex Sans", sans-serif;
+}
