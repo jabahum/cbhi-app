@@ -5,7 +5,7 @@
 .member-registration-form.administrative-cost-form {
   display: block;
   margin-top: 20px;
-  max-width: 680px;
+  max-width: 1000px;
 }
 .administrative-cost-form .member-form-actions {
   position: static;
@@ -21,7 +21,7 @@
   line-height: 1.5;
 }
 .member-section-grid.administrative-cost-fields {
-  grid-template-columns: minmax(0, 180px) minmax(0, 230px);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
 }
 .administrative-cost-history {
@@ -44,6 +44,25 @@
 .administrative-cost-table .cds--data-table th:last-child .cds--table-header-label {
   text-align: right;
 }
+@media (max-width: 1056px) {
+  .member-section-grid.administrative-cost-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
 @media (max-width: 560px) {
   .member-section-grid.administrative-cost-fields { grid-template-columns: 1fr; }
 }
+
+.financial-revenue-entry { border: 1px solid #e0e0e0; padding: 16px; margin-bottom: 16px; }
+.financial-revenue-entry legend { font-size: 13px; padding: 0 6px; }
+
+.financial-records-toolbar { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 12px; }
+.financial-records-toolbar h2 { margin: 0; }
+.financial-record-actions { display: flex; justify-content: flex-end; white-space: nowrap; }
+.financial-cost-modal .cds--modal-container { width: min(1200px, 96vw); max-width: 1200px; }
+.financial-cost-modal .administrative-cost-form { max-width: none; margin-top: 0; }
+
+.administrative-cost-table .cds--data-table { min-width: 1500px; }
+.administrative-cost-table .cds--data-table td { vertical-align: top; }
+.administrative-cost-table .cds--data-table .financial-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+.financial-records-toolbar-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 560px) { .financial-records-toolbar { flex-wrap: wrap; } }

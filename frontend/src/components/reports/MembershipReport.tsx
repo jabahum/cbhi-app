@@ -1,14 +1,16 @@
+import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { DataTableSkeleton, InlineNotification, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { getMembershipReport, type MembershipRow } from "../../api/reports/dashboard";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
 
-const columns: [keyof MembershipRow, string][] = [
+type DisplayRow = MembershipRow & { category: string };
+const columns: [keyof DisplayRow, string][] = [
   ["household_id", "Household ID"], ["member_number", "Member number"],/* ["member_name", "Member name"] */
   ["enrollment_date", "Enrollment date"], ["sex", "Sex"], ["age", "Age"], ["group_name", "Group"],
   ["scheme", "Scheme"], ["facility_name", "Health facility name"],
-  /* ["facility_category", "Health facility category"], */ ["facility_type", "Level of Care"], ["bureau", "Affiliated bureau"], ["status", "Status"]
+  /* ["facility_category", "Health facility category"], */ ["facility_type", "Level of Care"], ["bureau", "Bureau"], ["category", "Category"], ["status", "Status"]
 ];
 function displayEnrollmentDate(value: string | null) {
   if (!value) return "";
@@ -45,7 +47,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
   useEffect(() => { setPage(1); }, [start, end, scope, revision]);
   useEffect(() => { onStatusChange({ loading, error, updated }); }, [loading, error, updated, onStatusChange]);
   const geography = (row: MembershipRow, level: number) => units.find(unit => unit.hierarchy_level === level && match(row.unit_id, unit.id))?.org_unit_name ?? "";
-  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.enrollment_date && row.enrollment_date >= start && row.enrollment_date <= end);
+  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.enrollment_date && row.enrollment_date >= start && row.enrollment_date <= end).map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU }));
   const exportCSV = () => {
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => key === "sex" ? displaySex(row.sex) : key === "enrollment_date" ? displayEnrollmentDate(row.enrollment_date) : row[key]), geography(row, 2), geography(row, 3)]) ];

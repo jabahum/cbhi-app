@@ -42,7 +42,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         <div className="login-brand">
           <img className="login-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" />
           <div>
-            <strong>CBHI</strong>
+            <strong>CBHF</strong>
             <span>Ministry of Health</span>
           </div>
         </div>
@@ -124,7 +124,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <div className="login-help"><Help size={16} /><span>Need help? <Link href="mailto:support@health.go.ug">Contact system support</Link></span></div>
         </div>
 
-        <footer className="login-footer">© 2026 Ministry of Health, Uganda <span>•</span> CBHI Management System</footer>
+        <footer className="login-footer">© 2026 Ministry of Health, Uganda <span>•</span> CBHF Management System</footer>
       </section>
     </main>
   );

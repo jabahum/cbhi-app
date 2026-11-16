@@ -108,3 +108,90 @@ func TestListAdministrativeCosts(t *testing.T) {
 		}
 	}
 }
+
+type financialDeleteStub struct {
+	administrativeCostsStub
+	deleted   bool
+	deleteErr error
+	recordID  int64
+}
+
+func (s *financialDeleteStub) Delete(_ context.Context, userID, id int64) (bool, error) {
+	s.called = true
+	s.userID = userID
+	s.recordID = id
+	return s.deleted, s.deleteErr
+}
+func TestDeleteAdministrativeCost(t *testing.T) {
+	for _, tc := range []struct {
+		name, id               string
+		authenticated, deleted bool
+		err                    error
+		status                 int
+	}{
+		{"success", "12", true, true, nil, 200},
+		{"not accessible", "12", true, false, nil, 404},
+		{"missing", "999", true, false, nil, 404},
+		{"invalid ID", "abc", true, false, nil, 400},
+		{"zero ID", "0", true, false, nil, 400},
+		{"negative ID", "-12", true, false, nil, 400},
+		{"unauthenticated", "12", false, false, nil, 401},
+		{"storage failure", "12", true, false, errors.New("database unavailable"), 500},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			store := &financialDeleteStub{deleted: tc.deleted, deleteErr: tc.err}
+			h := handler.NewWithAdministrativeCosts(store)
+			req := httptest.NewRequest("DELETE", "/api/v1/administrative-costs/"+tc.id, nil)
+			req.SetPathValue("id", tc.id)
+			res := httptest.NewRecorder()
+			if tc.authenticated {
+				req.Header.Set("Authorization", "Bearer test")
+				middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.DeleteAdministrativeCost)).ServeHTTP(res, req)
+			} else {
+				h.DeleteAdministrativeCost(res, req)
+			}
+			if res.Code != tc.status {
+				t.Fatalf("got %d want %d: %s", res.Code, tc.status, res.Body.String())
+			}
+			if store.called && store.userID != 7 {
+				t.Fatal("delete did not use authenticated user")
+			}
+			if tc.status == 200 && (!store.called || store.recordID != 12 || !strings.Contains(res.Body.String(), `"deleted":true`)) {
+				t.Fatal("record was not deleted")
+			}
+			if (tc.status == 400 || tc.status == 401) && store.called {
+				t.Fatal("invalid request reached storage")
+			}
+		})
+	}
+}
+
+type financialSaveStub struct {
+	administrativeCostsStub
+	details *model.FinancialDetails
+}
+
+func (s *financialSaveStub) SaveDetails(_ context.Context, userID int64, month string, amount float64, details *model.FinancialDetails) (*model.AdministrativeCost, error) {
+	s.called = true
+	s.userID = userID
+	s.details = details
+	return &model.AdministrativeCost{ID: 1, Month: month, Amount: amount, Details: details}, nil
+}
+func TestFinancialSaveRequiresNoSchemeOrLocationFields(t *testing.T) {
+	store := &financialSaveStub{}
+	h := handler.NewWithAdministrativeCosts(store)
+	body := `{"month":"2026-01","amount":100,"details":{"period_date":"2026-01-31","utilisation_cost":200,"hr_cost":50,"revenues":[{"type":"Premiums","category":"Financial","source":"Clients","amount":500}]}}`
+	req := httptest.NewRequest("POST", "/api/v1/administrative-costs", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer test")
+	res := httptest.NewRecorder()
+	middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.SaveAdministrativeCost)).ServeHTTP(res, req)
+	if res.Code != 200 {
+		t.Fatalf("financial-only request rejected: %d %s", res.Code, res.Body.String())
+	}
+	if !store.called || store.userID != 7 || store.details == nil {
+		t.Fatal("financial details were not saved for authenticated account")
+	}
+	if store.details.SchemeID != "" || store.details.FacilityName != "" {
+		t.Fatal("request should not need client-supplied scheme or location")
+	}
+}

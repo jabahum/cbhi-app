@@ -1,6 +1,6 @@
-# CBHI
+# CBHF
 
-Community-Based Health Insurance application with a Go API, TypeScript/React frontend, and PostgreSQL database.
+Community-Based Health Financing application with a Go API, TypeScript/React frontend, and PostgreSQL database.
 
 See [the development, production, and release guide](docs/OPERATIONS.md) for the
 complete workflow. Run `make help` for development, database, validation,
@@ -194,3 +194,29 @@ Administrative costs page. Select a month and enter spending in UGX. Saving the
 same month replaces the monthly total for the user's primary active organisation.
 Records are visible within the authenticated user's accessible organisation hierarchy.
 Amounts may be zero and have up to two decimal places; months must be current or past.
+
+## Scheme financial capture
+
+The Administrative costs form captures revenue, reporting date,
+treatment/pharmaceutical utilisation costs, administration costs and HR costs.
+Only the scheme key is resolved on the server from the account’s organisation
+assignment and stored with the financial details; names and locations are mapped
+from existing scheme and organisation records. The scheme and facility form
+section is omitted, including the onboarding date input.
+Revenue entries support Premiums, Copayments, Grants, Subsidies and Donations;
+Financial or In kind; Clients, GoU, USG or a named Other entity. In-kind entries
+require a description and an estimated UGX value.
+
+Apply `backend/migrations/20261112_scheme_financial_capture.sql` after the original
+administrative-cost migration before running this version. Existing rows are
+preserved as legacy records. Records are scoped to the user's organisation;
+saving the same scheme ID, facility name and month replaces that record.
+The assigned organisation must have exactly one current scheme; ambiguous or
+missing assignments produce an error. Saving does not require facility level,
+location names or onboarding dates.
+Editing requires an active direct assignment to the record's organisation.
+
+Use **Add costs** above the Saved financial records table to open the financial
+entry popup. Each row provides **Edit** and **Delete** actions. Saving refreshes
+the row and closes the popup; deleting requires confirmation and is restricted
+to the authenticated user's accessible organisations.

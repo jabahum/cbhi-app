@@ -1,3 +1,4 @@
+import { REPORT_CATEGORY } from "./reportCategory";
 import { CoPaymentsReport } from "./CoPaymentsReport";
 import { ServiceUtilizationReport } from "./ServiceUtilizationReport";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -125,7 +126,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     setStart(dateString(from)); setEnd(dateString(to));
   };
   const exportReport = () => {
-    const rows = [["Indicator","Value","Scope","Period start","Period end"],...cards.map(([label,value]) => [label,value,scopeName,start,end])];
+    const rows = [["Indicator","Value","Scope","Period start","Period end","Category"],...cards.map(([label,value]) => [label,value,scopeName,start,end,REPORT_CATEGORY])];
     const csv = rows.map(row => row.map(value => `"${value.replaceAll('"','""')}"`).join(",")).join("\r\n");
     const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const link = document.createElement("a"); link.href = url; link.download = `cbhi-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
@@ -161,6 +162,7 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
 
     <section className="overview-bottom">
       <Panel title="Financial performance"><FinancialSummary premiums={totals.premiums} costs={totals.costs} available={available} /></Panel>
+
     </section>
     </div>
   </div>;

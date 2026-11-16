@@ -62,7 +62,7 @@ const membershipNavigation: NavigationItem[] = [
 ];
 
 const systems = [
-  { id: "cbhi", shortCode: "CB", name: "CBHI", description: "Community Health Financing", navigation: membershipNavigation },
+  { id: "cbhi", shortCode: "CB", name: "CBHF", description: "Community  Based Health Financing", navigation: membershipNavigation },
 ];
 
 const administrationNavigation: NavigationItem[] = [
@@ -78,15 +78,15 @@ const administrationNavigation: NavigationItem[] = [
 
 const sectionDescriptions: Record<string, string> = {
   Users: "Manage system users and their access",
-  Members: "View enrolled CBHI members and registrations",
+  Members: "View enrolled CBHF members and registrations",
   Groups: "Manage community insurance groups",
   "Administrative costs": "Record monthly administrative spending",
-  Organisations: "View participating CBHI organisations",
+  Organisations: "View participating CBHF organisations",
   Schemes: "Manage insurance schemes under participating organisations",
   Policies: "Create and manage scheme packages",
  Services: "Create services and manage provider costs",
   Locations: "Browse administrative locations",
-  Operations: "Run authenticated CBHI transactions",
+  Operations: "Run authenticated CBHF transactions",
 };
 
 type AdminUsersPageProps = { currentUser: AuthUser | null; initialSection?: string; initialMemberNumber?: string };
@@ -260,7 +260,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
         {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} /></section><aside className="context-panel"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
-            {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHI administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
+            {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>
               <div><h1>Users</h1><p>{sectionDescriptions.Users}</p></div>
               <div className="users-heading-actions">
