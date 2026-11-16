@@ -1,4 +1,5 @@
-import { AdministrativeCosts } from "../src/components/admin/AdministrativeCosts";
+import { financialRecordsCSV } from "../src/components/admin/financialRecordsCSV";
+import { AdministrativeCosts, FinancialCostForm, FinancialRecordRows } from "../src/components/admin/AdministrativeCosts";
 import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
@@ -113,13 +114,60 @@ test('registration and edit forms include group membership fields', () => {
  assert.match(edit,/value="20"/);
 });
 
-test('administrative costs use Carbon controls and shared form sections', () => {
- const html = renderToStaticMarkup(h(AdministrativeCosts));
- for (const text of ['type="month"','name="month"','name="amount"','step="0.01"','Save costs','Saved monthly costs','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+test('administrative cost popup uses Carbon controls and shared form sections', () => {
+ const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
+ for (const text of ['type="month"','name="month"','name="amount"','step="0.01"','Save financial details','Cancel','name="period_date"','name="utilisation_cost"','name="hr_cost"','name="type-0"','name="category-0"','name="source-0"','Add revenue entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+});
+
+test('financial form omits registry information and the entire scheme section', () => {
+ const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
+ for (const key of ['scheme_id','scheme_name','district','region','facility_name','onboard_date']) assert.ok(!html.includes(`name="${key}"`),key);
+ assert.ok(!html.includes('scheme-financial-details'));
+ assert.ok(!html.includes('Scheme and health facility'));
 });
 
 test('administrative costs are reachable from the application navigation', () => {
  const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:null,initialSection:'Administrative costs'}));
  assert.match(html,/Administrative costs/);
- assert.match(html,/administrative-cost-month/);
+ assert.match(html,/Saved financial records/);
+ assert.match(html,/Add costs/);
+ assert.ok(!html.includes('name="month"'));
+});
+
+test('financial cost editor prepopulates saved records', () => {
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',utilisation_cost:200,hr_cost:75,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicine donation'}]}};
+ const html=renderToStaticMarkup(h(FinancialCostForm,{record,onSaved:()=>{},onCancel:()=>{}}));
+ for(const text of ['Edit costs','value="123.45"','value="2026-01-31"','value="200"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
+});
+
+test('financial record rows align multiple revenues without repeating costs or actions', () => {
+ const cost={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',utilisation_cost:200,hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ assert.match(html,/rowspan="2"/i);
+ for(const text of ['123.45','200.00','0.00','Grants','In kind','Other: Partner','500.00','Premiums','Clients','1,000.00']) assert.ok(html.includes(text),text);
+ assert.equal((html.match(/123\.45/g) ?? []).length,1);
+ assert.equal((html.match(/>Edit</g) ?? []).length,1);
+});
+test('legacy financial records display missing costs and revenues without inventing zero amounts', () => {
+ const cost={id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31'};
+ const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ assert.ok(html.includes('Not recorded'));assert.equal((html.match(/0\.00/g) ?? []).length,1);
+});
+
+test('financial CSV preserves revenue entries and counts shared costs once', () => {
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',period_date:'2026-01-31',utilisation_cost:200,hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const csv=financialRecordsCSV([record]);
+ assert.ok(csv.startsWith('\uFEFF"Record ID"'));
+ assert.equal(csv.split('\r\n').length,3);
+ assert.ok(csv.includes('"Facility, ""Central"""'));
+ assert.equal((csv.match(/"123\.45"/g) ?? []).length,1);
+ assert.ok(csv.includes('"200.00","0.00"'));
+ assert.ok(csv.includes('"Grants","In kind","Other","Partner","500.00"'));
+ assert.ok(csv.includes('"","","","Premiums","Financial","Clients","","1000.00"'));
+});
+test('financial CSV handles legacy records and protects formula-like text', () => {
+ const csv=financialRecordsCSV([{id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'=SUM(A1:A2)',updated_at:'2026-01-31'}]);
+ assert.ok(csv.includes('"\'=SUM(A1:A2)"'));
+ assert.ok(csv.includes('"0.00","","","","","","",""'));
+ assert.equal(financialRecordsCSV([]).split('\r\n').length,1);
 });

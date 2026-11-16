@@ -1,10 +1,13 @@
+import { REPORT_CATEGORY } from "./reportCategory";
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { DataTableSkeleton, InlineNotification, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { getServiceUtilizationReport, type ServiceUtilizationRow } from "../../api/reports/serviceUtilization";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
 
-const columns: [keyof ServiceUtilizationRow, string][] = [
+type DisplayRow = ServiceUtilizationRow & { category: string };
+const columns: [keyof DisplayRow, string][] = [
+  ["category", "Category"],
   ["member_number", "Member ID"], ["sex", "Sex"], ["age", "Age"],
   ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
   ["date", "Date"], ["treatment_cost", "Treatment cost (UGX)"], ["diagnosis", "Diagnosis"],
@@ -24,7 +27,7 @@ function displaySex(value: string) {
   }
 }
 
-function displayValue(row: ServiceUtilizationRow, key: keyof ServiceUtilizationRow) {
+function displayValue(row: DisplayRow, key: keyof DisplayRow) {
   if (row[key] == null || row[key] === "") return "Not recorded";
   if (key === "sex") return displaySex(row.sex);
   if (key === "date") return displayServiceDate(row.date);
@@ -52,7 +55,7 @@ export function ServiceUtilizationReport({ units, start, end, scope, revision, r
   useEffect(() => { setPage(1); }, [start, end, scope, revision]);
   useEffect(() => { onStatusChange({ loading, error, updated }); }, [loading, error, updated, onStatusChange]);
   const geography = (row: ServiceUtilizationRow, level: number) => units.find(unit => unit.hierarchy_level === level && match(row.unit_id, unit.id))?.org_unit_name ?? "";
-  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.date && row.date >= start && row.date <= end);
+  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.date && row.date >= start && row.date <= end).map(row => ({ ...row, category: REPORT_CATEGORY }));
   const exportCSV = () => {
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => displayValue(row, key)), geography(row, 2), geography(row, 3)]) ];

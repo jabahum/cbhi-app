@@ -48,8 +48,9 @@ func (h *Handler) SaveAdministrativeCost(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	var request struct {
-		Month  string   `json:"month"`
-		Amount *float64 `json:"amount"`
+		Month   string                  `json:"month"`
+		Amount  *float64                `json:"amount"`
+		Details *model.FinancialDetails `json:"details"`
 	}
 	decoder := json.NewDecoder(r.Body)
 	decoder.DisallowUnknownFields()
@@ -70,8 +71,26 @@ func (h *Handler) SaveAdministrativeCost(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, 400, map[string]string{"error": "Enter an amount between 0 and 999999999999.99 UGX, with at most two decimal places"})
 		return
 	}
-	cost, err := h.administrativeCosts.Save(r.Context(), principal.UserID, request.Month, *request.Amount)
-	if errors.Is(err, repository.ErrAdministrativeCostOrganisation) {
+	if request.Details != nil {
+		if err := validateFinancialDetails(request.Details, request.Month); err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+	}
+	var cost *model.AdministrativeCost
+	if request.Details != nil {
+		store, ok := h.administrativeCosts.(interface {
+			SaveDetails(context.Context, int64, string, float64, *model.FinancialDetails) (*model.AdministrativeCost, error)
+		})
+		if !ok {
+			writeJSON(w, 500, map[string]string{"error": "Financial capture is unavailable"})
+			return
+		}
+		cost, err = store.SaveDetails(r.Context(), principal.UserID, request.Month, *request.Amount, request.Details)
+	} else {
+		cost, err = h.administrativeCosts.Save(r.Context(), principal.UserID, request.Month, *request.Amount)
+	}
+	if errors.Is(err, repository.ErrAdministrativeCostOrganisation) || errors.Is(err, repository.ErrFinancialContext) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
@@ -87,4 +106,82 @@ func administrativeCostPrecision(amount float64) bool {
 	value := strconv.FormatFloat(amount, 'f', -1, 64)
 	point := strings.IndexByte(value, '.')
 	return point < 0 || len(value)-point-1 <= 2
+}
+
+func validateFinancialDetails(d *model.FinancialDetails, month string) error {
+	period, err := time.Parse("2006-01-02", d.PeriodDate)
+	if err != nil || period.Format("2006-01") != month || d.PeriodDate > time.Now().Format("2006-01-02") {
+		return errors.New("Select a valid period date in the reporting month, today or earlier")
+	}
+	if d.RecordID < 0 {
+		return errors.New("Invalid financial record")
+	}
+	validAmount := func(v *float64) bool {
+		return v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0 && *v <= 999999999999.99 && administrativeCostPrecision(*v)
+	}
+	if !validAmount(d.UtilisationCost) || !validAmount(d.HRCost) {
+		return errors.New("Utilisation and HR costs must be non-negative UGX amounts with at most two decimal places")
+	}
+	if len(d.Revenues) == 0 || len(d.Revenues) > 100 {
+		return errors.New("Enter between 1 and 100 revenue entries")
+	}
+	for _, r := range d.Revenues {
+		switch r.Type {
+		case "Premiums", "Copayments", "Grants", "Subsidies", "Donations":
+		default:
+			return errors.New("Select a valid revenue type")
+		}
+		if r.Category != "Financial" && r.Category != "In kind" {
+			return errors.New("Select Financial or In kind")
+		}
+		switch r.Source {
+		case "Clients", "GoU", "USG", "Other":
+		default:
+			return errors.New("Select a valid revenue source")
+		}
+		if r.Source == "Other" && strings.TrimSpace(r.EntityName) == "" {
+			return errors.New("Enter the other revenue source entity name")
+		}
+		if len(r.EntityName) > 250 || len(r.Description) > 2000 {
+			return errors.New("Revenue entity or description is too long")
+		}
+		if !validAmount(r.Amount) {
+			return errors.New("Enter a valid revenue amount or in-kind value in UGX")
+		}
+		if r.Category == "In kind" && strings.TrimSpace(r.Description) == "" {
+			return errors.New("Describe the in-kind contribution")
+		}
+	}
+	return nil
+}
+
+func (h *Handler) DeleteAdministrativeCost(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, 401, map[string]string{"error": "authentication is required"})
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, 400, map[string]string{"error": "Invalid financial record ID"})
+		return
+	}
+	store, ok := h.administrativeCosts.(interface {
+		Delete(context.Context, int64, int64) (bool, error)
+	})
+	if !ok {
+		writeJSON(w, 500, map[string]string{"error": "Financial record deletion is unavailable"})
+		return
+	}
+	deleted, err := store.Delete(r.Context(), principal.UserID, id)
+	if err != nil {
+		slog.Error("delete financial record", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "Could not delete financial record"})
+		return
+	}
+	if !deleted {
+		writeJSON(w, 404, map[string]string{"error": "Financial record not found or not accessible"})
+		return
+	}
+	writeJSON(w, 200, map[string]bool{"deleted": true})
 }

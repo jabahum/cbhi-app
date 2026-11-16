@@ -1,3 +1,4 @@
+import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
 import type { PremiumPaymentRow } from "../../api/reports/premiumPayments";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
@@ -7,18 +8,18 @@ export const premiumColumns = [
   ["payment_status", "Payment status"], ["premium_paid", "Premium paid (UGX)"],
   ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
   ["facility_type", "Level of Care"], /*["facility_category", "Health facility category"]*/
-  ["bureau", "Affiliated Bureau"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
+  ["bureau", "Bureau"], ["category", "Category"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
   ["cover_period", "Cover Period"], ["cover_start", "Cover Start"], ["cover_end", "Cover End"], ["payment_method", "Payment Method"],
 ] as const;
 export type PremiumColumn = typeof premiumColumns[number][0];
-export type PremiumDisplayRow = PremiumPaymentRow & { district: string; region: string };
+export type PremiumDisplayRow = PremiumPaymentRow & { district: string; region: string; category: string };
 export const groupingOptions = premiumColumns.filter(([key]) => !["premium_paid", "cover_start", "cover_end"].includes(key)).map(([id, label]) => ({ id, label }));
 
 export function preparePremiumRows(rows: PremiumPaymentRow[], units: OrganisationUnit[], scope: string, status: string): PremiumDisplayRow[] {
   const match = hierarchyMatcher(units);
   const geography = (unitID: number, level: number) => units.find(unit => unit.hierarchy_level === level && match(unitID, unit.id))?.org_unit_name ?? "";
   return rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && (status === "payments" ? row.household_payment > 0 : !status || row.payment_status === status))
-    .map(row => ({ ...row, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
+    .map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
       district: geography(row.unit_id, 3), region: geography(row.unit_id, 2) }));
 }
 

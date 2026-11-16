@@ -12,7 +12,7 @@ import (
 )
 
 var ErrEnrollmentPremiumUnavailable = errors.New("no active package premium covers the enrollment effective date")
-var ErrEnrollmentOverpayment = errors.New("payment amount cannot exceed the calculated enrollment premium")
+var ErrEnrollmentOverpayment = errors.New("payment amount cannot exceed the total payable")
 var ErrTooManyCoveredDependants = errors.New("dependants to cover cannot exceed the package maximum")
 var ErrDuplicateReceipt = errors.New("receipt number has already been used")
 
@@ -32,25 +32,21 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	var amount string
 	var end time.Time
 	var overpayment bool
-	var maxDependants int
-	err := tx.QueryRow(ctx, `SELECT id, (premium_amount * (1 + $5::bigint))::text,
+	err := tx.QueryRow(ctx, `SELECT id, $5::numeric::text,
  LEAST(( $2::date + CASE UPPER(payment_frequency)
  WHEN 'MONTHLY' THEN INTERVAL '1 month' WHEN 'QUARTERLY' THEN INTERVAL '3 months'
  WHEN 'SEMI_ANNUALLY' THEN INTERVAL '6 months' WHEN 'ANNUALLY' THEN INTERVAL '1 year'
  END - INTERVAL '1 day')::date, expiry_date, $3::date),
- $4::numeric > premium_amount * (1 + $5::bigint), max_dependants
+ $4::numeric > $5::numeric
  FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND UPPER(status)='ACTIVE'
  AND effective_date <= $2::date AND (expiry_date IS NULL OR expiry_date >= $2::date)
  AND UPPER(payment_frequency) IN ('MONTHLY','QUARTERLY','SEMI_ANNUALLY','ANNUALLY')
- ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.DependantsCovered).Scan(&premiumID, &amount, &end, &overpayment, &maxDependants)
+ ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.TotalAmountPayable.String()).Scan(&premiumID, &amount, &end, &overpayment)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrEnrollmentPremiumUnavailable
 	}
 	if err != nil {
 		return fmt.Errorf("resolve enrollment premium: %w", err)
-	}
-	if p.DependantsCovered > maxDependants {
-		return ErrTooManyCoveredDependants
 	}
 	if overpayment {
 		return ErrEnrollmentOverpayment

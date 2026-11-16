@@ -102,7 +102,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     <FormSection id="personal-information" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid">
     <RadioButtonGroup className="member-affiliation-options" legendText="Member affiliation" name="member_affiliation" orientation="horizontal" valueSelected={affiliation} onChange={(value) => setAffiliation(String(value))}>
       <RadioButton id={`${controlPrefix}-affiliation-group`} labelText="Group" value="group" />
-      <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Household" value="household" />
+      <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
     {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
     <TextInput id="member-nationality" name="nationality" labelText="Nationality" defaultValue="Ugandan" required />

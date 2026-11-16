@@ -38,11 +38,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
 
   return (
     <main className="login-page">
-      <section className="login-intro" aria-label="Community Based Health Insurance">
+      <section className="login-intro" aria-label="Community Based Health Financing">
         <div className="login-brand">
           <img className="login-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" />
           <div>
-            <strong>CBHI</strong>
+            <strong>CBHF</strong>
             <span>Ministry of Health</span>
           </div>
         </div>
@@ -51,7 +51,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <p className="intro-kicker">Community health, connected</p>
           <h1>Health services<br />closer to you.</h1>
           <p>
-            A secure platform for community health insurance and better access to care.
+            A secure platform for community health financing and better access to care.
           </p>
           <ul className="login-benefits" aria-label="Platform benefits">
             <li><span><Security size={18} /></span>Secure &amp; reliable</li>
@@ -124,7 +124,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <div className="login-help"><Help size={16} /><span>Need help? <Link href="mailto:support@health.go.ug">Contact system support</Link></span></div>
         </div>
 
-        <footer className="login-footer">© 2026 Ministry of Health, Uganda <span>•</span> CBHI Management System</footer>
+        <footer className="login-footer">© 2026 Ministry of Health, Uganda <span>•</span> CBHF Management System</footer>
       </section>
     </main>
   );

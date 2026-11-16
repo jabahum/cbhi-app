@@ -1,6 +1,9 @@
 import { getJSON } from "./client";
 
+export type RevenueEntry = { type: string; category: string; source: string; entity_name: string; amount: number; description: string };
+export type FinancialDetails = { record_id?: number; scheme_id?: string; scheme_name?: string; district?: string; region?: string; facility_name?: string; period_date: string; onboard_date?: string; utilisation_cost: number; hr_cost: number; revenues: RevenueEntry[] };
 export type AdministrativeCost = {
+  details?: FinancialDetails;
   id: number;
   organisation_unit_id: number;
   organisation_name: string;
@@ -11,9 +14,13 @@ export type AdministrativeCost = {
 export function listAdministrativeCosts() {
   return getJSON<AdministrativeCost[]>("/api/v1/administrative-costs");
 }
-export function saveAdministrativeCost(month: string, amount: number) {
+export function saveAdministrativeCost(month: string, amount: number, details?: FinancialDetails) {
   return getJSON<AdministrativeCost>("/api/v1/administrative-costs", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ month, amount }),
+    body: JSON.stringify({ month, amount, details }),
   });
+}
+
+export function deleteAdministrativeCost(id: number) {
+  return getJSON<{ deleted: boolean }>(`/api/v1/administrative-costs/${id}`, { method: "DELETE" });
 }

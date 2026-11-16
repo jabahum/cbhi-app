@@ -49,7 +49,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	repo := repository.NewPolicyMemberRepository(tx)
 	date := time.Date(2026, 9, 15, 0, 0, 0, 0, time.UTC)
 	payment := func(receipt, amount string) *model.EnrollmentPayment {
-		return &model.EnrollmentPayment{ReceiptNumber: receipt, PaymentDate: "2026-09-15T12:00", PaymentAmount: json.Number(amount), PaymentMethod: "CASH", PaidBy: "Member", PaymentReference: "ref"}
+		return &model.EnrollmentPayment{ReceiptNumber: receipt, PaymentDate: "2026-09-15T12:00", TotalAmountPayable: json.Number("100000"), PaymentAmount: json.Number(amount), PaymentMethod: "CASH", PaidBy: "Member", PaymentReference: "ref"}
 	}
 	enroll := func(member int64, p *model.EnrollmentPayment) (*model.PolicyMember, error) {
 		return repo.Enroll(ctx, &model.PolicyMember{MemberID: member, PolicyID: 1, IsPrincipal: true, EffectiveDate: date, Status: "active", CreatedBy: "authenticated-user", Payment: p})
@@ -125,14 +125,15 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if count != 2 {
 		t.Fatal("failed payments left invoices behind")
 	}
-	// Reuse members from failed attempts to verify count-based billing and stored coverage.
+	// Entered totals are saved independently of package price and dependant count.
 	for _, tc := range []struct {
 		member     int64
 		dependants int
 		amount     string
-	}{{2, 1, "200000"}, {3, 3, "400000"}} {
+	}{{2, 1, "175000"}, {3, 8, "250000"}} {
 		p := payment("count-"+tc.amount, tc.amount)
 		p.DependantsCovered = tc.dependants
+		p.TotalAmountPayable = json.Number(tc.amount)
 		result, err := enroll(tc.member, p)
 		if err != nil {
 			t.Fatal(err)
@@ -146,11 +147,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 			t.Fatalf("incorrect count billing: count=%d response=%d total=%s", stored, result.DependantsCovered, total)
 		}
 	}
-	p := payment("too-many", "600000")
-	p.DependantsCovered = 6
-	if _, err := enroll(4, p); !errors.Is(err, repository.ErrTooManyCoveredDependants) {
-		t.Fatalf("maximum dependants: %v", err)
-	}
+	p := payment("negative-dependants", "100000")
 	p.DependantsCovered = -1
 	if _, err := enroll(4, p); !errors.Is(err, model.ErrInvalidCoveredDependants) {
 		t.Fatalf("negative dependants: %v", err)
@@ -160,9 +157,18 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 
 func TestEnrollmentPaymentValidation(t *testing.T) {
 	for _, amount := range []string{"-1", "1.001", "NaN", "1000000000000", "", "1e3"} {
-		p := &model.EnrollmentPayment{ReceiptNumber: "receipt", PaymentDate: "2026-09-15T12:00", PaymentAmount: json.Number(amount), PaymentMethod: "CASH", PaidBy: "Member"}
+		p := &model.EnrollmentPayment{ReceiptNumber: "receipt", PaymentDate: "2026-09-15T12:00", TotalAmountPayable: json.Number("100000"), PaymentAmount: json.Number(amount), PaymentMethod: "CASH", PaidBy: "Member"}
 		if p.Validate() == nil {
 			t.Fatalf("accepted invalid amount %q", amount)
+		}
+	}
+}
+
+func TestEnrollmentTotalPayableValidation(t *testing.T) {
+	for _, total := range []string{"", "-1", "1.001", "NaN", "1000000000000", "1e3"} {
+		p := &model.EnrollmentPayment{ReceiptNumber: "receipt", PaymentDate: "2026-09-15T12:00", TotalAmountPayable: json.Number(total), PaymentAmount: json.Number("0"), PaymentMethod: "CASH", PaidBy: "Member"}
+		if p.Validate() == nil {
+			t.Fatalf("accepted invalid total %q", total)
 		}
 	}
 }

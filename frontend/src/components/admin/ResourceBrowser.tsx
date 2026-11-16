@@ -28,7 +28,7 @@ const configs: Record<ResourceName, { description: string; columns: [string, str
   Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_number", "Group number"], ["group_name", "Group name"], ["total_members", "Total members"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
   Organisations: { description: "View facilities participating in the CBHI programme.", icon: Group, action: "Add facility", columns: [["code", "Code"], ["name", "Facility"], ["type_name", "Type"], ["phone_number", "Phone"], ["email", "Email"]] },
   Schemes: { description: "Manage insurance schemes under participating facilities.", icon: Plan, action: "Add scheme", columns: [["scheme_code", "Scheme code"], ["name", "Scheme"], ["scheme_type", "Type"], ["organisation_name", "Facility"]] },
-  Policies: { description: "Create and manage packages issued under insurance schemes.", icon: Security, action: "Add package", columns: [["policy_code", "Package code"], ["name", "Package"], ["scheme_name", "Scheme"], ["premium_summary", "Premium (UGX)"], ["dependants_summary", "Maximum dependants"], ["effective_date", "Effective date"]] },
+  Policies: { description: "Create and manage packages issued under insurance schemes.", icon: Security, action: "Add package", columns: [["policy_code", "Package code"], ["name", "Package"], ["scheme_name", "Scheme"], ["premium_summary", "Premium (UGX)"], ["effective_date", "Effective date"]] },
   Locations: { description: "Browse the administrative locations configured for enrolment and reporting.", icon: Location, action: "Location transaction", columns: [["code", "Code"], ["country", "Country"], ["sub_region", "Sub-region"], ["district", "District"], ["village", "Village"]] },
 };
 
@@ -75,7 +75,6 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       request = listPolicies().then((records) => records.map((record) => ({
         ...record,
         premium_summary: record.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured",
-        dependants_summary: record.premiums?.map((premium) => `${premium.max_dependants}${record.premiums!.length > 1 ? ` (${premium.payment_frequency.toLowerCase().replaceAll("_", "-")})` : ""}`).join("; ") || "—",
       })));
     } else {
       request = listResourceLocations(page, 25).then((result) => {
