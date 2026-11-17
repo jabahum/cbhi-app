@@ -37,6 +37,7 @@ export function PremiumPaymentsReport({ units, start, end, scope, revision, repo
   return <section aria-label="Premium payments report">
     {loading ? <div role="status" aria-label="Loading premium payments report"><DataTableSkeleton columnCount={headers.length} rowCount={10} showHeader={false} showToolbar={false} /></div> : error ? <InlineNotification kind="error" title="Could not load premium payments report" subtitle={error} hideCloseButton /> : <>
       <p className="premium-report-summary" role="status">{new Set(filtered.map(row => row.member_id)).size.toLocaleString()} members · {filtered.reduce((total, row) => total + row.premium_paid, 0).toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} UGX paid</p>
+      <p className="overview-detail-note">Premium paid per client = total premium payment ÷ number of clients covered on the household’s package. Each payment is shown separately; grouped amounts show the sum of client allocations.</p>
       <TableContainer className="membership-table-container"><div className="membership-table-scroll" tabIndex={0} role="region" aria-label="Premium payments table, scroll to see all columns">
         <Table size="md" useZebraStyles aria-label="Premium payments report results">
           <TableHead><TableRow>{headers.map(([key, label]) => <TableHeader key={key} scope="col">{label}</TableHeader>)}</TableRow></TableHead>

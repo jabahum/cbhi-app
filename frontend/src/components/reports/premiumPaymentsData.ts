@@ -5,7 +5,7 @@ import { hierarchyMatcher } from "./dashboardData";
 
 export const premiumColumns = [
   ["household_id", "Household ID"],["member_number", "Member ID"], ["age", "Age"], ["sex", "Sex"],
-  ["payment_status", "Payment status"], ["premium_paid", "Premium paid (UGX)"],
+  ["payment_status", "Payment status"], ["premium_paid", "Premium paid per client (UGX)"],
   ["scheme", "Scheme"], ["group_name", "Group"], ["facility_name", "Health facility"],
   ["facility_type", "Level of Care"], /*["facility_category", "Health facility category"]*/
   ["bureau", "Bureau"], ["category", "Category"], ["district", "District"], ["region", "Region"], ["date", "Date of Payment"],
