@@ -116,7 +116,10 @@ test('registration and edit forms include group membership fields', () => {
 
 test('administrative cost popup uses Carbon controls and shared form sections', () => {
  const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
- for (const text of ['type="month"','name="month"','name="amount"','step="0.01"','Save financial details','Cancel','name="period_date"','name="utilisation_cost"','name="hr_cost"','name="type-0"','name="category-0"','name="source-0"','Add revenue entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ for (const text of ['type="month"','name="month"','name="cost-amount-0"','step="0.01"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','name="type-0"','name="category-0"','name="source-0"','Add revenue entry','Add cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ assert.ok(!html.includes('utilisation_cost'));
+ assert.ok(!html.includes('name="period_date"'));
+ for (const type of ['Airtime','Transport','Mobilization']) assert.ok(html.includes(type));
 });
 
 test('financial form omits registry information and the entire scheme section', () => {
@@ -135,16 +138,16 @@ test('administrative costs are reachable from the application navigation', () =>
 });
 
 test('financial cost editor prepopulates saved records', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',utilisation_cost:200,hr_cost:75,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicine donation'}]}};
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',cost_type:"Transport",hr_cost:75,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicine donation'}]}};
  const html=renderToStaticMarkup(h(FinancialCostForm,{record,onSaved:()=>{},onCancel:()=>{}}));
- for(const text of ['Edit costs','value="123.45"','value="2026-01-31"','value="200"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
+ for(const text of ['Edit costs','value="123.45"','value="Transport"','value="75"','value="Partner"','value="500"','value="Medicine donation"']) assert.ok(html.includes(text),text);
 });
 
 test('financial record rows align multiple revenues without repeating costs or actions', () => {
- const cost={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',utilisation_cost:200,hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const cost={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
  const html=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
  assert.match(html,/rowspan="2"/i);
- for(const text of ['123.45','200.00','0.00','Grants','In kind','Other: Partner','500.00','Premiums','Clients','1,000.00']) assert.ok(html.includes(text),text);
+ for(const text of ['123.45','Transport','0.00','Grants','In kind','Other: Partner','500.00','Premiums','Clients','1,000.00']) assert.ok(html.includes(text),text);
  assert.equal((html.match(/123\.45/g) ?? []).length,1);
  assert.equal((html.match(/>Edit</g) ?? []).length,1);
 });
@@ -155,19 +158,41 @@ test('legacy financial records display missing costs and revenues without invent
 });
 
 test('financial CSV preserves revenue entries and counts shared costs once', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',period_date:'2026-01-31',utilisation_cost:200,hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
  const csv=financialRecordsCSV([record]);
  assert.ok(csv.startsWith('\uFEFF"Record ID"'));
  assert.equal(csv.split('\r\n').length,3);
  assert.ok(csv.includes('"Facility, ""Central"""'));
  assert.equal((csv.match(/"123\.45"/g) ?? []).length,1);
- assert.ok(csv.includes('"200.00","0.00"'));
+ assert.ok(csv.includes('"Transport","123.45","0.00"'));
  assert.ok(csv.includes('"Grants","In kind","Other","Partner","500.00"'));
  assert.ok(csv.includes('"","","","Premiums","Financial","Clients","","1000.00"'));
 });
 test('financial CSV handles legacy records and protects formula-like text', () => {
  const csv=financialRecordsCSV([{id:1,month:'2026-01',amount:0,organisation_unit_id:6,organisation_name:'=SUM(A1:A2)',updated_at:'2026-01-31'}]);
  assert.ok(csv.includes('"\'=SUM(A1:A2)"'));
- assert.ok(csv.includes('"0.00","","","","","","",""'));
+ assert.ok(csv.includes('"","0.00","","","","","",""'));
  assert.equal(financialRecordsCSV([]).split('\r\n').length,1);
+});
+
+test('multiple cost entries appear in the editor, table and CSV before their amounts', () => {
+ const cost={id:12,month:'2026-01',amount:70,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{costs:[{type:'Airtime',amount:30},{type:'Transport',amount:40}],hr_cost:0,revenues:[{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:100,description:''}]}};
+ const form=renderToStaticMarkup(h(FinancialCostForm,{record:cost,onSaved:()=>{},onCancel:()=>{}}));
+ for(const text of ['name="cost-type-0"','name="cost-amount-0"','name="cost-type-1"','name="cost-amount-1"','Add cost entry']) assert.ok(form.includes(text),text);
+ assert.ok(form.indexOf('name="cost-type-0"') < form.indexOf('name="cost-amount-0"'));
+ const rows=renderToStaticMarkup(h(FinancialRecordRows,{cost,onEdit:()=>{},onDelete:()=>{}}));
+ for(const text of ['Airtime','30.00','Transport','40.00']) assert.ok(rows.includes(text),text);
+ const csv=financialRecordsCSV([cost]);
+ assert.ok(csv.includes('"Airtime","30.00"')); assert.ok(csv.includes('"Transport","40.00"'));
+ assert.equal((csv.match(/"100.00"/g) ?? []).length,1);
+});
+
+test('revenue options and conditional fields match the selected source and category', () => {
+ const empty=renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
+ for (const removed of ['value="Clients"','value="Copayments"','name="entity-0"','name="description-0"']) assert.ok(!empty.includes(removed),removed);
+ for (const source of ['GoU','USG','Other']) assert.ok(empty.includes(`value="${source}"`));
+ const record={id:1,month:'2026-01',amount:10,organisation_unit_id:6,organisation_name:'Facility',updated_at:'2026-01-31',details:{cost_type:'Airtime',hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:100,description:'Medicines'},{type:'Premiums',category:'Financial',source:'GoU',entity_name:'',amount:200,description:''}]}};
+ const edit=renderToStaticMarkup(h(FinancialCostForm,{record,onSaved:()=>{},onCancel:()=>{}}));
+ assert.ok(edit.includes('name="entity-0"')); assert.ok(edit.includes('name="description-0"'));
+ assert.ok(!edit.includes('name="entity-1"')); assert.ok(!edit.includes('name="description-1"'));
 });

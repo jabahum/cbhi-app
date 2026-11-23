@@ -73,11 +73,16 @@ func (r *AdministrativeCostRepository) SaveDetails(ctx context.Context, userID i
  AND unit.is_current=TRUE AND unit.status='ACTIVE'
  AND ($7::bigint=0 OR EXISTS(SELECT 1 FROM administrative_cost existing WHERE existing.id=$7 AND existing.organisation_unit_id=unit.id AND existing.month=$2::date))
  ORDER BY membership.is_primary DESC, membership.effective_from DESC, membership.id DESC LIMIT 1
- ), saved AS (
+ ), updated AS (
+ UPDATE administrative_cost cost SET amount=$3,details=CASE WHEN $4::jsonb IS NULL THEN NULL ELSE $4::jsonb || jsonb_build_object('period_date',COALESCE(cost.details->>'period_date',to_char(cost.created_at,'YYYY-MM-DD'))) END,updated_by=$1,updated_at=CURRENT_TIMESTAMP
+ FROM organisation WHERE cost.id=$7 AND cost.organisation_unit_id=organisation.id
+ RETURNING cost.id,cost.organisation_unit_id,cost.month,cost.amount,cost.details,cost.updated_at
+ ), inserted AS (
  INSERT INTO administrative_cost(organisation_unit_id,month,amount,created_by,updated_by,details,scheme_key,facility_key)
- SELECT id, $2::date, $3, $1, $1, $4::jsonb, COALESCE((SELECT scheme_key FROM administrative_cost WHERE id=$7),$5), COALESCE((SELECT facility_key FROM administrative_cost WHERE id=$7),$6) FROM organisation
- ON CONFLICT(organisation_unit_id,month,scheme_key,facility_key) DO UPDATE SET amount=EXCLUDED.amount,details=EXCLUDED.details,updated_by=EXCLUDED.updated_by,updated_at=CURRENT_TIMESTAMP
+ SELECT id,$2::date,$3,$1,$1,CASE WHEN $4::jsonb IS NULL THEN NULL ELSE $4::jsonb || jsonb_build_object('period_date',to_char(CURRENT_DATE,'YYYY-MM-DD')) END,$5,$6 FROM organisation WHERE $7::bigint=0
  RETURNING id,organisation_unit_id,month,amount,details,updated_at
+ ), saved AS (
+ SELECT * FROM updated UNION ALL SELECT * FROM inserted
  ) SELECT saved.id,saved.organisation_unit_id,organisation.org_unit_name,to_char(saved.month,'YYYY-MM'),saved.amount,CASE WHEN saved.details IS NULL THEN NULL ELSE saved.details || jsonb_build_object('scheme_name',s.name,'facility_name',organisation.org_unit_name) END,saved.updated_at
  FROM saved JOIN organisation ON organisation.id=saved.organisation_unit_id
  LEFT JOIN scheme s ON s.id::text=COALESCE(saved.details->>'scheme_id','')`, userID, month+"-01", amount, payload, scheme, facility, recordID).Scan(&cost.ID, &cost.OrganisationUnitID, &cost.OrganisationName, &cost.Month, &cost.Amount, &cost.Details, &cost.UpdatedAt)
