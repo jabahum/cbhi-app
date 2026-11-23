@@ -45,7 +45,7 @@ func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, star
  'sex',m.gender,'household_id',i.scheme_code||'-'||lpad(i.principal_policy_member_id::text,6,'0'),
  'household_size',c.household_size,'household_payment',r.amount,
  'premium_paid',r.amount/NULLIF(c.household_size,0),
- 'payment_status',CASE WHEN i.total_amount_payable=0 THEN 'Waived/free'
+ 'payment_status',CASE WHEN UPPER(i.status)='WAIVED' OR i.total_amount_payable=0 THEN 'Waived/free'
  WHEN i.paid_to_date>=i.total_amount_payable THEN 'Paid'
  WHEN i.paid_to_date>0 THEN 'Partial'
  WHEN i.due_date<$3::date THEN 'Overdue' ELSE 'Unpaid' END,
