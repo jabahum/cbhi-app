@@ -180,7 +180,7 @@ func (s *financialSaveStub) SaveDetails(_ context.Context, userID int64, month s
 func TestFinancialSaveRequiresNoSchemeOrLocationFields(t *testing.T) {
 	store := &financialSaveStub{}
 	h := handler.NewWithAdministrativeCosts(store)
-	body := `{"month":"2026-01","amount":100,"details":{"period_date":"2026-01-31","utilisation_cost":200,"hr_cost":50,"revenues":[{"type":"Premiums","category":"Financial","source":"Clients","amount":500}]}}`
+	body := `{"month":"2026-01","amount":100,"details":{"cost_type":"Transport","hr_cost":50,"revenues":[{"type":"Premiums","category":"Financial","source":"GoU","amount":500}]}}`
 	req := httptest.NewRequest("POST", "/api/v1/administrative-costs", strings.NewReader(body))
 	req.Header.Set("Authorization", "Bearer test")
 	res := httptest.NewRecorder()
@@ -193,5 +193,21 @@ func TestFinancialSaveRequiresNoSchemeOrLocationFields(t *testing.T) {
 	}
 	if store.details.SchemeID != "" || store.details.FacilityName != "" {
 		t.Fatal("request should not need client-supplied scheme or location")
+	}
+}
+
+func TestFinancialCostEntriesCalculateTotal(t *testing.T) {
+	store := &financialSaveStub{}
+	h := handler.NewWithAdministrativeCosts(store)
+	body := `{"month":"2026-01","amount":0,"details":{"costs":[{"type":"Airtime","amount":12.34},{"type":"Airtime","amount":56.78}],"hr_cost":0,"revenues":[{"type":"Premiums","category":"Financial","source":"GoU","amount":100}]}}`
+	req := httptest.NewRequest("POST", "/api/v1/administrative-costs", strings.NewReader(body))
+	req.Header.Set("Authorization", "Bearer test")
+	res := httptest.NewRecorder()
+	middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.SaveAdministrativeCost)).ServeHTTP(res, req)
+	if res.Code != 200 || !strings.Contains(res.Body.String(), `"amount":69.12`) {
+		t.Fatalf("incorrect total: %d %s", res.Code, res.Body.String())
+	}
+	if store.details == nil || len(store.details.Costs) != 2 {
+		t.Fatal("cost entries were not saved")
 	}
 }

@@ -77,6 +77,18 @@ func (h *Handler) SaveAdministrativeCost(w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
+	if request.Details != nil && request.Details.Costs != nil {
+		var cents float64
+		for _, entry := range request.Details.Costs {
+			cents += math.Round(*entry.Amount * 100)
+		}
+		total := cents / 100
+		if total > 999999999999.99 {
+			writeJSON(w, 400, map[string]string{"error": "Total administration costs exceed the allowed amount"})
+			return
+		}
+		request.Amount = &total
+	}
 	var cost *model.AdministrativeCost
 	if request.Details != nil {
 		store, ok := h.administrativeCosts.(interface {
@@ -108,26 +120,38 @@ func administrativeCostPrecision(amount float64) bool {
 	return point < 0 || len(value)-point-1 <= 2
 }
 
-func validateFinancialDetails(d *model.FinancialDetails, month string) error {
-	period, err := time.Parse("2006-01-02", d.PeriodDate)
-	if err != nil || period.Format("2006-01") != month || d.PeriodDate > time.Now().Format("2006-01-02") {
-		return errors.New("Select a valid period date in the reporting month, today or earlier")
-	}
+func validateFinancialDetails(d *model.FinancialDetails, _ string) error {
 	if d.RecordID < 0 {
 		return errors.New("Invalid financial record")
 	}
 	validAmount := func(v *float64) bool {
 		return v != nil && !math.IsNaN(*v) && !math.IsInf(*v, 0) && *v >= 0 && *v <= 999999999999.99 && administrativeCostPrecision(*v)
 	}
-	if !validAmount(d.UtilisationCost) || !validAmount(d.HRCost) {
-		return errors.New("Utilisation and HR costs must be non-negative UGX amounts with at most two decimal places")
+	validType := func(value string) bool { return value == "Airtime" || value == "Transport" || value == "Mobilization" }
+	if d.Costs != nil {
+		if len(d.Costs) == 0 || len(d.Costs) > 100 {
+			return errors.New("Enter between 1 and 100 cost entries")
+		}
+		for _, entry := range d.Costs {
+			if !validType(entry.Type) {
+				return errors.New("Select Airtime, Transport or Mobilization as the cost type")
+			}
+			if !validAmount(entry.Amount) {
+				return errors.New("Enter a valid cost amount in UGX with at most two decimal places")
+			}
+		}
+	} else if !validType(d.CostType) {
+		return errors.New("Select Airtime, Transport or Mobilization as the cost type")
+	}
+	if !validAmount(d.HRCost) {
+		return errors.New("HR costs must be non-negative UGX amounts with at most two decimal places")
 	}
 	if len(d.Revenues) == 0 || len(d.Revenues) > 100 {
 		return errors.New("Enter between 1 and 100 revenue entries")
 	}
 	for _, r := range d.Revenues {
 		switch r.Type {
-		case "Premiums", "Copayments", "Grants", "Subsidies", "Donations":
+		case "Premiums", "Grants", "Subsidies", "Donations":
 		default:
 			return errors.New("Select a valid revenue type")
 		}
@@ -135,7 +159,7 @@ func validateFinancialDetails(d *model.FinancialDetails, month string) error {
 			return errors.New("Select Financial or In kind")
 		}
 		switch r.Source {
-		case "Clients", "GoU", "USG", "Other":
+		case "GoU", "USG", "Other":
 		default:
 			return errors.New("Select a valid revenue source")
 		}

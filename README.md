@@ -190,27 +190,34 @@ group members, including people not individually registered in CBHI.
 ## Administrative costs
 
 Apply `backend/migrations/20261020_administrative_costs.sql` once before using the
-Administrative costs page. Select a month and enter spending in UGX. Saving the
-same month replaces the monthly total for the user's primary active organisation.
+Administrative costs page. Select a month and enter spending in UGX for the user's
+primary active organisation. Each new entry is saved separately.
 Records are visible within the authenticated user's accessible organisation hierarchy.
 Amounts may be zero and have up to two decimal places; months must be current or past.
 
 ## Scheme financial capture
 
-The Administrative costs form captures revenue, reporting date,
-treatment/pharmaceutical utilisation costs, administration costs and HR costs.
+The Administrative costs form captures revenue,
+administration costs with a cost type (Airtime, Transport or Mobilization), and HR costs.
 Only the scheme key is resolved on the server from the account’s organisation
 assignment and stored with the financial details; names and locations are mapped
 from existing scheme and organisation records. The scheme and facility form
 section is omitted, including the onboarding date input.
-Revenue entries support Premiums, Copayments, Grants, Subsidies and Donations;
-Financial or In kind; Clients, GoU, USG or a named Other entity. In-kind entries
-require a description and an estimated UGX value.
+Revenue entries support Premiums, Grants, Subsidies and Donations;
+Financial or In kind; GoU, USG or a named Other entity. In-kind entries
+require a description and an estimated UGX value. Entity name is shown only for
+Other sources; contribution description is shown only for In kind categories.
 
 Apply `backend/migrations/20261112_scheme_financial_capture.sql` after the original
 administrative-cost migration before running this version. Existing rows are
-preserved as legacy records. Records are scoped to the user's organisation;
-saving the same scheme ID, facility name and month replaces that record.
+preserved as legacy records. Also apply
+`backend/migrations/20261117_multiple_administrative_costs.sql` before running this
+version. Records are scoped to the user's organisation. Multiple entries, including
+entries of the same cost type, can be saved in one month. Use **Add cost entry**
+to add multiple costs within a record, each with a type followed by its amount.
+The server calculates the administration total from those entries; editing updates only the
+selected record. The database captures the current date automatically as the period
+date for new entries and preserves it when editing. Utilisation costs are no longer captured or exported.
 The assigned organisation must have exactly one current scheme; ambiguous or
 missing assignments produce an error. Saving does not require facility level,
 location names or onboarding dates.
