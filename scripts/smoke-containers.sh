@@ -11,10 +11,10 @@ docker network create "$run_id" >/dev/null
 docker run -d --name "$run_id-db" --network "$run_id" --network-alias database \
   -e POSTGRES_PASSWORD=smoke-only-password postgres:17-alpine >/dev/null
 for attempt in {1..60}; do
-  if docker exec "$run_id-db" pg_isready -U postgres >/dev/null 2>&1; then break; fi
+  if docker exec "$run_id-db" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
   sleep 1
 done
-docker exec "$run_id-db" pg_isready -U postgres
+docker exec "$run_id-db" pg_isready -h 127.0.0.1 -U postgres
 docker run -d --name "$run_id-backend" --network "$run_id" --network-alias backend \
   --read-only --cap-drop ALL --security-opt no-new-privileges --tmpfs /tmp \
   -e APP_ENV=production -e JWT_SECRET=smoke-only-secret-at-least-32-characters \
