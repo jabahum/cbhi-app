@@ -72,13 +72,9 @@ func (s *MemberService) Update(ctx context.Context, member *model.Member) (*mode
 	}
 	updatedBy := strings.TrimSpace(*member.UpdatedBy)
 	member.UpdatedBy = &updatedBy
-	if member.Email != nil && strings.TrimSpace(*member.Email) != "" {
-		email := strings.ToLower(strings.TrimSpace(*member.Email))
-		address, err := mail.ParseAddress(email)
-		if err != nil || address.Address != email {
-			return nil, invalidMemberRegistration("email is invalid")
-		}
-		member.Email = &email
+	member.NationalIDNumber = normalizeOptionalNationalID(member.NationalIDNumber)
+	if err := normalizeMemberEmail(member); err != nil {
+		return nil, err
 	}
 	updater, ok := s.members.(MemberUpdater)
 	if !ok {
@@ -111,10 +107,7 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 	m.LastName = strings.TrimSpace(m.LastName)
 	m.Status = strings.TrimSpace(m.Status)
 	m.CreatedBy = strings.TrimSpace(m.CreatedBy)
-	if m.NationalIDNumber != nil {
-		nationalID := strings.ToUpper(strings.TrimSpace(*m.NationalIDNumber))
-		m.NationalIDNumber = &nationalID
-	}
+	m.NationalIDNumber = normalizeOptionalNationalID(m.NationalIDNumber)
 	m.PrimaryPhoneNumber = normalizeOptionalPhone(m.PrimaryPhoneNumber)
 	m.AlternatePhoneNumber = normalizeOptionalPhone(m.AlternatePhoneNumber)
 	a.Village = trimOptionalString(a.Village)
@@ -145,9 +138,9 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 	case m.CreatedBy == "":
 		return nil, invalidMemberRegistration("created_by is required")
 	case m.PrimaryPhoneNumber != nil && *m.PrimaryPhoneNumber != "" && !ugandaPhonePattern.MatchString(*m.PrimaryPhoneNumber):
-		return nil, invalidMemberRegistration("primary_phone_number must be a valid Ugandan phone number")
+		return nil, fieldError(ErrInvalidMemberRegistration, "primary_phone_number", "primary_phone_number must be a valid Ugandan phone number")
 	case m.AlternatePhoneNumber != nil && *m.AlternatePhoneNumber != "" && !ugandaPhonePattern.MatchString(*m.AlternatePhoneNumber):
-		return nil, invalidMemberRegistration("alternate_phone_number must be a valid Ugandan phone number")
+		return nil, fieldError(ErrInvalidMemberRegistration, "alternate_phone_number", "alternate_phone_number must be a valid Ugandan phone number")
 	case a.AddressTypeCode == "":
 		return nil, invalidMemberRegistration("address_type_code is required")
 	case a.Status == "":
@@ -227,4 +220,26 @@ func normalizeOptionalPhone(value *string) *string {
 	}
 	normalized := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimSpace(*value))
 	return &normalized
+}
+
+func normalizeOptionalNationalID(value *string) *string {
+	if value == nil {
+		return nil
+	}
+	nationalID := strings.ToUpper(strings.TrimSpace(*value))
+	return &nationalID
+}
+
+// normalizeMemberEmail lowercases an optional email and rejects malformed ones.
+func normalizeMemberEmail(member *model.Member) error {
+	if member.Email == nil || strings.TrimSpace(*member.Email) == "" {
+		return nil
+	}
+	email := strings.ToLower(strings.TrimSpace(*member.Email))
+	address, err := mail.ParseAddress(email)
+	if err != nil || address.Address != email {
+		return fieldError(ErrInvalidMemberRegistration, "email", "email is invalid")
+	}
+	member.Email = &email
+	return nil
 }
