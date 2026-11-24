@@ -57,7 +57,7 @@ in the `development_postgres_data` named volume. Its development credentials are
 initialized on the first startup; changing `.env` later does not change database
 roles or passwords inside an existing volume.
 
-**The initial CBHI schema and historical migration SQL are absent from this
+**The initial CBHF schema and historical migration SQL are absent from this
 repository. Obtain the reviewed schema, migrations, required reference data,
 and initial administrator setup from the database maintainer. An empty PostgreSQL
 database passes the connection health check but cannot serve application data.**
@@ -166,7 +166,7 @@ The smoke test creates an isolated temporary PostgreSQL instance, runs the API a
 frontend as non-root users with read-only filesystems, checks database connectivity,
 checks frontend routes, and verifies that an authenticated API endpoint returns
 401 through Nginx. It cleans up its own test containers and network. It does not
-connect to the application's configured database or test the missing CBHI schema.
+connect to the application's configured database or test the missing CBHF schema.
 Tests guarded by `CBHI_INTEGRATION_TESTS` or
 `CBHI_SOFT_DELETE_TEST_DATABASE_URL` need the relevant isolated database fixtures;
 the default unit and smoke tests do not establish production-schema compatibility.
@@ -311,7 +311,7 @@ and rollback to keep its deployment history consistent.
 
 Install Docker with Compose on the production host. If using this checkout's Make
 targets, also install Make; production targets do not require Go or Node.
-Provision the existing CBHI database schema, required migrations, reference data,
+Provision the existing CBHF database schema, required migrations, reference data,
 and initial account. Back up the database and verify a restore before changes.
 Production Compose creates a PostgreSQL instance with a non-superuser
 application role. Follow [PRODUCTION_DATABASE.md](PRODUCTION_DATABASE.md) for first
