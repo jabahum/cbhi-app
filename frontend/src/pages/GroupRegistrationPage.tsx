@@ -147,7 +147,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand-mark">CB</div>
-        <div className="brand-copy"><strong>CBHI</strong><span>Operations portal</span></div>
+        <div className="brand-copy"><strong>CBHF</strong><span>Operations portal</span></div>
         <nav aria-label="Primary navigation">
           <a href="#" className="nav-item"><span>⌂</span>Overview</a>
           <a href="#" className="nav-item"><span>♙</span>Members</a>
@@ -213,7 +213,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               </div>
             </FormSection>
 
-            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHI.">
+            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
               {members.length === 0 ? <div className="empty-members"><div className="people-icon">♙</div><div><strong>No members added yet</strong><p>You can register the group now and add members later.</p></div><button type="button" className="secondary-button" onClick={() => setMembers([emptyMember()])}>+ Add member</button></div> : (
                 <div className="member-list">{members.map((member, index) => <div className="member-row" key={index}>
                   <span className="member-index">{String(index + 1).padStart(2, "0")}</span>
