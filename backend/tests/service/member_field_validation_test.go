@@ -74,3 +74,56 @@ func TestMemberServiceRegisterInvalidPhoneNamesField(t *testing.T) {
 		t.Fatalf("expected primary_phone_number FieldError, got %v", err)
 	}
 }
+
+func TestMemberServiceRegisterPrefixesUgandanPhoneNumbers(t *testing.T) {
+	t.Parallel()
+
+	for input, want := range map[string]string{
+		"0772123456":        "+256772123456",
+		"0772 123-456":      "+256772123456",
+		"256772123456":      "+256772123456",
+		"256 414 123456":    "+256414123456",
+		"+256772123456":     "+256772123456",
+		"+256 (772) 123456": "+256772123456",
+	} {
+		primary, alternate := input, input
+		member, err := service.NewMemberService(&memberRepositoryStub{}).Register(context.Background(), &model.MemberRegistration{
+			Member: model.Member{
+				Number: "MEM-010", FirstName: "Jane", LastName: "Doe", DateOfBirth: time.Now(), Status: "active", CreatedBy: "admin",
+				PrimaryPhoneNumber: &primary, AlternatePhoneNumber: &alternate,
+			},
+			Address: model.MemberAddress{AddressTypeCode: "HOME", Status: "active", EffectiveStartDate: time.Now()},
+		})
+		if err != nil {
+			t.Fatalf("%q: %v", input, err)
+		}
+		if *member.PrimaryPhoneNumber != want || *member.AlternatePhoneNumber != want {
+			t.Fatalf("%q: got %q / %q, want %q", input, *member.PrimaryPhoneNumber, *member.AlternatePhoneNumber, want)
+		}
+	}
+}
+
+func TestMemberServiceUpdatePrefixesUgandanPhoneNumbers(t *testing.T) {
+	t.Parallel()
+
+	repository := &memberUpdaterStub{}
+	member := validMemberUpdate()
+	primary, alternate, legacy := "0772123456", "256392123456", "12345"
+	member.PrimaryPhoneNumber, member.AlternatePhoneNumber = &primary, &alternate
+	if _, err := service.NewMemberService(repository).Update(context.Background(), member); err != nil {
+		t.Fatal(err)
+	}
+	if *repository.updated.PrimaryPhoneNumber != "+256772123456" || *repository.updated.AlternatePhoneNumber != "+256392123456" {
+		t.Fatalf("unexpected phones %q / %q", *repository.updated.PrimaryPhoneNumber, *repository.updated.AlternatePhoneNumber)
+	}
+
+	// A legacy value that is not a Ugandan number is left as stored.
+	member = validMemberUpdate()
+	member.PrimaryPhoneNumber = &legacy
+	if _, err := service.NewMemberService(repository).Update(context.Background(), member); err != nil {
+		t.Fatal(err)
+	}
+	if *repository.updated.PrimaryPhoneNumber != "12345" {
+		t.Fatalf("legacy phone changed to %q", *repository.updated.PrimaryPhoneNumber)
+	}
+}

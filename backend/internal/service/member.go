@@ -73,6 +73,8 @@ func (s *MemberService) Update(ctx context.Context, member *model.Member) (*mode
 	updatedBy := strings.TrimSpace(*member.UpdatedBy)
 	member.UpdatedBy = &updatedBy
 	member.NationalIDNumber = normalizeOptionalNationalID(member.NationalIDNumber)
+	member.PrimaryPhoneNumber = normalizeOptionalPhone(member.PrimaryPhoneNumber)
+	member.AlternatePhoneNumber = normalizeOptionalPhone(member.AlternatePhoneNumber)
 	if err := normalizeMemberEmail(member); err != nil {
 		return nil, err
 	}
@@ -214,11 +216,24 @@ func trimOptionalString(value *string) *string {
 	return &trimmed
 }
 
+var (
+	localUgandaPhone  = regexp.MustCompile(`^0[2-7][0-9]{8}$`)
+	unprefixedUgPhone = regexp.MustCompile(`^256[2-7][0-9]{8}$`)
+)
+
+// normalizeOptionalPhone strips separators and converts Ugandan numbers to
+// E.164: a leading 0 or a bare 256 country code becomes +256.
 func normalizeOptionalPhone(value *string) *string {
 	if value == nil {
 		return nil
 	}
-	normalized := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "").Replace(strings.TrimSpace(*value))
+	normalized := strings.NewReplacer(" ", "", "-", "", "(", "", ")", "", ".", "").Replace(strings.TrimSpace(*value))
+	switch {
+	case localUgandaPhone.MatchString(normalized):
+		normalized = "+256" + normalized[1:]
+	case unprefixedUgPhone.MatchString(normalized):
+		normalized = "+" + normalized
+	}
 	return &normalized
 }
 

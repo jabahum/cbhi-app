@@ -130,3 +130,19 @@ test('contactBlurHandler shows a message when leaving an invalid field', () => {
   contactBlurHandler('email', 'email', setErrors, 'legacy@')({ target: { value: 'legacy@' } });
   assert.deepEqual(errors, {}, 'valid, empty and unchanged stored values show nothing');
 });
+
+test('contactBlurHandler prefixes +256 to valid Ugandan phone numbers', () => {
+  const noErrors = () => assert.fail('valid phone should not set an error');
+  for (const [typed, shown] of [['0772123456', '+256772123456'], ['0772 123 456', '+256772123456'], ['256772123456', '+256772123456'], ['256 414 123456', '+256414123456'], ['+256772123456', '+256772123456']]) {
+    const target = { value: typed };
+    contactBlurHandler('primary_phone_number', 'phone', noErrors)({ target });
+    assert.equal(target.value, shown, typed);
+  }
+  // Invalid numbers and unchanged stored values are left as typed.
+  const invalid = { value: '0772' };
+  contactBlurHandler('primary_phone_number', 'phone', () => undefined)({ target: invalid });
+  assert.equal(invalid.value, '0772');
+  const unchanged = { value: '0772123456' };
+  contactBlurHandler('primary_phone_number', 'phone', noErrors, '0772123456')({ target: unchanged });
+  assert.equal(unchanged.value, '0772123456');
+});

@@ -157,14 +157,16 @@ export function checkRequestBody(body: unknown): { body: unknown; errors: string
 
 /**
  * Returns an onBlur handler that shows a phone/email message under the field
- * as soon as the user leaves it. On edit forms pass the stored value: an
- * unchanged value is not checked, matching checkContactFields.
+ * as soon as the user leaves it. A valid phone number is rewritten in place
+ * to +256… (from a leading 0 or a bare 256). On edit forms pass the stored
+ * value: an unchanged value is not checked, matching checkContactFields.
  */
 export function contactBlurHandler(name: string, kind: "phone" | "email", setErrors: (update: (current: FieldErrors) => FieldErrors) => void, stored?: string | null) {
   return (event: { target: { value: string } }) => {
     const raw = event.target.value.trim();
     if (stored != null && raw === stored.trim()) return;
     const message = kind === "phone" ? validatePhone(raw) : validateEmail(raw);
-    if (message) setErrors((current) => ({ ...current, [name]: message }));
+    if (message) { setErrors((current) => ({ ...current, [name]: message })); return; }
+    if (kind === "phone" && raw) event.target.value = normalizePhone(raw);
   };
 }
