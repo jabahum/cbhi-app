@@ -1,6 +1,7 @@
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
-import { Close, Save, UserFollow } from "@carbon/icons-react";
+import { Location as LocationIcon, Phone, Save, Security, User, UserFollow } from "@carbon/icons-react";
+import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { getMemberRegistrationDetails, listGroups, updateMember } from "../../api/resources";
 import { listLocations } from "../../api/locations";
 import type { GroupRecord, MemberRecord } from "../../api/resources";
@@ -21,6 +22,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
   const [affiliation, setAffiliation] = useState("household");
   const [groupNumber, setGroupNumber] = useState("");
   const [loadingDetails, setLoadingDetails] = useState(true);
+  const [gender, setGender] = useState(member.gender ?? "");
+  const [activeSection, setActiveSection] = useState("edit-personal-information");
 
   useEffect(() => {
     Promise.all([listLocations(), listGroups(), getMemberRegistrationDetails(member.id)]).then(([locationItems, groupItems, details]) => {
@@ -61,13 +64,31 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     finally { setSaving(false); }
   }
 
-  return <div className="group-create-panel member-create-panel member-edit-panel"><header><div><p className="eyebrow">Member management</p><h2>Edit member</h2></div><Button kind="ghost" hasIconOnly iconDescription="Close form" renderIcon={Close} onClick={onClose} /></header><p>Update all details captured during member registration.</p>{error && <InlineNotification kind="error" lowContrast title="Could not update member" subtitle={error} onClose={() => setError("")} />}<nav className="member-edit-nav" aria-label="Edit member sections"><a href="#edit-personal-information">Personal</a><a href="#edit-contact-information">Contact</a><a href="#edit-location-details">Location</a><a href="#edit-account-details">Account</a></nav><form onSubmit={submit}>
-    <section id="edit-personal-information"><h3>Personal information</h3>
+  const steps = [
+    ["edit-personal-information", "Personal information", "Basic details about the member"],
+    ["edit-contact-information", "Contact information", "Phone, email and address"],
+    ["edit-location-details", "Location details", "Member's place of residence"],
+    ["edit-account-details", "Account details", "Status and enrollment"],
+    ["edit-review-confirm", "Review and confirm", "Verify and save"],
+  ];
+
+  return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> Edit member </>} description={<> Update all details captured during member registration. </>} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not update member" subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>
+    <aside className="member-step-rail" aria-label="Edit member sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>If you need assistance updating a member, please contact your system administrator.</p><button type="button">View help guide <span aria-hidden="true">↗</span></button></div></aside>
+    <div className="member-form-sections">
+    <FormSection id="edit-personal-information" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid">
+    <RadioButtonGroup className="member-affiliation-options" legendText="Member affiliation" name="edit_member_affiliation" orientation="horizontal" valueSelected={affiliation} onChange={(value) => setAffiliation(String(value))}>
+      <RadioButton id="edit-affiliation-group" labelText="Group" value="group" />
+      <RadioButton id="edit-affiliation-household" labelText="Individual" value="household" />
+    </RadioButtonGroup>
+    {affiliation === "group" && <Select className="member-group-selection" id="edit-member-group" labelText="Group" value={groupNumber} disabled={loadingDetails} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text={loadingDetails ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
+    <TextInput id="edit-member-nationality" name="nationality" labelText="Nationality" defaultValue={member.nationality ?? "Ugandan"} required />
     <TextInput id="edit-member-nin" name="national_id_number" labelText="National ID number" defaultValue={member.national_id_number ?? ""} />
     <TextInput id="edit-member-first-name" name="first_name" labelText="First name" defaultValue={member.first_name} required />
     <TextInput id="edit-member-last-name" name="last_name" labelText="Last name" defaultValue={member.last_name} required />
-    <Select id="edit-member-gender" name="gender" labelText="Sex" defaultValue={member.gender ?? ""}><SelectItem value="" text="Select sex" /><SelectItem value="female" text="Female" /><SelectItem value="male" text="Male" /></Select>
-    <TextInput id="edit-member-nationality" name="nationality" labelText="Nationality" defaultValue={member.nationality ?? "Ugandan"} required />
+    <RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal" valueSelected={gender} onChange={(value) => setGender(String(value))}>
+      <RadioButton id="edit-gender-female" labelText="Female" value="female" />
+      <RadioButton id="edit-gender-male" labelText="Male" value="male" />
+    </RadioButtonGroup>
     <TextInput id="edit-member-dob" name="date_of_birth" type="date" labelText="Date of birth" defaultValue={member.date_of_birth?.slice(0, 10)} required />
     <TextInput id="edit-member-occupation" name="occupation" labelText="Occupation" defaultValue={member.occupation ?? ""} />
     <Select id="edit-member-education" name="level_of_education" labelText="Level of education" defaultValue={member.level_of_education ?? ""}>
@@ -79,21 +100,20 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       <SelectItem value="Undergraduate" text="Undergraduate" />
       <SelectItem value="Postgraduate" text="Postgraduate" />
     </Select>
-    </section><section id="edit-contact-information"><h3>Contact information</h3>
-    <TextInput id="edit-member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" defaultValue={member.primary_phone_number ?? ""} />
+    </div></FormSection>
+    <FormSection id="edit-contact-information" title={<> Contact information </>} icon={<Phone size={19} />}><div className="member-section-grid">
+    <TextInput id="edit-member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" placeholder="+256 700 000 000" defaultValue={member.primary_phone_number ?? ""} />
     <TextInput id="edit-member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" defaultValue={member.alternate_phone_number ?? ""} />
     <TextInput id="edit-member-email" name="email" type="email" labelText="Email address" defaultValue={member.email ?? ""} />
-    </section><section id="edit-location-details"><h3>Affiliation and location</h3>
-    <RadioButtonGroup legendText="Member affiliation" name="edit_member_affiliation" orientation="horizontal" valueSelected={affiliation} onChange={(value) => setAffiliation(String(value))}><RadioButton id="edit-affiliation-group" labelText="Group" value="group" /><RadioButton id="edit-affiliation-household" labelText="Household" value="household" /></RadioButtonGroup>
-    {affiliation === "group" && <Select id="edit-member-group" labelText="Group" value={groupNumber} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text="Select group" />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
     <Select id="edit-member-address-type" labelText="Address type" value={addressType} onChange={(event) => setAddressType(event.target.value)} required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
-    {levels.slice(1).map((level, index) => { const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const options = optionsFor(level); return <Select key={level} id={`edit-member-${level}`} labelText={label} value={address[level]} disabled={loadingDetails || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={`Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}
-    </section><section id="edit-account-details"><h3>Account details</h3>
+    </div></FormSection>
+    <section className="member-form-section" id="edit-location-details"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><div className="member-section-grid">{levels.slice(1).map((level, index) => { const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const options = optionsFor(level); return <Select key={level} id={`edit-member-${level}`} labelText={label} value={address[level]} disabled={loadingDetails || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingDetails ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>
+    <FormSection id="edit-account-details" title={<> Account details </>} icon={<Security size={19} />}><div className="member-section-grid">
     <Select id="edit-member-status" name="status" labelText="Status" defaultValue={member.status}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select>
     <Checkbox id="edit-member-deceased" labelText="Member is deceased" checked={deceased} onChange={(_, data) => setDeceased(data.checked)} />
     {deceased && <TextInput id="edit-member-date-of-death" name="date_of_death" type="date" labelText="Date of death" defaultValue={member.date_of_death?.slice(0, 10) ?? ""} />}
-    {onEditEnrollment && <Button type="button" kind="tertiary" onClick={onEditEnrollment}>Edit package enrollment</Button>}
-    </section>
-    <footer className="member-edit-actions">{onAddDependant && <Button type="button" kind="tertiary" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="submit" renderIcon={Save} disabled={saving || loadingDetails}>{saving ? "Saving…" : "Save changes"}</Button></footer>
+    {onEditEnrollment && <div className="member-edit-enrollment"><Button type="button" kind="tertiary" size="md" onClick={onEditEnrollment}>Edit package enrollment</Button></div>}
+    </div></FormSection></div>
+    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
   </form></div>;
 }
