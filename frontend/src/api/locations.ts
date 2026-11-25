@@ -9,11 +9,6 @@ export function listLocationPage(page = 1, pageSize = 25, search = "") {
   return getJSON<LocationPage>(`/api/v1/locations?${query}`);
 }
 
-/** Distinct countries from the location table, used for the Nationality options. */
-export function listCountries() {
-  return getJSON<string[]>("/api/v1/locations/countries");
-}
-
 let locationCache: Promise<Location[]> | null = null;
 
 function parseCSVRow(row: string) {

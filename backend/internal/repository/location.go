@@ -296,23 +296,3 @@ func normalizeSearchFilter(value *string) *string {
 	return &normalized
 }
 
-// ListCountries returns the distinct countries of current locations, sorted.
-func (r *LocationRepository) ListCountries(ctx context.Context) ([]string, error) {
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT country FROM location WHERE is_current = TRUE AND country <> '' ORDER BY country`)
-	if err != nil {
-		return nil, fmt.Errorf("list countries: %w", err)
-	}
-	defer rows.Close()
-	countries := []string{}
-	for rows.Next() {
-		var country string
-		if err := rows.Scan(&country); err != nil {
-			return nil, fmt.Errorf("scan country: %w", err)
-		}
-		countries = append(countries, country)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate countries: %w", err)
-	}
-	return countries, nil
-}

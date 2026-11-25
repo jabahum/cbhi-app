@@ -13,7 +13,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
-func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.Server {
+func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationalities []string) *http.Server {
 	h := handler.New(db, tokens)
 	reports := reportHandler.New(db)
 	mux := http.NewServeMux()
@@ -48,7 +48,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager) *http.S
 	handleProtected("POST /api/v1/administrative-costs", h.SaveAdministrativeCost)
 	handleProtected("DELETE /api/v1/administrative-costs/{id}", h.DeleteAdministrativeCost)
 	handleProtected("GET /api/v1/locations", h.ListLocations)
-	handleProtected("GET /api/v1/locations/countries", h.ListCountries)
+	handleProtected("GET /api/v1/nationalities", handler.Nationalities(nationalities))
 	handleSchemeAdmin("POST /api/v1/users", h.CreateUser)
 	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)

@@ -106,38 +106,3 @@ func TestCreateUserDuplicateEmailIsFieldConflict(t *testing.T) {
 	}
 }
 
-type countryListerStub struct {
-	locationListerStub
-	countries []string
-}
-
-func (s countryListerStub) ListCountries(context.Context) ([]string, error) {
-	return s.countries, nil
-}
-
-func TestListCountries(t *testing.T) {
-	t.Parallel()
-
-	h := handler.NewWithLocationLister(countryListerStub{countries: []string{"KENYA", "UGANDA"}})
-	response := httptest.NewRecorder()
-	h.ListCountries(response, httptest.NewRequest(http.MethodGet, "/api/v1/locations/countries", nil))
-
-	if response.Code != http.StatusOK {
-		t.Fatalf("expected status %d, got %d", http.StatusOK, response.Code)
-	}
-	if body := response.Body.String(); body != "[\"KENYA\",\"UGANDA\"]\n" {
-		t.Fatalf("unexpected countries body %q", body)
-	}
-}
-
-func TestListCountriesUnsupportedLister(t *testing.T) {
-	t.Parallel()
-
-	h := handler.NewWithLocationLister(locationListerStub{})
-	response := httptest.NewRecorder()
-	h.ListCountries(response, httptest.NewRequest(http.MethodGet, "/api/v1/locations/countries", nil))
-
-	if response.Code != http.StatusNotImplemented {
-		t.Fatalf("expected status %d, got %d", http.StatusNotImplemented, response.Code)
-	}
-}
