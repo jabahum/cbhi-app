@@ -48,7 +48,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
         </div>
 
         <div className="intro-copy">
-          <p className="intro-kicker">Community health, connected</p>
+          <p className="intro-kicker">COMMUNITY POWERED HEALTHCARE</p>
           <h1>Health services<br />closer to you.</h1>
           <p>
             A secure platform for community health financing and better access to care.
