@@ -198,12 +198,13 @@ Amounts may be zero and have up to two decimal places; months must be current or
 ## Scheme financial capture
 
 The Administrative costs form captures revenue,
-administration costs with a cost type (Airtime, Transport or Mobilization), and HR costs.
+administration costs with a cost type (Airtime, Transport, Mobilization or Other), and HR costs. Selecting Other requires a cost description.
 Only the scheme key is resolved on the server from the account’s organisation
 assignment and stored with the financial details; names and locations are mapped
 from existing scheme and organisation records. The scheme and facility form
 section is omitted, including the onboarding date input.
-Revenue entries support Premiums, Grants, Subsidies and Donations;
+Revenue is optional. Select **Add revenue entry** to record revenue. New revenue entries support Grants, Subsidies and Donations. Existing Premiums
+entries remain editable. Revenue entries support
 Financial or In kind; GoU, USG or a named Other entity. In-kind entries
 require a description and an estimated UGX value. Entity name is shown only for
 Other sources; contribution description is shown only for In kind categories.

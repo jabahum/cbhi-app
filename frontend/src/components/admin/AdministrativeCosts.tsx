@@ -4,9 +4,11 @@ import { Button, InlineNotification, Table, TableBody, TableContainer, TableHead
 import { ChartLine, Save, Add, TrashCan, Download } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, PageHeading } from "../layout/ListPage";
-import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
+import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
 import { downloadFinancialRecordsCSV } from "./financialRecordsCSV";
+
+const addCostsTitle = "Additional Revenue and Costs";
 
 const currentMonth = () => {
   const date = new Date();
@@ -46,12 +48,12 @@ export function AdministrativeCosts({ searchQuery = "" }: { searchQuery?: string
     } catch (cause) { setDeleteError(cause instanceof Error ? cause.message : "Could not delete costs."); }
     finally { setDeleteBusy(false); }
   }
-  const visible = costs.filter(cost => `${formatMonth(cost.month)} ${cost.organisation_name} ${cost.amount} ${cost.details?.scheme_name ?? ""} ${cost.details?.facility_name ?? ""} ${administrativeCostEntries(cost).map(entry => `${entry.type} ${entry.amount}`).join(" ")} ${cost.details?.hr_cost ?? ""} ${(cost.details?.revenues ?? []).map(entry => `${entry.type} ${entry.category} ${entry.source} ${entry.entity_name} ${entry.amount}`).join(" ")}`.toLowerCase().includes(searchQuery.toLowerCase()));
+  const visible = costs.filter(cost => `${formatMonth(cost.month)} ${cost.organisation_name} ${cost.amount} ${cost.details?.scheme_name ?? ""} ${cost.details?.facility_name ?? ""} ${administrativeCostEntries(cost).map(entry => `${administrativeCostTypeLabel(entry)} ${entry.amount}`).join(" ")} ${cost.details?.hr_cost ?? ""} ${(cost.details?.revenues ?? []).map(entry => `${entry.type} ${entry.category} ${entry.source} ${entry.entity_name} ${entry.amount}`).join(" ")}`.toLowerCase().includes(searchQuery.toLowerCase()));
   return <ListPage className="administrative-costs-page">
     <PageHeading><div><p className="eyebrow">Financial records</p><h1>Administrative costs</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
     {notice && <InlineNotification kind="success" title="Financial records updated" subtitle={notice} lowContrast onClose={() => setNotice("")} />}
-    {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : "Add costs"} onClose={() => { if (!busy) setOpen(false); }}>
+    {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}
     {deleting && <Modal open danger size="sm" modalHeading="Delete financial record?" primaryButtonText={deleteBusy ? "Deleting…" : "Delete"} secondaryButtonText="Cancel" primaryButtonDisabled={deleteBusy} preventCloseOnClickOutside onRequestClose={() => { if (!deleteBusy) setDeleting(null); }} onRequestSubmit={() => void remove()}>
@@ -87,7 +89,7 @@ export function FinancialRecordRows({ cost, onEdit, onDelete }: { cost: Administ
       <td rowSpan={entries.length}>{cost.details?.scheme_name ?? "Legacy record"}</td>
       <td rowSpan={entries.length}>{cost.details?.facility_name ?? "—"}</td>
     </>}
-    <td>{costEntries[index]?.type || (costEntries[index] ? "Not recorded" : "—")}</td>
+    <td>{(costEntries[index] && administrativeCostTypeLabel(costEntries[index])) || (costEntries[index] ? "Not recorded" : "—")}</td>
     <td className="financial-amount">{costEntries[index] ? currency(costEntries[index].amount) : "—"}</td>
     {index === 0 && <td rowSpan={entries.length} className="financial-amount">{recordedCurrency(cost.details?.hr_cost)}</td>}
     <td>{entry?.type ?? "Not recorded"}</td>
@@ -102,13 +104,14 @@ export function FinancialRecordRows({ cost, onEdit, onDelete }: { cost: Administ
 }
 
 export function FinancialCostForm({ record: editing = null, onSaved, onCancel, onBusyChange }: { record?: AdministrativeCost | null; onSaved: (cost: AdministrativeCost) => void; onCancel: () => void; onBusyChange?: (busy: boolean) => void }) {
-  const [revenueKeys, setRevenueKeys] = useState<number[]>(editing?.details?.revenues.map((_, i) => i) ?? [0]);
-  const [nextRevenueKey, setNextRevenueKey] = useState(editing?.details?.revenues.length ?? 1);
+  const [revenueKeys, setRevenueKeys] = useState<number[]>(editing?.details?.revenues?.map((_, i) => i) ?? []);
+  const [nextRevenueKey, setNextRevenueKey] = useState(editing?.details?.revenues?.length ?? 0);
   const [categories, setCategories] = useState<Record<number,string>>({});
   const [sources, setSources] = useState<Record<number,string>>({});
   const [month, setMonth] = useState(editing?.month ?? currentMonth());
-  const initialCosts = editing ? administrativeCostEntries(editing) : [{ type: "", amount: undefined }];
+  const initialCosts = editing ? administrativeCostEntries(editing) : [{ type: "", amount: undefined, description: "" }];
   const [costKeys, setCostKeys] = useState(() => initialCosts.map((_, index) => index));
+  const [costTypes, setCostTypes] = useState<Record<number, string>>({});
   const [nextCostKey, setNextCostKey] = useState(initialCosts.length);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -120,7 +123,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
     const value = (key: string) => String(data.get(key) ?? "").trim();
     const details: FinancialDetails = {
       record_id: editing?.id,
-      costs: costKeys.map(key => ({ type: value(`cost-type-${key}`), amount: Number(value(`cost-amount-${key}`)) })), hr_cost: Number(value("hr_cost")),
+      costs: costKeys.map(key => ({ type: value(`cost-type-${key}`), amount: Number(value(`cost-amount-${key}`)), description: value(`cost-description-${key}`) || undefined })), hr_cost: Number(value("hr_cost")),
       revenues: revenueKeys.map(key => ({type:value(`type-${key}`),category:value(`category-${key}`),source:value(`source-${key}`),entity_name:value(`entity-${key}`),amount:Number(value(`revenue-amount-${key}`)),description:value(`description-${key}`)})),
     };
     setSaving(true);
@@ -131,7 +134,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
     finally { setSaving(false); }
   }
   return <div className="member-create-panel financial-cost-panel">
-    <RegistrationHeader eyebrow="Financial records" title={editing ? "Edit costs" : "Add costs"} description="Capture revenue and monthly costs. Amounts are in UGX." busy={saving} onClose={onCancel} />
+    <RegistrationHeader eyebrow="Financial records" title={editing ? "Edit costs" : addCostsTitle} description="Capture revenue and monthly costs. Amounts are in UGX." busy={saving} onClose={onCancel} />
     {error && <InlineNotification kind="error" title="Could not save costs" subtitle={error} lowContrast onClose={() => setError("")} />}
     <RegistrationForm onSubmit={submit} className="administrative-cost-form">
       <FormSection id="administrative-cost-form-section" title="Reporting period and costs" icon={<ChartLine size={19} />}>
@@ -139,31 +142,35 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving || !!editing} />
           {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <TextInput key={key} size="sm" id={key} name={key} type="number" labelText={label} min={0} max={999999999999.99} step="0.01" defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
         </div>
-        {costKeys.map((key, index) => <fieldset key={key} className="financial-revenue-entry"><legend>Cost entry {index + 1}</legend>
-          <div className="member-section-grid administrative-cost-fields">
-            <Select size="sm" id={`cost-type-${key}`} name={`cost-type-${key}`} labelText="Cost type" defaultValue={initialCosts[key]?.type ?? ""} required disabled={saving}>
-              <SelectItem value="" text="Select cost type" disabled />
-              {["Airtime", "Transport", "Mobilization"].map(type => <SelectItem key={type} value={type} text={type} />)}
-            </Select>
-            <TextInput size="sm" id={`cost-amount-${key}`} name={`cost-amount-${key}`} type="number" labelText="Administration cost (UGX)" defaultValue={initialCosts[key]?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving} />
-          </div>
-          <Button kind="ghost" size="sm" type="button" disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
-        </fieldset>)}
+        {costKeys.map(key => {
+          const type = costTypes[key] ?? initialCosts[key]?.type ?? "";
+          return <fieldset key={key} className="financial-revenue-entry"><legend>Administrative costs</legend>
+            <div className="member-section-grid administrative-cost-fields">
+              <Select size="sm" id={`cost-type-${key}`} name={`cost-type-${key}`} labelText="Cost type" value={type} onChange={event => setCostTypes(types => ({ ...types, [key]: event.target.value }))} required disabled={saving}>
+                <SelectItem value="" text="Select cost type" disabled />
+                {["Airtime", "Transport", "Mobilization", "Other"].map(type => <SelectItem key={type} value={type} text={type} />)}
+              </Select>
+              {type === "Other" && <TextInput size="sm" id={`cost-description-${key}`} name={`cost-description-${key}`} labelText="Specify other cost" defaultValue={initialCosts[key]?.description} maxLength={250} required disabled={saving} />}
+              <TextInput size="sm" id={`cost-amount-${key}`} name={`cost-amount-${key}`} type="number" labelText="Administration cost (UGX)" defaultValue={initialCosts[key]?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving} />
+            </div>
+            <Button kind="ghost" size="sm" type="button" disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
+          </fieldset>;
+        })}
         <Button kind="tertiary" size="sm" type="button" disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
-      <FormSection id="financial-revenues" title="Revenue information" icon={<ChartLine size={19} />}>
-        {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues[key];
+      <FormSection id="financial-revenues" title="Revenue information (optional)" icon={<ChartLine size={19} />}>
+        {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues?.[key];
           const source = sources[key] ?? (entry?.source === "Clients" ? "" : entry?.source) ?? "";
           const category = categories[key] ?? entry?.category ?? "Financial";
           return <fieldset key={key} className="financial-revenue-entry"><legend>Revenue entry {index+1}</legend><div className="member-section-grid administrative-cost-fields">
-          <Select size="sm" id={`type-${key}`} name={`type-${key}`} labelText="Revenue type" defaultValue={entry?.type === "Copayments" || entry?.type === "Clients" ? "" : entry?.type ?? "Premiums"} required disabled={saving}><SelectItem value="" text="Select revenue type" disabled />{["Premiums","Grants","Subsidies","Donations"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
+          <Select size="sm" id={`type-${key}`} name={`type-${key}`} labelText="Revenue type" defaultValue={entry?.type === "Copayments" || entry?.type === "Clients" ? "" : entry?.type ?? ""} required disabled={saving}><SelectItem value="" text="Select revenue type" disabled />{entry?.type === "Premiums" && <SelectItem value="Premiums" text="Premiums (existing entry)" />}{["Grants","Subsidies","Donations"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
           <Select size="sm" id={`category-${key}`} name={`category-${key}`} labelText="Revenue category" defaultValue={entry?.category ?? "Financial"} onChange={e=>setCategories(c=>({...c,[key]:e.target.value}))} disabled={saving}>{["Financial","In kind"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
           <Select size="sm" id={`source-${key}`} name={`source-${key}`} labelText="Revenue source" value={source} required onChange={e=>setSources(c=>({...c,[key]:e.target.value}))} disabled={saving}><SelectItem value="" text="Select revenue source" disabled />{["GoU","USG","Other"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
           {source === "Other" && <TextInput size="sm" id={`entity-${key}`} name={`entity-${key}`} labelText="Entity name (required for Other)" defaultValue={entry?.entity_name} maxLength={250} required disabled={saving}/>}
           <TextInput size="sm" id={`revenue-amount-${key}`} name={`revenue-amount-${key}`} type="number" labelText="Amount / in-kind estimated value (UGX)" defaultValue={entry?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving}/>
           {category === "In kind" && <TextInput size="sm" id={`description-${key}`} name={`description-${key}`} labelText="Contribution description (required for In kind)" defaultValue={entry?.description} maxLength={2000} required disabled={saving}/>}
-        </div><Button kind="ghost" size="sm" type="button" disabled={saving || revenueKeys.length===1} onClick={()=>setRevenueKeys(keys=>keys.filter(k=>k!==key))}>Remove revenue entry</Button></fieldset>; })}
+        </div><Button kind="ghost" size="sm" type="button" disabled={saving} onClick={()=>setRevenueKeys(keys=>keys.filter(k=>k!==key))}>Remove revenue entry</Button></fieldset>; })}
         <Button kind="tertiary" size="sm" type="button" disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
       <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save financial details"}</Button></FormActions>
