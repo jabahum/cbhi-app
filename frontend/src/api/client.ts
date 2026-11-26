@@ -1,5 +1,15 @@
 let redirectingToLogin = false;
 
+/** An API error response; `fields` maps request field names to messages when the API names them. */
+export class ApiError extends Error {
+  constructor(message: string, readonly status: number, readonly fields?: Record<string, string>) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
+export const apiErrorFields = (cause: unknown) => (cause instanceof ApiError ? cause.fields : undefined);
+
 export function clearAuthSession() {
   for (const storage of [localStorage, sessionStorage]) {
     storage.removeItem("cbhi_access_token");
@@ -78,9 +88,9 @@ export async function requestJSON<T>(path: string, init?: RequestInit): Promise<
 
   if (!response.ok) {
     const payload = (await response.json().catch(() => null)) as
-      | { error?: string }
+      | { error?: string; fields?: Record<string, string> }
       | null;
-    throw new Error(payload?.error ?? `API returned ${response.status}`);
+    throw new ApiError(payload?.error ?? `API returned ${response.status}`, response.status, payload?.fields);
   }
 
   return { data: await response.json() as T, status: response.status };

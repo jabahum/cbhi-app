@@ -3,6 +3,7 @@ import { Button, InlineNotification, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Checkmark, Code, Renew } from "@carbon/icons-react";
 import { deletableResources } from "../../api/delete";
 import { requestJSON } from "../../api/client";
+import { checkRequestBody } from "../../validation";
 
 type Endpoint = {
   method: "GET" | "POST" | "PUT" | "DELETE";
@@ -79,6 +80,10 @@ export function OperationsConsole({ searchQuery, canAdminister = false }: { sear
       let parsedBody: unknown;
       if (selected.method === "POST" || selected.method === "PUT") {
         try { parsedBody = JSON.parse(body); } catch { throw new Error("The request body is not valid JSON."); }
+        // Same phone, email and National ID rules as the registration forms.
+        const checked = checkRequestBody(parsedBody);
+        if (checked.errors.length > 0) throw new Error(checked.errors.join(" "));
+        parsedBody = checked.body;
       }
       const result = await requestJSON<unknown>(path, selected.method === "POST" || selected.method === "PUT" ? {
         method: selected.method,
