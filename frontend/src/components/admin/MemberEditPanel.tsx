@@ -2,9 +2,10 @@ import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { Location as LocationIcon, Phone, Save, Security, User, UserFollow } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
-import { getMemberRegistrationDetails, listGroups, updateMember } from "../../api/resources";
+import { enrollPolicyMember, getMemberRegistrationDetails, listEnrollmentPolicies, listGroups, listMemberPolicyEnrollments, listPolicyPrincipals, listRelationshipTypes, updateMember, updatePolicyMember } from "../../api/resources";
+import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
 import { listLocations } from "../../api/locations";
-import type { GroupRecord, MemberRecord } from "../../api/resources";
+import type { GroupRecord, MemberRecord, PolicyEnrollmentRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
 import { NationalitySelect, nationalityOption } from "./NationalitySelect";
@@ -15,7 +16,7 @@ const levels = ["country", "sub_region", "district", "county", "subcounty", "par
 type Level = typeof levels[number];
 const today = new Date().toISOString().slice(0, 10);
 
-export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDependant, onEditEnrollment }: { member: MemberRecord; updatedBy: string; onClose: () => void; onUpdated: () => void; onAddDependant?: () => void; onEditEnrollment?: () => void }) {
+export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDependant }: { member: MemberRecord; updatedBy: string; onClose: () => void; onUpdated: () => void; onAddDependant?: () => void }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [deceased, setDeceased] = useState(Boolean(member.deceased));
@@ -38,6 +39,21 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     return { invalid: Boolean(fieldErrors[name]), invalidText: fieldErrors[name], warn: !fieldErrors[name] && Boolean(warning), warnText: warning, onChange: () => clearFieldError(name), onBlur: contactBlurHandler(name, kind, setFieldErrors, member[name] ?? "") };
   };
   const [activeSection, setActiveSection] = useState("edit-personal-information");
+  const [enrollment, setEnrollment] = useState<PolicyEnrollmentRecord | null>(null);
+  const [packages, setPackages] = useState<PolicyRecord[]>([]);
+  const [relationshipTypes, setRelationshipTypes] = useState<RelationshipTypeRecord[]>([]);
+  const [principals, setPrincipals] = useState<PrincipalPolicyMember[]>([]);
+  const [loadingPrincipals, setLoadingPrincipals] = useState(false);
+  const [enrollNow, setEnrollNow] = useState(false);
+  const [principal, setPrincipal] = useState(true);
+  const [selectedPackage, setSelectedPackage] = useState("");
+  const [selectedPrincipal, setSelectedPrincipal] = useState("");
+  const [relationship, setRelationship] = useState("");
+  const [enrollmentStatus, setEnrollmentStatus] = useState("active");
+  const [effectiveDate, setEffectiveDate] = useState(today);
+  const [expiryDate, setExpiryDate] = useState("");
+  const [enrollmentError, setEnrollmentError] = useState("");
+  const selectablePrincipals = principals.filter((item) => item.member_id !== member.id);
 
   useEffect(() => {
     Promise.all([listLocations(), listGroups(), getMemberRegistrationDetails(member.id)]).then(([locationItems, groupItems, details]) => {
@@ -48,13 +64,32 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       }
       if (details.group_assignment?.group_number) { setAffiliation("group"); setGroupNumber(details.group_assignment.group_number); }
     }).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingDetails(false));
+    Promise.all([listMemberPolicyEnrollments(member.id), listEnrollmentPolicies(), listRelationshipTypes()]).then(([enrollments, policyItems, typeItems]) => {
+      setPackages(policyItems); setRelationshipTypes(typeItems);
+      // Prefill from the member's current package: the active enrollment, otherwise the most recent one.
+      const current = enrollments.find((item) => item.status.toLowerCase() === "active") ?? enrollments[0];
+      if (!current) return;
+      setEnrollment(current); setEnrollNow(true); setPrincipal(current.is_principal);
+      setSelectedPackage(String(current.policy_id)); setSelectedPrincipal(current.principal_policy_member_id ? String(current.principal_policy_member_id) : "");
+      setRelationship(current.relationship_type ? String(current.relationship_type) : ""); setEnrollmentStatus(current.status.toLowerCase());
+      setEffectiveDate(current.effective_date.slice(0, 10)); setExpiryDate(current.expiry_date?.slice(0, 10) ?? "");
+      loadPrincipals(current.policy_id);
+    }).catch((cause: Error) => setEnrollmentError(cause.message));
   }, [member.id]);
+
+  function loadPrincipals(policyID: number) {
+    setPrincipals([]);
+    if (policyID <= 0) return;
+    setLoadingPrincipals(true);
+    listPolicyPrincipals(policyID).then(setPrincipals).catch((cause: Error) => setEnrollmentError(cause.message)).finally(() => setLoadingPrincipals(false));
+  }
+  function choosePackage(id: string) { setSelectedPackage(id); setSelectedPrincipal(""); loadPrincipals(Number(id)); }
 
   function optionsFor(level: Level) { const position = levels.indexOf(level); const parents = levels.slice(0, position); if (parents.some((parent) => !address[parent])) return []; return [...new Set(locations.filter((location) => parents.every((parent) => location[parent] === address[parent])).map((location) => location[level]).filter((value): value is string => Boolean(value)))].sort(); }
   function updateAddress(level: Level, value: string) { const position = levels.indexOf(level); setAddress((current) => ({ ...current, ...Object.fromEntries(levels.slice(position + 1).map((child) => [child, ""])), [level]: value })); }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setError("");
+    event.preventDefault(); setError(""); setEnrollmentError("");
     const data = new FormData(event.currentTarget);
     const value = (key: string) => String(data.get(key) ?? "").trim();
     // Only values the user changed are validated, so legacy data never blocks a save.
@@ -66,6 +101,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_death") > today) validationErrors.date_of_death = "Date of death cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_birth") && value("date_of_death") < value("date_of_birth")) validationErrors.date_of_death = "Date of death cannot be before the date of birth.";
+    if (enrollNow && expiryDate && expiryDate < effectiveDate) validationErrors.expiry_date = "End date cannot be before the start date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
     setSaving(true);
@@ -85,6 +121,19 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
         address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: addressType },
         group_assignment: { group_number: affiliation === "group" ? groupNumber : "" },
       });
+      if (enrollNow) {
+        const policyEnrollment = { policy_id: Number(selectedPackage), relationship_type: principal ? null : Number(relationship), principal_policy_member_id: principal ? null : Number(selectedPrincipal), is_principal: principal, effective_date: effectiveDate, expiry_date: expiryDate || null, status: enrollmentStatus };
+        try {
+          if (enrollment) await updatePolicyMember(enrollment.id, { ...policyEnrollment, updated_by: updatedBy });
+          else await enrollPolicyMember({ ...policyEnrollment, ...(principal ? { payment: enrollmentPayment(data) } : {}), member_id: member.id, created_by: updatedBy });
+        } catch (cause) {
+          // Member details are already saved; keep the form open and show the problem in the enrollment section.
+          setEnrollmentError(`Member details were saved, but the package enrollment was not: ${cause instanceof Error ? cause.message : "enrollment failed."}`);
+          setActiveSection("edit-enrollment-details");
+          document.getElementById("edit-enrollment-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
+          return;
+        }
+      }
       onUpdated();
     } catch (cause) { setFieldErrors((current) => ({ ...current, ...apiFieldErrors(apiErrorFields(cause)) })); setError(cause instanceof Error ? cause.message : "Member update failed."); }
     finally { setSaving(false); }
@@ -95,7 +144,8 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     ["edit-personal-information", "Personal information", "Basic details about the member"],
     ["edit-contact-information", "Contact information", "Phone, email and address"],
     ["edit-location-details", "Location details", "Member's place of residence"],
-    ["edit-account-details", "Account details", "Status and enrollment"],
+    ["edit-enrollment-details", "Enrollment details", "Package and coverage"],
+    ["edit-account-details", "Account details", "Status of the member"],
     ["edit-review-confirm", "Review and confirm", "Verify and save"],
   ];
 
@@ -135,12 +185,29 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     <Select id="edit-member-address-type" labelText="Address type" value={addressType} onChange={(event) => setAddressType(event.target.value)} required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
     </div></FormSection>
     <section className="member-form-section" id="edit-location-details"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><div className="member-section-grid">{levels.slice(1).map((level, index) => { const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const options = optionsFor(level); return <Select key={level} id={`edit-member-${level}`} labelText={label} value={address[level]} disabled={loadingDetails || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingDetails ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>
+    <FormSection id="edit-enrollment-details" title="Package enrollment" icon={<Security size={19} />}><div className="member-section-grid">
+      {enrollmentError && <InlineNotification className="member-section-notification" kind="error" lowContrast title="Could not save package enrollment" subtitle={enrollmentError} onClose={() => setEnrollmentError("")} />}
+      <div className="member-enrollment-options">
+        {!enrollment && <Checkbox id="edit-member-enroll" labelText="Enroll on package" checked={enrollNow} onChange={(_, data) => setEnrollNow(data.checked)} />}
+        {enrollNow && <Checkbox id="edit-member-principal" labelText="Principal member" checked={principal} onChange={(_, data) => setPrincipal(data.checked)} />}
+      </div>
+      {enrollNow && <>
+      <div className="member-section-grid enrollment-payment-grid">
+      <Select id="edit-enrollment-package" name="policy_id" labelText="Package" value={selectedPackage} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
+      <TextInput id="edit-enrollment-effective-date" name="effective_date" type="date" labelText="Start date" value={effectiveDate} readOnly required />
+      <TextInput id="edit-enrollment-expiry-date" name="expiry_date" type="date" labelText="End date" value={expiryDate} invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={(event) => { setExpiryDate(event.target.value); clearFieldError("expiry_date"); }} />
+      </div>
+      {!enrollment && principal && <EnrollmentPaymentFields policyID={selectedPackage} payer={`${member.first_name} ${member.last_name}`} />}
+      {!principal && <><Select id="edit-enrollment-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : selectablePrincipals.length ? "Select principal member" : "No principal member enrolled in this package"} />{selectablePrincipals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="edit-enrollment-relationship" name="relationship_type" labelText="Relationship to principal" value={relationship} onChange={(event) => setRelationship(event.target.value)} required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
+      {enrollment && <Select id="edit-enrollment-status" labelText="Enrollment status" value={enrollmentStatus} onChange={(event) => setEnrollmentStatus(event.target.value)} required><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /><SelectItem value="suspended" text="Suspended" /></Select>}
+      {enrollment?.is_principal && <TextInput id="edit-enrollment-dependants" labelText="Dependants covered" value={String(enrollment.dependants_covered ?? 0)} readOnly />}
+      </>}
+    </div></FormSection>
     <FormSection id="edit-account-details" title={<> Account details </>} icon={<Security size={19} />}><div className="member-section-grid">
     <Select id="edit-member-status" name="status" labelText="Status" defaultValue={member.status}><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select>
     <Checkbox id="edit-member-deceased" labelText="Member is deceased" checked={deceased} onChange={(_, data) => setDeceased(data.checked)} />
     {deceased && <TextInput id="edit-member-date-of-death" name="date_of_death" type="date" labelText="Date of death" max={today} defaultValue={member.date_of_death?.slice(0, 10) ?? ""} invalid={Boolean(fieldErrors.date_of_death)} invalidText={fieldErrors.date_of_death} onChange={() => clearFieldError("date_of_death")} />}
-    {onEditEnrollment && <div className="member-edit-enrollment"><Button type="button" kind="tertiary" size="md" onClick={onEditEnrollment}>Edit package enrollment</Button></div>}
     </div></FormSection></div>
-    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
+    <FormActions id="edit-review-confirm">{onAddDependant && <Button type="button" kind="secondary" className="member-add-dependant" renderIcon={UserFollow} onClick={onAddDependant}>Add dependant</Button>}<Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Save} disabled={saving || loadingDetails || (enrollNow && (!selectedPackage || (!principal && (loadingPrincipals || selectablePrincipals.length === 0))))}>{saving ? "Saving…" : "Save changes"}</Button></FormActions>
   </form></div>;
 }
