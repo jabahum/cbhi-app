@@ -543,3 +543,13 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 /* Page-level notes under a list heading use the same size as the heading subtext. */
 .resource-browser > .resource-page-note { margin: 14px 0 0; padding: 8px 12px; color: #6f6963; background: #fff; border: 1px solid #ece4dd; border-left: 3px solid #ed6508; font-size: 11px; line-height: 1.5; }
 .resource-browser > .resource-page-note + .selection-toolbar { margin-top: 10px; }
+/* Every form uses the member registration field style. Smaller pop-up forms get a white surface so the grey fields read clearly. */
+.member-edit-modal .cds--modal-container, .member-registration-modal .cds--modal-container { background: #fff; }
+.member-edit-modal .group-create-panel { background: #fff; }
+.encounter-modal form > label, .encounter-modal .utilization-form-row > label { gap: 4px; color: #302a26; font-size: 9px; font-weight: 600; line-height: 1.3; }
+.encounter-modal select, .encounter-modal input, .encounter-modal textarea { color: #161616; background: #f4f4f4; border: 0; border-bottom: 1px solid #8d8d8d; border-radius: 0; font: 11px "IBM Plex Sans", sans-serif; }
+.encounter-modal select, .encounter-modal input { height: 32px; min-height: 32px; padding: 0 10px; }
+.encounter-modal textarea { min-height: 70px; padding: 8px 10px; }
+.encounter-modal input[readonly] { color: #525252; }
+.encounter-modal select:focus, .encounter-modal input:focus, .encounter-modal textarea:focus { outline: 2px solid #0f62fe; outline-offset: -2px; box-shadow: none; }
+.member-edit-modal .group-create-panel .member-section-grid.enrollment-payment-grid { padding: 0; }
