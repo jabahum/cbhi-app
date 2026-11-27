@@ -171,8 +171,8 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     <RegistrationModal layout="group" open={resource === "Groups" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
       {selectedRow && <GroupEditPanel group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
     </RegistrationModal>
-    <RegistrationModal layout="memberEdit" open={resource === "Members" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="lg">
-      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onAddDependant={() => { setEditing(false); setAddingDependant(true); }} onEditEnrollment={hasEnrollment ? () => { setEditing(false); setEditingEnrollment(true); } : undefined} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
+    <RegistrationModal layout="member" open={resource === "Members" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="lg">
+      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onAddDependant={() => { setEditing(false); setAddingDependant(true); }} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && enrolling && Boolean(selectedRow)} onClose={() => setEnrolling(false)} size="md" aria-label="Enroll member in package">
       {resource === "Members" && enrolling && selectedRow && <PolicyMemberEnrollPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setEnrolling(false)} onEnrolled={() => { setEnrolling(false); setNotice("Member enrolled in package successfully."); load(); }} />}
