@@ -537,3 +537,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-utility-rail nav > small { height: 22px; padding: 0 10px; display: flex; align-items: center; border-bottom: 1px solid #eee5dd; margin-bottom: 4px; }
 @media (max-width: 860px) { .admin-account-details { display: none; }.admin-account-button { padding-right: 6px; }#account-options.account-popover { right: 64px; } }
 .admin-topbar.dashboard-topbar > .admin-account { align-self: flex-start; }
+/* Primary heading buttons: keep the icon after the label instead of overlapping it. */
+.diagram-primary-action.cds--btn .cds--btn__icon, .financial-export-button.cds--btn .cds--btn__icon { position: static; margin-left: 12px; flex: 0 0 auto; }
+.diagram-primary-action.cds--btn, .financial-export-button.cds--btn { padding-right: 16px; }
