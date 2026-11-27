@@ -507,3 +507,5 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .member-action-bar .cds--btn .cds--btn__icon, .member-action-bar .cds--btn .cds--btn__icon path { fill: currentColor; }
 .member-action-bar .cds--btn:hover { color: #d65508; background: #fff2e8; border-color: #efb58c; }
 @media (max-width: 800px) { .member-banner .member-action-bar { padding-left: 18px; } }
+.member-section-notification .cds--inline-notification__title { font-size: 11px; }
+.member-section-notification .cds--inline-notification__subtitle { font-size: 10px; }
