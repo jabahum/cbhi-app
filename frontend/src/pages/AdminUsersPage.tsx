@@ -107,7 +107,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
   const [resettingPassword, setResettingPassword] = useState(false);
-  const [adminRailOpen, setAdminRailOpen] = useState(false);
   const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
   const [systemMenuOpen, setSystemMenuOpen] = useState(true);
   const selectedSystem = systems.find((system) => system.id === selectedSystemID) ?? systems[0];
@@ -228,6 +227,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
         </nav>
+        {administrationNavigation.slice(0, 2).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
+          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
+        </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside>
 
@@ -247,14 +249,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
             </div>
           </div>
         </header>}
-      administration={      <aside className={`admin-utility-rail${adminRailOpen ? " expanded" : ""}`}>
-        <button className="utility-rail-toggle" aria-label={adminRailOpen ? "Collapse administration rail" : "Expand administration rail"} aria-expanded={adminRailOpen} onClick={() => setAdminRailOpen((open) => !open)}>{adminRailOpen ? "»" : "«"}</button>
-        <nav aria-label="System administration">
-          <small>Administration</small>
-          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (targetSection === "Users") { setActiveSection("Users"); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
-        </nav>
-      </aside>
-}
     >
 
         {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
