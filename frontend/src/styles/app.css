@@ -487,3 +487,9 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .table-search .cds--search-close::before { display: none; }
 .users-heading-actions .table-search, .financial-records-toolbar-actions .table-search { box-sizing: border-box; margin: 0; }
 .table-search .cds--search-magnifier { border: 0; }
+/* Selection toolbars: "Select all" text centred on its checkbox; actions wrap instead of overflowing. */
+.selection-toolbar { flex-wrap: wrap; row-gap: 4px; overflow: visible; }
+.selection-toolbar .cds--checkbox-wrapper { display: flex; align-items: center; margin: 0; }
+.selection-toolbar .cds--checkbox-label { min-height: 22px; align-items: flex-start; }
+.selection-toolbar .cds--checkbox-label-text { padding-block: 0; line-height: 22px; font-size: 10px; font-weight: 600; }
+.selection-toolbar > strong, .selection-toolbar > span { display: inline-flex; align-items: center; min-height: 22px; line-height: 22px; font-size: 10px; }
