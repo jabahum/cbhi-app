@@ -564,3 +564,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 #account-options.account-popover { width: 220px; padding: 4px; }
 #account-options .account-popover-profile { gap: 8px; padding: 6px 8px 8px; margin-bottom: 2px; }
 #account-options button { height: 32px; padding: 0 8px; gap: 8px; }
+/* Entity forms without a section menu (Register scheme, Create package) start straight at their first section. */
+.member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) { grid-template-rows: minmax(0, 1fr) 52px; }
+.member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) .member-form-sections { grid-row: 1; }
+.member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) .member-form-actions { grid-row: 2; }
