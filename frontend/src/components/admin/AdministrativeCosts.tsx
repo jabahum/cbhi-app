@@ -155,6 +155,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
     <RegistrationHeader eyebrow="Financial records" title={editing ? "Edit costs" : addCostsTitle} description="Capture revenue and monthly costs. Amounts are in UGX." busy={saving} onClose={onCancel} />
     {error && <InlineNotification kind="error" title="Could not save costs" subtitle={error} lowContrast onClose={() => setError("")} />}
     <RegistrationForm onSubmit={submit} className="administrative-cost-form">
+      <div className="member-form-sections">
       <FormSection id="administrative-cost-form-section" title="Reporting period and costs" icon={<ChartLine size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving || !!editing} />
@@ -171,10 +172,10 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
               {type === "Other" && <TextInput size="sm" id={`cost-description-${key}`} name={`cost-description-${key}`} labelText="Specify other cost" defaultValue={initialCosts[key]?.description} maxLength={250} required disabled={saving} />}
               <TextInput size="sm" id={`cost-amount-${key}`} name={`cost-amount-${key}`} type="number" labelText="Administration cost (UGX)" defaultValue={initialCosts[key]?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving} />
             </div>
-            <Button kind="ghost" size="sm" type="button" disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
+            <Button className="financial-entry-remove" kind="danger--ghost" size="sm" type="button" renderIcon={TrashCan} disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
           </fieldset>;
         })}
-        <Button kind="tertiary" size="sm" type="button" disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add cost entry</Button>
+        <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
       <FormSection id="financial-revenues" title="Revenue information (optional)" icon={<ChartLine size={19} />}>
@@ -188,9 +189,11 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
           {source === "Other" && <TextInput size="sm" id={`entity-${key}`} name={`entity-${key}`} labelText="Entity name (required for Other)" defaultValue={entry?.entity_name} maxLength={250} required disabled={saving}/>}
           <TextInput size="sm" id={`revenue-amount-${key}`} name={`revenue-amount-${key}`} type="number" labelText="Amount / in-kind estimated value (UGX)" defaultValue={entry?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving}/>
           {category === "In kind" && <TextInput size="sm" id={`description-${key}`} name={`description-${key}`} labelText="Contribution description (required for In kind)" defaultValue={entry?.description} maxLength={2000} required disabled={saving}/>}
-        </div><Button kind="ghost" size="sm" type="button" disabled={saving} onClick={()=>setRevenueKeys(keys=>keys.filter(k=>k!==key))}>Remove revenue entry</Button></fieldset>; })}
-        <Button kind="tertiary" size="sm" type="button" disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
+        </div><Button className="financial-entry-remove" kind="danger--ghost" size="sm" type="button" renderIcon={TrashCan} disabled={saving} onClick={()=>setRevenueKeys(keys=>keys.filter(k=>k!==key))}>Remove revenue entry</Button></fieldset>; })}
+        {!revenueKeys.length && <p className="administrative-cost-form-note">No revenue recorded for this month. Add an entry for grants, subsidies or donations.</p>}
+        <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
+      </div>
       <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save financial details"}</Button></FormActions>
     </RegistrationForm>
   </div>;
