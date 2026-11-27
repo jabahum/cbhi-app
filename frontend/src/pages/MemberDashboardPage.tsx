@@ -135,7 +135,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
 
   const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
 
-  return <main className={`member-portal-page${embedded ? " embedded" : ""}${tab === "Utilization" ? " member-utilization-page" : ""}`}>
+  return <main className={`member-portal-page${embedded ? " embedded" : ""}`}>
     {(loading || error) && toolbar}
     {loading ? <div className="member-portal-state"><Renew className="member-portal-spinner" size={28} /><p>Loading member coverage…</p></div> : error ? <div className="member-portal-state error"><h2>Unable to open member</h2><p>{error}</p><button onClick={load}>Try again</button></div> : member && eligibility && <div className="member-portal-canvas">
       <section className="member-banner" aria-label={`${name} summary`}>

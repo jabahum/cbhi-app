@@ -426,14 +426,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-utility-rail nav #account-options button + button { margin-top: 4px; }
 @media (max-width: 860px) { .admin-utility-rail.expanded #account-options { right: 64px; } }
 
-/* Match utilization table headers across the active utilization page. */
-.member-portal-page.member-utilization-page,
-.member-portal-page.member-utilization-page * {
-  font-family: "IBM Plex Sans", sans-serif;
-  font-size: 10px;
-  font-weight: 600;
-  font-style: normal;
-}
 
 .member-form-actions .member-add-dependant { margin-right: auto; }
 .member-section-grid .member-section-notification { grid-column: 1 / -1; max-width: none; margin: 0; }
@@ -553,3 +545,10 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .encounter-modal input[readonly] { color: #525252; }
 .encounter-modal select:focus, .encounter-modal input:focus, .encounter-modal textarea:focus { outline: 2px solid #0f62fe; outline-offset: -2px; box-shadow: none; }
 .member-edit-modal .group-create-panel .member-section-grid.enrollment-payment-grid { padding: 0; }
+/* Utilization tab cards use the same heading, subtext, badge and table styles as Coverage & eligibility. */
+.member-portal-page.embedded .utilization-workspace .member-portal-card h2 { font-size: 18px; font-weight: 600; }
+.utilization-workspace .member-portal-card :is(header p, > div p), .utilization-workspace .member-empty-panel p { margin: 4px 0 0; color: #6f6f6f; font-size: 12px; font-weight: 400; }
+.utilization-workspace .encounter-history-card > header > span { min-width: max-content; padding: 6px 10px; color: #a93900; background: #fff0e5; font-size: 12px; font-weight: 600; }
+.utilization-workspace :is(.encounter-history-columns, .utilization-table-scroll th) { color: #161616; font-size: 10px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+.utilization-workspace :is(.encounter-history-list article, .utilization-table-scroll td) { font-size: 12px; font-weight: 400; }
+.utilization-workspace .utilization-empty { font-size: 12px; font-weight: 400; }
