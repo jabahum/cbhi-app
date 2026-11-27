@@ -81,7 +81,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
   {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
-  {!loading && !error && !providers.length && <p>No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
+  {!loading && !error && !providers.length && <p className="resource-page-note">No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
   {open && <RegistrationModal layout="entity" open={open} size="md" preventCloseOnClickOutside onClose={() => { if (!saving) setOpen(false); }}>
    <div className="member-create-panel entity-registration-panel">
     <RegistrationHeader eyebrow="Service management" title="Add service" description="Capture provider, service, cost, and validity information." busy={saving} onClose={() => setOpen(false)} />

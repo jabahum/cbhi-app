@@ -540,3 +540,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 /* Primary heading buttons: keep the icon after the label instead of overlapping it. */
 .diagram-primary-action.cds--btn .cds--btn__icon, .financial-export-button.cds--btn .cds--btn__icon { position: static; margin-left: 12px; flex: 0 0 auto; }
 .diagram-primary-action.cds--btn, .financial-export-button.cds--btn { padding-right: 16px; }
+/* Page-level notes under a list heading use the same size as the heading subtext. */
+.resource-browser > .resource-page-note { margin: 14px 0 0; padding: 8px 12px; color: #6f6963; background: #fff; border: 1px solid #ece4dd; border-left: 3px solid #ed6508; font-size: 11px; line-height: 1.5; }
+.resource-browser > .resource-page-note + .selection-toolbar { margin-top: 10px; }
