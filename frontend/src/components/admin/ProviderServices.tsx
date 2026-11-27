@@ -123,7 +123,7 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
   </tr>)}</tbody></table>
   {loading && <div className="resource-empty" role="status"><Hospital size={28} /><p>Loading services from the database…</p></div>}
   {!loading && !error && !visible.length && <div className="resource-empty"><Hospital size={28} /><p>{items.length ? "No services match your search or filter." : "No services found. Add a service to get started."}</p></div>}
-  </div><aside className="resource-context">{selected ? <>
+  </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
    <header><h2>{selected.service_name}</h2><button aria-label="Close details" onClick={() => setSelectedID(null)}>×</button></header>
    <div className="resource-context-icon"><Hospital size={28} /></div>
    <dl>{[["Service code", selected.service_code], ["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>

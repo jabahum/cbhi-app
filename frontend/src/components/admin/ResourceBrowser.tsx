@@ -207,7 +207,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
         {loading && <div className="resource-empty"><Icon size={28} /><p>Loading {displayResource.toLowerCase()} from the database…</p></div>}
         {!loading && !error && visible.length === 0 && <div className="resource-empty"><Icon size={28} /><p>No {displayResource.toLowerCase()} found.</p></div>}
       </div>
-      {managed && <aside className={`resource-context${(editing && !["Members", "Groups", "Policies", "Schemes"].includes(resource)) ? " creating" : ""}`}>
+      {managed && <aside className={`resource-context${(editing && !["Members", "Groups", "Policies", "Schemes"].includes(resource)) ? " creating" : ""}${selectedRow ? " open" : ""}`} aria-hidden={!selectedRow}>
         {selectedRow ? <>
           <header><h2>{String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
           <div className="resource-context-icon"><Icon size={28} /></div>

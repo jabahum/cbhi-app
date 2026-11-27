@@ -463,3 +463,14 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 :is(.cds--modal-container, .transaction-panel) :is(.cds--radio-button__label-text, .cds--checkbox-label-text) { font-size: 10px; }
 :is(.cds--modal-container, .transaction-panel) :is(.cds--radio-button-group, .cds--checkbox-wrapper) { min-height: 32px; }
 :is(.cds--modal-container, .transaction-panel) :is(.cds--form__helper-text, .cds--form-requirement) { font-size: 9px; }
+/* Detail panels: take no space until a single record is selected, then slide in from the right. */
+.resource-browser { overflow-x: clip; padding-right: 24px; transition: padding-right .28s ease; }
+.resource-browser:has(.resource-context.open) { padding-right: 299px; }
+.resource-browser:has(.resource-context.open.creating) { padding-right: 384px; }
+.resource-context { visibility: hidden; transform: translateX(100%); transition: transform .28s ease, visibility 0s linear .28s; }
+.resource-context.open { visibility: visible; transform: none; transition: transform .28s ease; }
+.admin-content:not(.operations-page-layout) { grid-template-columns: minmax(0, 1fr) 0; overflow-x: clip; transition: grid-template-columns .28s ease; }
+.admin-content:not(.operations-page-layout):has(.context-panel.open) { grid-template-columns: minmax(0, 1fr) 305px; }
+.admin-content:not(.operations-page-layout) > .context-panel { min-width: 305px; visibility: hidden; transform: translateX(100%); transition: transform .28s ease, visibility 0s linear .28s; }
+.admin-content:not(.operations-page-layout) > .context-panel.open { visibility: visible; transform: none; transition: transform .28s ease; }
+@media (max-width: 1050px) { .resource-browser, .resource-browser:has(.resource-context.open), .resource-browser:has(.resource-context.open.creating) { padding-right: 24px; } }
