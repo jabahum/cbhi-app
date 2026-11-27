@@ -35,6 +35,7 @@ const configs: Record<ResourceName, { description: string; columns: [string, str
 function formatCellValue(key: string, value: unknown) {
   const text = String(value ?? "").trim();
   if (!text) return "—";
+  if (key === "effective_date") return text.slice(0, 10);
   return key === "gender" ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text;
 }
 
@@ -109,7 +110,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   }, [selectedMemberID, rows]);
 
   const allVisibleSelected = visible.length > 0 && visible.every((row) => selected.includes(row.id));
-  const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes"].includes(resource);
+  const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes", "Policies"].includes(resource);
 
   function toggle(id: number, checked: boolean) {
     setEditing(false);
@@ -207,7 +208,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
         {selectedRow ? <>
           <header><h2>{String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}</h2><button aria-label="Close details" onClick={() => setSelected([])}>×</button></header>
           <div className="resource-context-icon"><Icon size={28} /></div>
-          <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(selectedRow[key] ?? "—")}</dd></div>)}</dl>
+          <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{formatCellValue(key, selectedRow[key])}</dd></div>)}</dl>
           {resource === "Groups" && <dl>{[["male_members", "Male members"], ["female_members", "Female members"]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{String(selectedRow[key] ?? "—")}</dd></div>)}</dl>}
           {resource === "Schemes" && <><SchemePackagesPanel key={selectedRow.id} schemeID={selectedRow.id} refreshKey={packagesRevision} /></>}
           {resource === "Members" && <MemberDependantsPanel memberID={selectedRow.id} />}
