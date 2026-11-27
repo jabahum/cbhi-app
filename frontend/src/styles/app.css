@@ -573,4 +573,4 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 #account-options.account-popover { top: 52px; }
 .resource-actions-bar { top: 64px; }
 .admin-brand-logo { flex: 0 0 40px; width: 40px; height: 40px; object-fit: contain; }
-.admin-brand small { white-space: normal; line-height: 1.3; }
+.admin-sidebar .admin-brand { padding-left: 0; padding-right: 0; gap: 8px; }
