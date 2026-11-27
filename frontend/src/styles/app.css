@@ -568,3 +568,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) { grid-template-rows: minmax(0, 1fr) 52px; }
 .member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) .member-form-sections { grid-row: 1; }
 .member-registration-modal .entity-registration-form:not(:has(.entity-form-nav)) .member-form-actions { grid-row: 2; }
+/* One top bar on every page: slightly shorter and fixed to the top while the page scrolls. */
+.admin-topbar { position: sticky; top: 0; z-index: 20; height: 56px; min-height: 56px; padding: 0 24px; background: #fff; border-bottom: 1px solid #eee8e2; }
+#account-options.account-popover { top: 52px; }
+.resource-actions-bar { top: 64px; }
