@@ -493,3 +493,17 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .selection-toolbar .cds--checkbox-label { min-height: 22px; align-items: flex-start; }
 .selection-toolbar .cds--checkbox-label-text { padding-block: 0; line-height: 22px; font-size: 10px; font-weight: 600; }
 .selection-toolbar > strong, .selection-toolbar > span { display: inline-flex; align-items: center; min-height: 22px; line-height: 22px; font-size: 10px; }
+/* Member dashboard: back link, identity, actions and tabs form one banner. */
+.member-portal-page .member-banner { margin-bottom: 12px; background: #fff; border: 1px solid #e2dcd6; }
+.member-portal-page.embedded .member-banner .member-portal-toolbar { height: 38px; padding: 0 18px; background: #fffaf6; border-bottom: 1px solid #efe6de; font-size: 11px; }
+.member-portal-page.embedded .member-banner .member-identity-card { min-height: 0; padding: 16px 18px 10px; background: transparent; border: 0; }
+.member-portal-page.embedded .member-banner .member-identity-copy p { margin-top: 3px; color: #6f6963; font-size: 11px; }
+.member-portal-page.embedded .member-banner .member-identity-actions button { min-height: 32px; height: 32px; font-size: 11px; }
+.member-banner .member-action-bar { padding: 0 18px 12px 84px; display: flex; flex-wrap: wrap; gap: 6px; }
+.member-portal-page.embedded .member-banner .member-portal-tabs { margin: 0; padding: 0 12px; border-top: 1px solid #efe6de; border-bottom: 0; }
+.member-portal-page.embedded .member-banner .member-portal-tabs button { padding: 10px 14px; font-size: 11px; }
+.member-action-bar .cds--btn { height: 30px; min-height: 30px; max-height: 30px; margin: 0; padding: 0 10px; display: inline-flex; align-items: center; gap: 6px; color: #4c3527; background: #fffaf6; border: 1px solid #efcfb8; border-radius: 3px; font-size: 11px; font-weight: 500; line-height: 1; white-space: nowrap; }
+.member-action-bar .cds--btn .cds--btn__icon { position: static; order: -1; width: 14px; height: 14px; margin: 0; flex: 0 0 14px; }
+.member-action-bar .cds--btn .cds--btn__icon, .member-action-bar .cds--btn .cds--btn__icon path { fill: currentColor; }
+.member-action-bar .cds--btn:hover { color: #d65508; background: #fff2e8; border-color: #efb58c; }
+@media (max-width: 800px) { .member-banner .member-action-bar { padding-left: 18px; } }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
+import { MemberActions } from "../components/admin/MemberActions";
 import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
 type Tab = "Overview" | "Coverage & eligibility" | "Utilization" | "Dependants";
@@ -25,6 +26,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [eligibility, setEligibility] = useState<MemberEligibility | null>(null);
   const [dependants, setDependants] = useState<MemberRecord[]>([]);
   const [isPrincipal, setIsPrincipal] = useState(false);
+  const [hasEnrollment, setHasEnrollment] = useState(false);
   const [tab, setTab] = useState<Tab>("Coverage & eligibility");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -51,7 +53,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         void loadEncounter();
         const [dependantsResult, enrollmentsResult] = await Promise.allSettled([listMemberDependants(record.id), listMemberPolicyEnrollments(record.id)]);
         if (dependantsResult.status === "fulfilled") setDependants(dependantsResult.value);
-        if (enrollmentsResult.status === "fulfilled") setIsPrincipal(enrollmentsResult.value.some((item) => item.is_principal && item.status.toLowerCase() === "active"));
+        if (enrollmentsResult.status === "fulfilled") { setIsPrincipal(enrollmentsResult.value.some((item) => item.is_principal && item.status.toLowerCase() === "active")); setHasEnrollment(enrollmentsResult.value.length > 0); }
       })
       .catch((cause: Error) => setError(cause.message))
       .finally(() => setLoading(false));
@@ -131,10 +133,14 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
     catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not update the encounter."); }
   }
 
+  const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
+
   return <main className={`member-portal-page${embedded ? " embedded" : ""}${tab === "Utilization" ? " member-utilization-page" : ""}`}>
-    <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>
+    {(loading || error) && toolbar}
     {loading ? <div className="member-portal-state"><Renew className="member-portal-spinner" size={28} /><p>Loading member coverage…</p></div> : error ? <div className="member-portal-state error"><h2>Unable to open member</h2><p>{error}</p><button onClick={load}>Try again</button></div> : member && eligibility && <div className="member-portal-canvas">
-      <section className="member-identity-card">
+      <section className="member-banner" aria-label={`${name} summary`}>
+      {toolbar}
+      <div className="member-identity-card">
         <div className="member-portal-avatar">{initials}</div>
         <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {isPrincipal ? "Principal member" : "Dependant"}</p></div>
         <div className="member-identity-actions">{SHOW_INSURANCE_CARD && policies.length > 1 && <label className="member-card-package">Card package<select aria-label="Insurance card package" value={policies.some((policy) => String(policy.id) === cardPolicyID) ? cardPolicyID : String(activePolicy?.id ?? "")} onChange={(event) => setCardPolicyID(event.target.value)}>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select></label>}{SHOW_INSURANCE_CARD && <button disabled={generatingCard || !policies.length} onClick={async () => {
@@ -143,11 +149,13 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
           catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not generate insurance card."); }
           finally { setGeneratingCard(false); }
         }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterStartedToday} title={eligibility.encounter_active ? "This member already has an active encounter" : encounterStartedToday ? "This member already has an encounter for today" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{eligibility.encounter_active ? "Encounter active" : encounterStartedToday ? "Encounter recorded" : "Start encounter"}</button></div>
+      </div>
+      <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { setNotice(message); load(); }} />
+      <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", "Dependants"] as Tab[]).map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
       {startingEncounter && <div className="encounter-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setStartingEncounter(false); }}><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="encounter-title"><header><div><small>Service delivery</small><h2 id="encounter-title">Start encounter</h2><p>Create an in-progress encounter for {name}.</p></div><button aria-label="Close encounter form" onClick={() => setStartingEncounter(false)}>×</button></header><form onSubmit={submitEncounter}>{encounterError && <div className="encounter-form-error">{encounterError}</div>}<label>Package<select name="policy_id" defaultValue={activePolicy?.id} required>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name} · {policy.policy_code}</option>)}</select></label><label>Encounter type<select name="encounter_type" defaultValue="OUTPATIENT" required><option value="OUTPATIENT">Outpatient</option><option value="INPATIENT">Inpatient</option><option value="EMERGENCY">Emergency</option><option value="MATERNITY">Maternity</option><option value="DIAGNOSTIC">Diagnostic</option><option value="PHARMACY">Pharmacy</option></select></label><label className="encounter-notes">Notes<textarea name="notes" rows={3} placeholder="Optional encounter notes" /></label><p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p><footer><button type="button" onClick={() => setStartingEncounter(false)}>Cancel</button><button className="member-portal-primary" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</button></footer></form></section></div>}
       {addingService && encounter && <div className="encounter-modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setAddingService(false); }}><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="service-title"><header><div><small>Encounter {encounter.encounter_number}</small><h2 id="service-title">Add service</h2><p>Record a covered service delivered to {name}.</p></div><button aria-label="Close service form" onClick={() => setAddingService(false)}>×</button></header><form onSubmit={submitUtilization}>{utilizationError && <div className="encounter-form-error">{utilizationError}</div>}<label>Eligible service<select name="policy_service_id" required value={chosenService} disabled={priceLoading} onChange={(event) => setChosenService(event.target.value)}><option value="">{priceLoading ? "Loading service costs…" : "Select service"}</option>{pricedServices.map((service) => <option key={service.policy_service_id} value={service.policy_service_id}>{service.service_name} · {service.service_code}</option>)}</select></label><div className="utilization-form-row"><label>Quantity<input name="quantity" type="number" min="0.01" step="0.01" defaultValue="1" required /></label><label>Unit amount (UGX)<input aria-label="Unit amount (UGX)" readOnly value={selectedPricedService ? selectedPricedService.unit_amount.toLocaleString("en-UG", { minimumFractionDigits: 2 }) : ""} /></label></div><label>Authorization number<input name="authorization_number" placeholder="Required only for authorized services" /></label><label>Notes<textarea name="notes" rows={2} placeholder="Optional service notes" /></label><footer><button type="button" onClick={() => setAddingService(false)}>Cancel</button><button className="member-portal-primary" disabled={savingService || priceLoading || !selectedPricedService}>{savingService ? "Recording…" : "Record service"}</button></footer></form></section></div>}
       {notice && <div className="member-portal-notice">{notice}<button aria-label="Dismiss" onClick={() => setNotice("")}>×</button></div>}
-      <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", "Dependants"] as Tab[]).map((item) => <button key={item} className={tab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       {tab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => setNotice(cause.message))}>Download invoice PDF</button></div>}
 
       {tab === "Coverage & eligibility" && <>
