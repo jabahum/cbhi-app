@@ -9,8 +9,8 @@ import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
-  Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, OverflowMenuVertical, Password, Security,
+  Add, ArrowLeft, ArrowRight, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
+  Locked, Logout, OverflowMenuVertical, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -233,24 +233,25 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
 }
       topbar={        <header className={`admin-topbar${activeSection === "Dashboard" && !memberNumber ? " dashboard-topbar" : ""}`}>
-          {activeSection === "Dashboard" && !memberNumber && <div className="dashboard-topbar-slot" ref={setDashboardToolbarTarget} />}
+          {activeSection === "Dashboard" && !memberNumber ? <div className="dashboard-topbar-slot" ref={setDashboardToolbarTarget} /> : <div className="admin-topbar-spacer" />}
+          <div className="admin-account">
+            <button className="admin-account-button" aria-label={`${accountName}, ${primaryRole}. Account options`} aria-haspopup="menu" popoverTarget="account-options">
+              <span className="admin-avatar" aria-hidden="true">{accountInitials}</span>
+              <span className="admin-account-details"><strong>{accountName}</strong><small>{primaryRole}</small></span>
+              <ChevronDown size={16} aria-hidden="true" />
+            </button>
+            <div id="account-options" popover="auto" className="account-popover" role="menu" aria-label="Your account">
+              <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><div><strong>{accountName}</strong><small>{primaryRole}</small></div></div>
+              <button role="menuitem" onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}><Password size={16} />Reset password</button>
+              <button role="menuitem" className="account-signout" onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}><Logout size={16} />Log out</button>
+            </div>
+          </div>
         </header>}
       administration={      <aside className={`admin-utility-rail${adminRailOpen ? " expanded" : ""}`}>
         <button className="utility-rail-toggle" aria-label={adminRailOpen ? "Collapse administration rail" : "Expand administration rail"} aria-expanded={adminRailOpen} onClick={() => setAdminRailOpen((open) => !open)}>{adminRailOpen ? "»" : "«"}</button>
         <nav aria-label="System administration">
-          <button className="utility-rail-account" aria-label={`${accountName}, ${primaryRole}. Account options`} title={`${accountName} · ${primaryRole}`} popoverTarget="account-options">
-            <div className="admin-avatar" aria-hidden="true">{accountInitials}</div>
-            <div className="utility-rail-account-details" hidden={!adminRailOpen}><strong>{accountName}</strong><small>{primaryRole}</small></div>
-          </button>
-          <div id="account-options" popover="auto" className="account-popover" aria-label="Your account">
-            <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><strong>{accountName}</strong><small>{primaryRole}</small></div>
-            <button onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}>Reset password</button>
-            <button onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}>Sign out</button>
-          </div>
-          <hr />
-          <small>Admin</small>
+          <small>Administration</small>
           {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <button key={item.label} className={targetSection === activeSection ? "active" : ""} title={!adminRailOpen ? item.label : undefined} onClick={() => { if (targetSection === "Users") { setActiveSection("Users"); setSectionQuery(""); } else action(`${item.label} is coming next.`); }}><Icon size={18} /><span>{item.label}</span></button>; })}
-          <hr />
         </nav>
       </aside>
 }
