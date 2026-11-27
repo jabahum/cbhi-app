@@ -558,3 +558,9 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-nav.admin-nav-administration { flex: 0 0 auto; margin-top: 6px; padding-top: 4px; border-top: 1px solid #f0e8e1; }
 #account-options.account-popover, .admin-shell:has(.admin-utility-rail.expanded) #account-options.account-popover { right: 20px; }
 @media (max-width: 860px) { .admin-shell, .admin-shell:has(.admin-sidebar.collapsed) { grid-template-columns: minmax(0, 1fr); }#account-options.account-popover { right: 12px; } }
+/* Account button: no visible border; tighter spacing in the button and its menu. */
+.admin-account-button { height: 40px; padding: 3px 6px 3px 3px; gap: 8px; border-color: transparent; }
+.admin-account-button:hover, .admin-account-button:focus-visible { border-color: transparent; }
+#account-options.account-popover { width: 220px; padding: 4px; }
+#account-options .account-popover-profile { gap: 8px; padding: 6px 8px 8px; margin-bottom: 2px; }
+#account-options button { height: 32px; padding: 0 8px; gap: 8px; }

@@ -119,6 +119,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const canDisableUsers = canAdminister;
   const canManageRoles = canAdminister;
   const accountName = currentUser?.username ?? "Authenticated user";
+  const accountFullName = [currentUser?.first_name, currentUser?.last_name].filter((part) => part?.trim()).join(" ") || accountName;
   const accountInitials = accountName.split(/[._\s-]+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase() || "SA";
   const primaryRole = roles[0] ?? "No role assigned";
 
@@ -243,7 +244,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               <ChevronDown size={16} aria-hidden="true" />
             </button>
             <div id="account-options" popover="auto" className="account-popover" role="menu" aria-label="Your account">
-              <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><div><strong>{accountName}</strong><small>{primaryRole}</small></div></div>
+              <div className="account-popover-profile"><div className="admin-avatar" aria-hidden="true">{accountInitials}</div><div><strong>{accountFullName}</strong><small>{primaryRole}</small></div></div>
               <button role="menuitem" onClick={() => { document.getElementById("account-options")?.hidePopover(); setResettingPassword(true); }}><Password size={16} />Reset password</button>
               <button role="menuitem" className="account-signout" onClick={() => { localStorage.removeItem("cbhi_access_token"); localStorage.removeItem("cbhi_user"); sessionStorage.removeItem("cbhi_access_token"); sessionStorage.removeItem("cbhi_user"); window.location.assign("/"); }}><Logout size={16} />Log out</button>
             </div>
