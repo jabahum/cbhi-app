@@ -88,9 +88,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
               id="identifier"
               autoComplete="username"
               autoFocus
-              labelText="Username or email"
+              labelText="Username"
               name="identifier"
-              placeholder="Enter your username or email"
+              placeholder="Enter your username"
               required
               size="lg"
               value={identifier}
