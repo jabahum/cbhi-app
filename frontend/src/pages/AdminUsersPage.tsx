@@ -1,4 +1,5 @@
 import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
+import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
@@ -223,7 +224,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       </aside>
 }
       sidebar={      <aside className={`admin-sidebar${systemMenuOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand"><div><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
+        <div className="admin-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
         </nav>
