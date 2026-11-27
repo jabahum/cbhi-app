@@ -1,6 +1,6 @@
 import { RegistrationHeader, FormNavigation } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
-import { ListPage, ListPageFooter, PageHeading } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TableSearch } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -18,7 +18,7 @@ function currentDate() {
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
-export function ProviderServices({ searchQuery }: { searchQuery: string }) {
+export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery: string; onSearchChange: (value: string) => void }) {
  const [providers, setProviders] = useState<Provider[]>([]);
  const [services, setServices] = useState<ServiceOption[]>([]);
  const [items, setItems] = useState<PricedService[]>([]);
@@ -75,6 +75,7 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
  const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
  return <ListPage>
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
+   <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
    <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>

@@ -474,3 +474,16 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-content:not(.operations-page-layout) > .context-panel { min-width: 305px; visibility: hidden; transform: translateX(100%); transition: transform .28s ease, visibility 0s linear .28s; }
 .admin-content:not(.operations-page-layout) > .context-panel.open { visibility: visible; transform: none; transition: transform .28s ease; }
 @media (max-width: 1050px) { .resource-browser, .resource-browser:has(.resource-context.open), .resource-browser:has(.resource-context.open.creating) { padding-right: 24px; } }
+/* Search box in list page headings, beside the filter. */
+.users-heading-actions { align-items: center; }
+.users-heading-actions .table-search { width: 260px; flex: 0 1 260px; height: 40px; background: #fff; border: 1px solid #d9d1c9; border-radius: 4px; }
+.users-heading-actions .table-search .cds--search-input { height: 38px; background: transparent; border: 0; font-size: 12px; }
+.financial-records-toolbar-actions { align-items: center; }
+.financial-records-toolbar-actions .table-search { width: 240px; height: 32px; background: #fff; border: 1px solid #d9d1c9; border-radius: 4px; }
+.financial-records-toolbar-actions .table-search .cds--search-input { height: 30px; background: transparent; border: 0; font-size: 12px; }
+@media (max-width: 860px) { .users-heading-actions { flex-wrap: wrap; }.users-heading-actions .table-search { flex: 1 1 100%; width: 100%; } }
+.table-search .cds--search-input:focus { outline: 0 !important; }
+.table-search:focus-within { border-color: #ee6c18 !important; box-shadow: 0 0 0 1px #ee6c18; }
+.table-search .cds--search-close::before { display: none; }
+.users-heading-actions .table-search, .financial-records-toolbar-actions .table-search { box-sizing: border-box; margin: 0; }
+.table-search .cds--search-magnifier { border: 0; }

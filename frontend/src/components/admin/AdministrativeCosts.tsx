@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button, InlineNotification, Table, TableBody, TableContainer, TableHead, TableHeader, TableRow, TextInput, Select, SelectItem, Modal } from "@carbon/react";
 import { ChartLine, Save, Add, TrashCan, Download } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
-import { ListPage, PageHeading } from "../layout/ListPage";
+import { ListPage, PageHeading, TableSearch } from "../layout/ListPage";
 import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
 import { downloadFinancialRecordsCSV } from "./financialRecordsCSV";
@@ -17,7 +17,7 @@ const currentMonth = () => {
 const formatMonth = (month: string) => new Date(`${month}-01T12:00:00`).toLocaleDateString("en-UG", { month: "long", year: "numeric" });
 const currency = (amount: number) => amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export function AdministrativeCosts({ searchQuery = "" }: { searchQuery?: string }) {
+export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { searchQuery?: string; onSearchChange: (value: string) => void }) {
   const [editing, setEditing] = useState<AdministrativeCost | null>(null);
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -61,7 +61,7 @@ export function AdministrativeCosts({ searchQuery = "" }: { searchQuery?: string
       {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
     </Modal>}
     <section className="administrative-cost-history" aria-labelledby="administrative-cost-history-title" aria-busy={loading}>
-      <div className="financial-records-toolbar"><h2 id="administrative-cost-history-title">Saved financial records</h2><div className="financial-records-toolbar-actions"><Button size="sm" kind="tertiary" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button><Button size="sm" renderIcon={Add} onClick={() => { setEditing(null); setBusy(false); setOpen(true); }}>Add costs</Button></div></div>
+      <div className="financial-records-toolbar"><h2 id="administrative-cost-history-title">Saved financial records</h2><div className="financial-records-toolbar-actions"><TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} /><Button size="sm" kind="tertiary" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button><Button size="sm" renderIcon={Add} onClick={() => { setEditing(null); setBusy(false); setOpen(true); }}>Add costs</Button></div></div>
       {loading ? <p role="status">Loading administrative costs…</p> : <>
         <TableContainer className="administrative-cost-table"><Table size="sm" aria-label="Saved monthly administrative costs">
           <TableHead><TableRow><TableHeader>Category</TableHeader><TableHeader>Month</TableHeader><TableHeader>Organisation</TableHeader><TableHeader>Scheme</TableHeader><TableHeader>Facility</TableHeader><TableHeader>Cost type</TableHeader><TableHeader>Administration costs (UGX)</TableHeader><TableHeader>HR costs (UGX)</TableHeader><TableHeader>Revenue type</TableHeader><TableHeader>Revenue category</TableHeader><TableHeader>Revenue source</TableHeader><TableHeader>Revenue amount / value (UGX)</TableHeader><TableHeader>Actions</TableHeader></TableRow></TableHead>

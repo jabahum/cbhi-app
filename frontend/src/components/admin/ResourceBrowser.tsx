@@ -1,6 +1,6 @@
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
-import { ListPage, ListPageFooter, PageHeading } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TableSearch } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, OverflowMenu, OverflowMenuItem, Select, SelectItem } from "@carbon/react";
@@ -38,7 +38,7 @@ function formatCellValue(key: string, value: unknown) {
   return key === "gender" ? text.charAt(0).toUpperCase() + text.slice(1).toLowerCase() : text;
 }
 
-export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, createdByID, searchQuery }: { resource: ResourceName; onOpenOperations: () => void; onOpenMember?: (memberNumber: string) => void; createdBy: string; createdByID: number; searchQuery: string }) {
+export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, createdBy, createdByID, searchQuery, onSearchChange }: { resource: ResourceName; onOpenOperations: () => void; onOpenMember?: (memberNumber: string) => void; createdBy: string; createdByID: number; searchQuery: string; onSearchChange: (value: string) => void }) {
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -141,7 +141,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   }
 
   return <ListPage>
-    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions">{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => setNotice(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action} <span aria-hidden="true">⌄</span></Button></div></PageHeading>
+    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => setNotice(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action} <span aria-hidden="true">⌄</span></Button></div></PageHeading>
     {error && <InlineNotification kind="error" lowContrast title={`Could not load ${displayResource.toLowerCase()}`} subtitle={error} onClose={() => setError("")} />}
     {notice && <InlineNotification kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
     <RegistrationModal layout="entity" open={resource === "Schemes" && !!schemePackages} onClose={() => setSchemePackages(null)} size="lg">

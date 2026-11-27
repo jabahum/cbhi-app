@@ -2,12 +2,12 @@ import { AccountPasswordModal } from "../components/admin/AccountPasswordModal";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
-import { PageHeading } from "../components/layout/ListPage";
+import { PageHeading, TableSearch } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, InlineNotification, Search, Select, SelectItem } from "@carbon/react";
+import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ArrowLeft, ArrowRight, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
   Locked, OverflowMenuVertical, Password, Security,
@@ -234,8 +234,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 }
       topbar={        <header className={`admin-topbar${activeSection === "Dashboard" && !memberNumber ? " dashboard-topbar" : ""}`}>
           {activeSection === "Dashboard" && !memberNumber && <div className="dashboard-topbar-slot" ref={setDashboardToolbarTarget} />}
-          {activeSection !== "Dashboard" && (<Search id="section-search
-          " labelText={`Search ${activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection}`} placeholder={`Search ${(activeSection === "Policies" ? "Packages" : activeSection === "Organisations" ? "Facilities" : activeSection).toLowerCase()}`} value={sectionQuery} onChange={(event) => setSectionQuery(event.target.value)} size="md" />)}
         </header>}
       administration={      <aside className={`admin-utility-rail${adminRailOpen ? " expanded" : ""}`}>
         <button className="utility-rail-toggle" aria-label={adminRailOpen ? "Collapse administration rail" : "Expand administration rail"} aria-expanded={adminRailOpen} onClick={() => setAdminRailOpen((open) => !open)}>{adminRailOpen ? "»" : "«"}</button>
@@ -258,12 +256,13 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 }
     >
 
-        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} /> : <div className="admin-content">
+        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} toolbarTarget={dashboardToolbarTarget} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
             {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>
               <div><h1>Users</h1><p>{sectionDescriptions.Users}</p></div>
               <div className="users-heading-actions">
+                <TableSearch id="users-search" label="Search users" value={sectionQuery} onChange={setSectionQuery} />
                 <div className="filter-control"><Filter size={16} /><Select id="status-filter" labelText="Status filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="inactive" text="Inactive" /></Select></div>
                 {canCreateUsers && <Button className="diagram-primary-action" kind="primary" renderIcon={Add} size="md" onClick={() => setCreatingUser(true)}>Add user</Button>}
               </div>
