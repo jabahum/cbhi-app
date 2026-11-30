@@ -686,3 +686,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-members .users-heading-actions .table-search .cds--search-input { background: transparent; }
 .resource-members .users-heading-actions .table-search .cds--search-input:focus { box-shadow: none; }
 .resource-members .users-heading-actions .table-search .cds--search-input { text-align: center; }
+/* Members search: the magnifier sits just before the centred prompt and hides once typing starts. */
+.resource-members .users-heading-actions .table-search .cds--search-input:placeholder-shown { padding-left: 64px; }
+.resource-members .users-heading-actions .table-search .cds--search-magnifier-icon { left: calc(50% - 92px); transition: opacity .12s; }
+.resource-members .users-heading-actions .table-search:has(.cds--search-input:not(:placeholder-shown)) .cds--search-magnifier-icon { opacity: 0; visibility: hidden; }
