@@ -278,7 +278,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
                 <thead><tr><th aria-label="Row selection" /><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
                 <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
-                  <td>{user.name}</td><td>{user.username}</td><td>{user.email}</td><td>{user.role}</td>
+                  <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
                   <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
                   <td><button className="row-menu" aria-label={`Actions for ${user.name}`} onClick={(event) => { event.stopPropagation(); setSelected([user.id]); }}><OverflowMenuVertical size={18} /></button></td>
                 </tr>)}</tbody>
