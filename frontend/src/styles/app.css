@@ -675,3 +675,5 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-sidebar:not(.collapsed) .admin-brand strong { font-size: 21px; line-height: 1.15; }
 .admin-sidebar:not(.collapsed) .admin-brand small { font-size: 11px; }
 .admin-topbar-spacer > .admin-sidebar-toggle { margin: 0 0 0 -8px; }
+.admin-sidebar:not(.collapsed) .admin-brand small { display: block; line-height: 1.4; padding-bottom: 1px; overflow: visible; }
+.admin-sidebar:not(.collapsed) .admin-brand strong { line-height: 1.2; overflow: visible; }
