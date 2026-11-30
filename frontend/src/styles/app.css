@@ -677,3 +677,11 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-topbar-spacer > .admin-sidebar-toggle { margin: 0 0 0 -8px; }
 .admin-sidebar:not(.collapsed) .admin-brand small { display: block; line-height: 1.4; padding-bottom: 1px; overflow: visible; }
 .admin-sidebar:not(.collapsed) .admin-brand strong { line-height: 1.2; overflow: visible; }
+
+/* Members: search fills the heading from the subtitle to the filter, underline only. */
+.resource-members > .users-heading > div:first-child { flex: 0 0 auto; }
+.resource-members .users-heading-actions { flex: 1 1 auto; min-width: 0; margin-left: 4px; }
+.resource-members .users-heading-actions .table-search { flex: 1 1 auto; width: auto; max-width: none; background: transparent; border: 0; border-bottom: 1px solid #d9d1c9; border-radius: 0; }
+.resource-members .users-heading-actions .table-search:focus-within { border-color: transparent !important; border-bottom-color: #ee6c18 !important; box-shadow: 0 1px 0 0 #ee6c18; }
+.resource-members .users-heading-actions .table-search .cds--search-input { background: transparent; }
+.resource-members .users-heading-actions .table-search .cds--search-input:focus { box-shadow: none; }
