@@ -668,3 +668,10 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
   .login-card h2 { font-size: 28px; }
 }
 .login-options .cds--link { position: relative; top: -1px; }
+
+/* Open navigation: menu button lives in the top bar, so the brand can be larger. */
+.admin-sidebar:not(.collapsed) .admin-brand { gap: 10px; }
+.admin-sidebar:not(.collapsed) .admin-brand-logo { flex: 0 0 48px; width: 48px; height: 48px; }
+.admin-sidebar:not(.collapsed) .admin-brand strong { font-size: 21px; line-height: 1.15; }
+.admin-sidebar:not(.collapsed) .admin-brand small { font-size: 11px; }
+.admin-topbar-spacer > .admin-sidebar-toggle { margin: 0 0 0 -8px; }

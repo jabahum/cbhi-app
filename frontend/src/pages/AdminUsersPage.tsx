@@ -110,6 +110,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem("cbhi.sidebar") !== "closed"; } catch { return true; } });
   const toggleSidebar = () => setSidebarOpen((open) => { try { localStorage.setItem("cbhi.sidebar", open ? "closed" : "open"); } catch { /* storage unavailable */ } return !open; });
   const selectedSystem = systems[0];
+  const sidebarToggle = <button type="button" className="admin-sidebar-toggle" aria-label={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={sidebarOpen} onClick={toggleSidebar}><Menu size={20} /></button>;
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
   const canAdminister = isSchemeAdministrator(roles);
   const activeSection = canAccessSection(requestedSection, roles) ? requestedSection : "Dashboard";
@@ -219,7 +220,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
       sidebar={      <aside className={`admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand"><button type="button" className="admin-sidebar-toggle" aria-label={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={sidebarOpen} onClick={toggleSidebar}><Menu size={20} /></button><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
+        <div className="admin-brand">{!sidebarOpen && sidebarToggle}<img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
@@ -231,7 +232,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
 }
       topbar={        <header className="admin-topbar">
-          <div className="admin-topbar-spacer">{!sidebarOpen && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
+          <div className="admin-topbar-spacer">{sidebarOpen && sidebarToggle}{!sidebarOpen && <div className="admin-topbar-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>}</div>
           <div className="admin-account">
             <button className="admin-account-button" aria-label={`${accountName}, ${primaryRole}. Account options`} aria-haspopup="menu" popoverTarget="account-options">
               <span className="admin-avatar" aria-hidden="true">{accountInitials}</span>
