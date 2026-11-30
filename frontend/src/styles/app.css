@@ -624,5 +624,5 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 /* Tighter side navigation: less space above the brand and between it and the nav items. */
 .admin-sidebar, .admin-sidebar.collapsed { padding-top: 12px; }
 .admin-sidebar .admin-brand, .admin-sidebar.collapsed .admin-brand { min-height: 44px; padding-bottom: 8px; }
-.admin-sidebar .admin-nav:first-of-type { margin-top: 8px; }
+.admin-sidebar .admin-nav:first-of-type { margin-top: 20px; }
 .admin-sidebar .admin-nav:first-of-type > .rail-heading { margin-top: 6px; }
