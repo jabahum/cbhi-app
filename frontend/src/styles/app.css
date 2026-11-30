@@ -601,3 +601,16 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .admin-sidebar.collapsed :is(.admin-brand-text, .admin-nav-label, .rail-heading, .admin-security > span) { display: none; }
 .admin-sidebar.collapsed .admin-nav button { justify-content: center; gap: 0; padding: 0; }
 .admin-sidebar.collapsed .admin-security { justify-content: center; padding: 10px 0; }
+
+/* Menu button sits before the logo; when collapsed the brand moves to the top bar. */
+.admin-sidebar .admin-brand { gap: 6px; }
+.admin-sidebar .admin-sidebar-toggle { flex-basis: 28px; width: 28px; margin-left: -4px; }
+.admin-sidebar.collapsed .admin-brand { min-height: 56px; padding: 0 0 20px; }
+.admin-sidebar.collapsed .admin-brand-logo { display: none; }
+.admin-sidebar.collapsed .admin-sidebar-toggle { margin: 0; }
+.admin-topbar-spacer { display: flex; align-items: center; }
+.admin-topbar-brand { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.admin-topbar-brand .admin-brand-logo { flex-basis: 34px; width: 34px; height: 34px; }
+.admin-topbar-brand .admin-brand-text { display: flex; flex-direction: column; }
+.admin-topbar-brand strong { color: #26221f; font-size: 16px; line-height: 1.15; }
+.admin-topbar-brand small { color: #5f5852; font-size: 9px; white-space: nowrap; }
