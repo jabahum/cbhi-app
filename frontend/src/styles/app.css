@@ -574,3 +574,8 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-actions-bar { top: 64px; }
 .admin-brand-logo { flex: 0 0 40px; width: 40px; height: 40px; object-fit: contain; }
 .admin-sidebar .admin-brand { padding-left: 0; padding-right: 0; gap: 8px; }
+
+/* Users table: framed on both sides, with a fixed-width Role column that wraps */
+.users-table-wrap { border-left: 1px solid #ded6ce; border-right: 1px solid #ded6ce; border-bottom: 1px solid #ded6ce; }
+.users-table th:nth-child(5), .users-table td:nth-child(5) { width: 300px; min-width: 300px; max-width: 300px; white-space: normal; overflow-wrap: anywhere; }
+.users-table td:nth-child(5) { padding-block: 8px; line-height: 1.45; }
