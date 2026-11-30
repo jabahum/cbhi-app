@@ -620,3 +620,9 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .users-table td:nth-child(2), .users-table td:nth-child(3), .users-table td:nth-child(4) { max-width: 220px; }
 .users-table th:nth-child(5), .users-table td:nth-child(5) { width: 300px; min-width: 300px; max-width: 300px; white-space: nowrap; overflow-wrap: normal; }
 .users-table td:nth-child(5) { padding-block: 0; line-height: 1.35; }
+
+/* Tighter side navigation: less space above the brand and between it and the nav items. */
+.admin-sidebar, .admin-sidebar.collapsed { padding-top: 12px; }
+.admin-sidebar .admin-brand, .admin-sidebar.collapsed .admin-brand { min-height: 44px; padding-bottom: 8px; }
+.admin-sidebar .admin-nav:first-of-type { margin-top: 8px; }
+.admin-sidebar .admin-nav:first-of-type > .rail-heading { margin-top: 6px; }
