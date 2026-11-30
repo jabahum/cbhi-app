@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, Logout, OverflowMenuVertical, Password, Security,
+  Locked, Logout, Menu, OverflowMenuVertical, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -107,9 +107,9 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [requestedSection, setActiveSection] = useState(initialSection);
   const [memberNumber, setMemberNumber] = useState(initialMemberNumber ?? "");
   const [resettingPassword, setResettingPassword] = useState(false);
-  const [selectedSystemID, setSelectedSystemID] = useState(systems[0].id);
-  const [systemMenuOpen, setSystemMenuOpen] = useState(true);
-  const selectedSystem = systems.find((system) => system.id === selectedSystemID) ?? systems[0];
+  const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem("cbhi.sidebar") !== "closed"; } catch { return true; } });
+  const toggleSidebar = () => setSidebarOpen((open) => { try { localStorage.setItem("cbhi.sidebar", open ? "closed" : "open"); } catch { /* storage unavailable */ } return !open; });
+  const selectedSystem = systems[0];
   const roles = currentUser?.roles?.length ? currentUser.roles : [];
   const canAdminister = isSchemeAdministrator(roles);
   const activeSection = canAccessSection(requestedSection, roles) ? requestedSection : "Dashboard";
@@ -218,19 +218,13 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
       <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
-      switcher={      <aside className="system-switcher" aria-label="Systems">
-        <button className="system-menu-toggle" aria-label={systemMenuOpen ? "Hide system menu" : "Show system menu"} title={systemMenuOpen ? "Hide system menu" : "Show system menu"} aria-expanded={systemMenuOpen} onClick={() => setSystemMenuOpen((open) => !open)}>{systemMenuOpen ? "«" : "»"}</button>
-        <nav>{systems.map((system) => <button key={system.id} className={selectedSystemID === system.id ? "active" : ""} aria-label={`Open ${system.name}`} title={system.description} onClick={() => { setSelectedSystemID(system.id); openSection("Members"); }}>{system.shortCode}</button>)}</nav>
-        <button className="system-add" aria-label="Add another system" title="Add another system" onClick={() => action("Additional systems can be configured here.")}><Add size={18} /></button>
-      </aside>
-}
-      sidebar={      <aside className={`admin-sidebar${systemMenuOpen ? "" : " collapsed"}`}>
-        <div className="admin-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div></div>
+      sidebar={      <aside className={`admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
+        <div className="admin-brand"><img className="admin-brand-logo" src={ministryLogo} alt="Ministry of Health Uganda" /><div className="admin-brand-text"><strong>{selectedSystem.name}</strong><small>{selectedSystem.description}</small></div><button type="button" className="admin-sidebar-toggle" aria-label={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} title={sidebarOpen ? "Collapse side navigation" : "Expand side navigation"} aria-expanded={sidebarOpen} onClick={toggleSidebar}><Menu size={20} /></button></div>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
-          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
+          {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
         {administrationNavigation.slice(0, 2).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
-          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} />{item.label}</button></div>; })}
+          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside>

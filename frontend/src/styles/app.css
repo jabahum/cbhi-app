@@ -585,3 +585,19 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .table-pagination.cds--pagination { min-height: 44px; border: 1px solid #ded6ce; border-top: 0; background: #fcfbfa; font-size: 12px; }
 .table-pagination .cds--pagination__text, .table-pagination .cds--select-input, .table-pagination .cds--pagination__left label { font-size: 12px; }
 .table-pagination .cds--select-input:focus { outline-color: #eb660d; }
+
+/* Collapsible side navigation: the menu button beside the logo toggles icons-only mode. */
+.admin-shell, .admin-shell:has(.admin-utility-rail.expanded) { grid-template-columns: 264px minmax(0, 1fr); transition: grid-template-columns .2s ease; }
+.admin-shell:has(.admin-sidebar.collapsed) { grid-template-columns: 68px minmax(0, 1fr); }
+.admin-workspace { grid-column: 2; }
+.admin-sidebar, .admin-sidebar.collapsed { left: 0; width: 264px; overflow-x: hidden; opacity: 1; transform: none; pointer-events: auto; transition: width .2s ease, padding .2s ease; }
+.admin-sidebar.collapsed { width: 68px; padding-inline: 10px; }
+.admin-sidebar .admin-brand { gap: 8px; }
+.admin-brand-text { flex: 1 1 auto; min-width: 0; }
+.admin-sidebar-toggle { flex: 0 0 32px; width: 32px; height: 32px; display: grid; place-items: center; padding: 0; color: #332d28; background: transparent; border: 0; border-radius: 6px; cursor: pointer; }
+.admin-sidebar-toggle:hover { color: #e65300; background: #fff0e6; }
+.admin-sidebar-toggle:focus-visible { outline: 2px solid #eb660d; outline-offset: 1px; }
+.admin-sidebar.collapsed .admin-brand { flex-direction: column; justify-content: center; gap: 10px; }
+.admin-sidebar.collapsed :is(.admin-brand-text, .admin-nav-label, .rail-heading, .admin-security > span) { display: none; }
+.admin-sidebar.collapsed .admin-nav button { justify-content: center; gap: 0; padding: 0; }
+.admin-sidebar.collapsed .admin-security { justify-content: center; padding: 10px 0; }
