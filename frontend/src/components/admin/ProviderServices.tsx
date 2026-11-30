@@ -1,6 +1,6 @@
 import { RegistrationHeader, FormNavigation } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
-import { ListPage, ListPageFooter, PageHeading } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -18,7 +18,7 @@ function currentDate() {
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
-export function ProviderServices({ searchQuery }: { searchQuery: string }) {
+export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery: string; onSearchChange: (value: string) => void }) {
  const [providers, setProviders] = useState<Provider[]>([]);
  const [services, setServices] = useState<ServiceOption[]>([]);
  const [items, setItems] = useState<PricedService[]>([]);
@@ -33,7 +33,6 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
  const [mode, setMode] = useState("existing");
  const [selectedID, setSelectedID] = useState<number | null>(null);
  const [statusFilter, setStatusFilter] = useState("all");
- const [page, setPage] = useState(1);
  const [provider, setProvider] = useState("");
  const load = useCallback(async () => {
   setLoading(true); setError("");
@@ -67,20 +66,19 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
  }
  const query = searchQuery.toLowerCase();
  const visible = items.filter((item) => `${item.service_name} ${item.service_code} ${item.provider_name}`.toLowerCase().includes(query) && (statusFilter === "all" || item.status.toLowerCase() === statusFilter));
- const pageCount = Math.max(1, Math.ceil(visible.length / 25));
- const currentPage = Math.min(page, pageCount);
- const pageItems = visible.slice((currentPage - 1) * 25, currentPage * 25);
+ const { pageItems, pager } = usePagination(visible, `${searchQuery}|${statusFilter}`);
  const selected = visible.find((item) => item.id === selectedID);
- useEffect(() => { setPage(1); setSelectedID(null); }, [searchQuery, statusFilter]);
+ useEffect(() => { setSelectedID(null); }, [searchQuery, statusFilter]);
  const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
  return <ListPage>
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
+   <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
    <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
   {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
-  {!loading && !error && !providers.length && <p>No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
+  {!loading && !error && !providers.length && <p className="resource-page-note">No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
   {open && <RegistrationModal layout="entity" open={open} size="md" preventCloseOnClickOutside onClose={() => { if (!saving) setOpen(false); }}>
    <div className="member-create-panel entity-registration-panel">
     <RegistrationHeader eyebrow="Service management" title="Add service" description="Capture provider, service, cost, and validity information." busy={saving} onClose={() => setOpen(false)} />
@@ -123,11 +121,11 @@ export function ProviderServices({ searchQuery }: { searchQuery: string }) {
   </tr>)}</tbody></table>
   {loading && <div className="resource-empty" role="status"><Hospital size={28} /><p>Loading services from the database…</p></div>}
   {!loading && !error && !visible.length && <div className="resource-empty"><Hospital size={28} /><p>{items.length ? "No services match your search or filter." : "No services found. Add a service to get started."}</p></div>}
-  </div><aside className="resource-context">{selected ? <>
+  </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
    <header><h2>{selected.service_name}</h2><button aria-label="Close details" onClick={() => setSelectedID(null)}>×</button></header>
    <div className="resource-context-icon"><Hospital size={28} /></div>
    <dl>{[["Service code", selected.service_code], ["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </> : <div className="context-empty"><div><Hospital size={34} /></div><h2>No service selected</h2><p>Select a service to view its cost, provider and effective dates.</p></div>}</aside></div>
-  <ListPageFooter><span>Showing {visible.length ? (currentPage - 1) * 25 + 1 : 0}–{Math.min(currentPage * 25, visible.length)} of {visible.length} services</span><div className="resource-pagination"><Button kind="ghost" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><b>Page {currentPage} of {pageCount}</b><Button kind="ghost" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></div></ListPageFooter>
+  <ListPageFooter>{pager}</ListPageFooter>
  </ListPage>;
 }
