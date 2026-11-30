@@ -10,8 +10,8 @@ export function ListPageFooter({ children }: { children: ReactNode }) {
  return <footer>{children}</footer>;
 }
 /** Search box shown in a list page's heading actions, next to its filter. */
-export function TableSearch({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
- return <Search className="table-search" id={id} labelText={label} placeholder={label} value={value} onChange={(event) => onChange(event.target.value)} size="md" />;
+export function TableSearch({ id, label, placeholder, value, onChange }: { id: string; label: string; placeholder?: string; value: string; onChange: (value: string) => void }) {
+ return <Search className="table-search" id={id} labelText={label} placeholder={placeholder ?? label} value={value} onChange={(event) => onChange(event.target.value)} size="md" />;
 }
 
 /** Page sizes every table offers. */

@@ -685,3 +685,4 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-members .users-heading-actions .table-search:focus-within { border-color: transparent !important; border-bottom-color: #ee6c18 !important; box-shadow: 0 1px 0 0 #ee6c18; }
 .resource-members .users-heading-actions .table-search .cds--search-input { background: transparent; }
 .resource-members .users-heading-actions .table-search .cds--search-input:focus { box-shadow: none; }
+.resource-members .users-heading-actions .table-search .cds--search-input { text-align: center; }
