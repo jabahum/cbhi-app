@@ -1,6 +1,6 @@
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
-import { ListPage, ListPageFooter, PageHeading, TableSearch } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
@@ -47,6 +47,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [notice, setNotice] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZES[0]);
   const [total, setTotal] = useState(0);
   const [schemePackages, setSchemePackages] = useState<{ id: number; name: string } | null>(null);
   const [packagesRevision, setPackagesRevision] = useState(0);
@@ -69,16 +70,16 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     } else if (resource === "Groups") {
       request = listGroups().then((records) => records.map((record) => ({ ...record })));
     } else if (resource === "Organisations") {
-      request = listOrganisationPage(page, 25).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listOrganisationPage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
     } else if (resource === "Schemes") {
-      request = listSchemePage(page, 25).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listSchemePage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
     } else if (resource === "Policies") {
       request = listPolicies().then((records) => records.map((record) => ({
         ...record,
         premium_summary: record.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured",
       })));
     } else {
-      request = listResourceLocations(page, 25).then((result) => {
+      request = listResourceLocations(page, pageSize).then((result) => {
         setTotal(result.total);
         return result.items.map((record) => ({ ...record }));
       });
@@ -87,7 +88,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   }
 
   useEffect(() => { setPage(1); setSchemePackages(null); }, [resource]);
-  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); setStatusFilter("all"); load(); }, [resource, page]);
+  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); setStatusFilter("all"); load(); }, [resource, page, pageSize]);
   const visible = useMemo(() => rows.filter((row) => JSON.stringify(row).toLowerCase().includes(searchQuery.toLowerCase()) && (statusFilter === "all" || (resource === "Organisations" ? String(row.type_name ?? "").toLowerCase() === statusFilter : String(row.status ?? "").toLowerCase() === statusFilter))), [rows, searchQuery, statusFilter, resource]);
   const organisationTypes = useMemo(() => [...new Set(rows.map((row) => String(row.type_name ?? "")).filter(Boolean))].sort(), [rows]);
   const managed = true;
@@ -109,7 +110,10 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     return () => { cancelled = true; };
   }, [selectedMemberID, rows]);
 
-  const allVisibleSelected = visible.length > 0 && visible.every((row) => selected.includes(row.id));
+  const serverPaged = ["Locations", "Organisations", "Schemes"].includes(resource);
+  const clientPaging = usePagination(visible, `${resource}|${searchQuery}|${statusFilter}`);
+  const shownRows = serverPaged ? visible : clientPaging.pageItems;
+  const allVisibleSelected = shownRows.length > 0 && shownRows.every((row) => selected.includes(row.id));
   const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes", "Policies"].includes(resource);
 
   function toggle(id: number, checked: boolean) {
@@ -120,7 +124,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   }
 
   function toggleAll(checked: boolean) {
-    const visibleIds = visible.map((row) => row.id);
+    const visibleIds = shownRows.map((row) => row.id);
     setSelected((current) => checked ? [...new Set([...current, ...visibleIds])] : current.filter((id) => !visibleIds.includes(id)));
   }
 
@@ -200,7 +204,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}
       <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
     </>}</div>}
-        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && (usesPersistentActions ? <th aria-label="Row selection" /> : <th><Checkbox id={`${resource}-all`} labelText="Select all" hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>)}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}{managed && <th>Actions</th>}</tr></thead><tbody>{visible.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}{managed && <td onClick={(event) => event.stopPropagation()}><button className="row-menu" aria-label="Record actions" onClick={() => setSelected([row.id])}><OverflowMenuVertical size={18} /></button></td>}</tr>)}</tbody></table>
+        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && (usesPersistentActions ? <th aria-label="Row selection" /> : <th><Checkbox id={`${resource}-all`} labelText="Select all" hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>)}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}{managed && <th>Actions</th>}</tr></thead><tbody>{shownRows.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}{managed && <td onClick={(event) => event.stopPropagation()}><button className="row-menu" aria-label="Record actions" onClick={() => setSelected([row.id])}><OverflowMenuVertical size={18} /></button></td>}</tr>)}</tbody></table>
         {loading && <div className="resource-empty"><Icon size={28} /><p>Loading {displayResource.toLowerCase()} from the database…</p></div>}
         {!loading && !error && visible.length === 0 && <div className="resource-empty"><Icon size={28} /><p>No {displayResource.toLowerCase()} found.</p></div>}
       </div>
@@ -216,6 +220,6 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
         </> : <div className="context-empty"><div><Icon size={34} /></div><h2>{selected.length > 1 ? `${selected.length} ${displayResource.toLowerCase()} selected` : `No ${singular} selected`}</h2><p>{selected.length > 1 ? "Choose an action from the toolbar." : `Select a ${singular} to view details and available actions.`}</p></div>}
       </aside>}
     </div>
-    <ListPageFooter>{["Locations", "Organisations", "Schemes"].includes(resource) ? <><span>Showing {(page - 1) * 25 + (visible.length ? 1 : 0)}–{Math.min((page - 1) * 25 + visible.length, total)} of {total} {displayResource.toLowerCase()}</span><div className="resource-pagination"><Button kind="ghost" size="sm" disabled={page === 1} onClick={() => setPage((current) => current - 1)}>Previous</Button><b>Page {page} of {Math.max(1, Math.ceil(total / 25))}</b><Button kind="ghost" size="sm" disabled={page * 25 >= total} onClick={() => setPage((current) => current + 1)}>Next</Button></div></> : <>Showing {visible.length} record{visible.length === 1 ? "" : "s"}</>}</ListPageFooter>
+    <ListPageFooter>{serverPaged ? <TablePagination page={page} pageSize={pageSize} totalItems={total} onChange={(next, size) => { setPage(next); setPageSize(size); }} /> : clientPaging.pager}</ListPageFooter>
   </ListPage>;
 }

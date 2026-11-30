@@ -1,6 +1,6 @@
 import { RegistrationHeader, FormNavigation } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
-import { ListPage, ListPageFooter, PageHeading, TableSearch } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
@@ -33,7 +33,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [mode, setMode] = useState("existing");
  const [selectedID, setSelectedID] = useState<number | null>(null);
  const [statusFilter, setStatusFilter] = useState("all");
- const [page, setPage] = useState(1);
  const [provider, setProvider] = useState("");
  const load = useCallback(async () => {
   setLoading(true); setError("");
@@ -67,11 +66,9 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  }
  const query = searchQuery.toLowerCase();
  const visible = items.filter((item) => `${item.service_name} ${item.service_code} ${item.provider_name}`.toLowerCase().includes(query) && (statusFilter === "all" || item.status.toLowerCase() === statusFilter));
- const pageCount = Math.max(1, Math.ceil(visible.length / 25));
- const currentPage = Math.min(page, pageCount);
- const pageItems = visible.slice((currentPage - 1) * 25, currentPage * 25);
+ const { pageItems, pager } = usePagination(visible, `${searchQuery}|${statusFilter}`);
  const selected = visible.find((item) => item.id === selectedID);
- useEffect(() => { setPage(1); setSelectedID(null); }, [searchQuery, statusFilter]);
+ useEffect(() => { setSelectedID(null); }, [searchQuery, statusFilter]);
  const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
  return <ListPage>
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
@@ -129,6 +126,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    <div className="resource-context-icon"><Hospital size={28} /></div>
    <dl>{[["Service code", selected.service_code], ["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </> : <div className="context-empty"><div><Hospital size={34} /></div><h2>No service selected</h2><p>Select a service to view its cost, provider and effective dates.</p></div>}</aside></div>
-  <ListPageFooter><span>Showing {visible.length ? (currentPage - 1) * 25 + 1 : 0}–{Math.min(currentPage * 25, visible.length)} of {visible.length} services</span><div className="resource-pagination"><Button kind="ghost" size="sm" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>Previous</Button><b>Page {currentPage} of {pageCount}</b><Button kind="ghost" size="sm" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Next</Button></div></ListPageFooter>
+  <ListPageFooter>{pager}</ListPageFooter>
  </ListPage>;
 }

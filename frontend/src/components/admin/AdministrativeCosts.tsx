@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
 import { ChartLine, Save, Add, TrashCan, Download, Edit, OverflowMenuVertical } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
-import { ListPage, ListPageFooter, PageHeading, TableSearch } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
 import { downloadFinancialRecordsCSV } from "./financialRecordsCSV";
@@ -56,9 +56,10 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   }
   const visible = costs.filter(cost => `${formatMonth(cost.month)} ${cost.organisation_name} ${cost.amount} ${cost.details?.scheme_name ?? ""} ${cost.details?.facility_name ?? ""} ${administrativeCostEntries(cost).map(entry => `${administrativeCostTypeLabel(entry)} ${entry.amount}`).join(" ")} ${cost.details?.hr_cost ?? ""} ${(cost.details?.revenues ?? []).map(entry => `${entry.type} ${entry.category} ${entry.source} ${entry.entity_name} ${entry.amount}`).join(" ")}`.toLowerCase().includes(searchQuery.toLowerCase()));
   const selectedCosts = costs.filter(cost => selected.includes(cost.id));
-  const allVisibleSelected = visible.length > 0 && visible.every(cost => selected.includes(cost.id));
+  const { pageItems, pager } = usePagination(visible, searchQuery);
+  const allVisibleSelected = pageItems.length > 0 && pageItems.every(cost => selected.includes(cost.id));
   const toggle = (id: number, checked: boolean) => setSelected(current => checked ? [...new Set([...current, id])] : current.filter(item => item !== id));
-  const toggleAll = (checked: boolean) => { const ids = visible.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
+  const toggleAll = (checked: boolean) => { const ids = pageItems.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
   const openEditor = (cost: AdministrativeCost | null) => { setEditing(cost); setBusy(false); setOpen(true); };
   return <ListPage className="administrative-costs-page">
     <PageHeading><div><h1>Administrative costs</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
@@ -85,13 +86,13 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
     </div>
     <section className="resource-table-wrap administrative-cost-table" aria-label="Saved financial records" aria-busy={loading}>
       <table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
-        <tbody>{!loading && visible.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
+        <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><ChartLine size={28} /><p>Loading administrative costs…</p></div>}
       {!loading && !visible.length && <div className="resource-empty"><ChartLine size={28} /><p>{costs.length ? "No financial records match your search." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
-    <ListPageFooter>Showing {visible.length} record{visible.length === 1 ? "" : "s"}</ListPageFooter>
+    <ListPageFooter>{pager}</ListPageFooter>
   </ListPage>;
 }
 

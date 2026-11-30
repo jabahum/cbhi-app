@@ -3,14 +3,14 @@ import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator } from "../utils/permissions";
-import { PageHeading, TableSearch } from "../components/layout/ListPage";
+import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
 import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
-  Add, ArrowLeft, ArrowRight, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
+  Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
   Locked, Logout, OverflowMenuVertical, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
@@ -169,7 +169,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
   const selectedUsers = users.filter((user) => selected.includes(user.id));
   const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
-  const allVisibleSelected = visibleUsers.length > 0 && visibleUsers.every((user) => selected.includes(user.id));
+  const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
+  const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
 
   async function deleteSelectedUsers() {
     if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
@@ -188,7 +189,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   }
 
   function toggleAll(checked: boolean) {
-    const ids = visibleUsers.map((user) => user.id);
+    const ids = pageUsers.map((user) => user.id);
     setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
   }
 
@@ -281,7 +282,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
             <div className="users-table-wrap">
               <table className="users-table">
                 <thead><tr><th aria-label="Row selection" /><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
-                <tbody>{visibleUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
+                <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
                   <td>{user.name}</td><td>{user.username}</td><td>{user.email}</td><td>{user.role}</td>
                   <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
@@ -292,7 +293,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               {!loadingUsers && visibleUsers.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
             </div>
 
-            <footer className="table-footer"><span>Showing 1 to {visibleUsers.length} of 1,248 users</span><div><span>25 per page</span><button disabled><ArrowLeft size={15} /></button><b>1</b><button>2</button><button>3</button><span>…</span><button>50</button><button><ArrowRight size={15} /></button></div></footer>
+            <div className="table-pager">{usersPager}</div>
             </>}
           </section>
 
