@@ -61,7 +61,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const toggle = (id: number, checked: boolean) => setSelected(current => checked ? [...new Set([...current, id])] : current.filter(item => item !== id));
   const toggleAll = (checked: boolean) => { const ids = pageItems.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
   const openEditor = (cost: AdministrativeCost | null) => { setEditing(cost); setBusy(false); setOpen(true); };
-  return <ListPage className="administrative-costs-page">
+  return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Administrative costs</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
       <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
       <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button>

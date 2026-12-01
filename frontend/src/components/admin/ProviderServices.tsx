@@ -98,7 +98,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const selected = visible.find((item) => item.id === selectedID);
  useEffect(() => { setSelectedID(null); }, [searchQuery, statusFilter]);
  const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
- return <ListPage>
+ return <ListPage className="actions-table-page">
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
