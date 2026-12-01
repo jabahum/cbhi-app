@@ -1,4 +1,4 @@
-import { RegistrationHeader, FormNavigation } from "../layout/Registration";
+import { RegistrationHeader } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
@@ -37,7 +37,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [error, setError] = useState("");
  const [formError, setFormError] = useState("");
  const [success, setSuccess] = useState("");
- const [activeSection, setActiveSection] = useState("priced-provider-section");
  const [open, setOpen] = useState(false);
  const [saving, setSaving] = useState(false);
  const [deleting, setDeleting] = useState(false);
@@ -103,7 +102,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setServiceID(null); setCostText(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
+   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setFormError(""); setSuccess(""); setServiceID(null); setCostText(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
   {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
@@ -112,8 +111,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    <div className="member-create-panel entity-registration-panel">
     <RegistrationHeader eyebrow="Service management" title="Add service" description="Capture provider, service, cost, and validity information." busy={saving} onClose={() => setOpen(false)} />
     {formError && <InlineNotification kind="error" lowContrast title="Could not save service" subtitle={formError} onClose={() => setFormError("")} />}
-    <RegistrationForm className="entity-registration-form provider-service-form" onSubmit={submit}>
-     <FormNavigation steps={[["priced-provider-section", "Provider"], ["priced-service-section", "Service information"], ["priced-validity-section", "Cost and validity"]]} activeSection={activeSection} onSelect={setActiveSection} label="Service form sections" />
+    <RegistrationForm className="entity-registration-form" onSubmit={submit}>
      <div className="member-form-sections">
       <FormSection id="priced-provider-section" title={<> Provider </>} icon={<Hospital size={19} />}><div className="member-section-grid">
        <Select size="sm" id="priced-provider" labelText="Provider / organisation" value={provider} onChange={(event) => setProvider(event.target.value)} required disabled={saving}><SelectItem value="" text="Select provider" />{providers.map((p) => <SelectItem key={p.id} value={String(p.id)} text={`${p.name} (${p.code})`} />)}</Select>
