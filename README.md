@@ -35,7 +35,7 @@ Apply schema migrations with `make migrate-up`; see [Database migrations](#datab
 The application Compose file does not manage the database. For a separate optional
 development database, run `make db-up`, then `make dev DEV_DATABASE=local`; it uses
 the `compose.database.yaml` overlay and a
-persistent development-only volume. It still requires the maintainer-supplied CBHI
+persistent development-only volume. It still requires the maintainer-supplied CBHF
 schema before the application can use its tables.
 
 ## Data flow
@@ -126,7 +126,7 @@ first, following [DEPLOYMENT.md](docs/DEPLOYMENT.md). Redeploy an existing final
 release with `make deploy VERSION=vX.Y.Z`. The local-host instructions below are
 for manual Compose deployments; use the pipeline once a server is pipeline-managed.
 
-1. Start the bundled PostgreSQL service and import the existing CBHI schema,
+1. Start the bundled PostgreSQL service and import the existing CBHF schema,
    following [PRODUCTION_DATABASE.md](docs/PRODUCTION_DATABASE.md). **This repository does not include the initial schema or the
    migrations referenced by earlier releases.** Obtain and verify those SQL files
    from the database maintainer before deploying. In particular, service unit prices
@@ -186,7 +186,7 @@ Run `make migrate-up` (migration `20261020000000_group_membership_counts`) befor
 the membership fields. Existing groups have unspecified counts until edited.
 Total membership can be captured alone; male and female counts may both be blank.
 When supplied, they must add up to total membership. These counts describe all
-group members, including people not individually registered in CBHI.
+group members, including people not individually registered in CBHF.
 
 ## Administrative costs
 
@@ -199,12 +199,13 @@ Amounts may be zero and have up to two decimal places; months must be current or
 ## Scheme financial capture
 
 The Administrative costs form captures revenue,
-administration costs with a cost type (Airtime, Transport or Mobilization), and HR costs.
+administration costs with a cost type (Airtime, Transport, Mobilization or Other), and HR costs. Selecting Other requires a cost description.
 Only the scheme key is resolved on the server from the account’s organisation
 assignment and stored with the financial details; names and locations are mapped
 from existing scheme and organisation records. The scheme and facility form
 section is omitted, including the onboarding date input.
-Revenue entries support Premiums, Grants, Subsidies and Donations;
+Revenue is optional. Select **Add revenue entry** to record revenue. New revenue entries support Grants, Subsidies and Donations. Existing Premiums
+entries remain editable. Revenue entries support
 Financial or In kind; GoU, USG or a named Other entity. In-kind entries
 require a description and an estimated UGX value. Entity name is shown only for
 Other sources; contribution description is shown only for In kind categories.
