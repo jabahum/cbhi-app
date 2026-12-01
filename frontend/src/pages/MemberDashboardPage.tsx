@@ -25,7 +25,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [member, setMember] = useState<MemberRecord | null>(null);
   const [eligibility, setEligibility] = useState<MemberEligibility | null>(null);
   const [dependants, setDependants] = useState<MemberRecord[]>([]);
-  const [hasEnrollment, setHasEnrollment] = useState(false);
+  const [hasEnrollment, setHasEnrollment] = useState<boolean | null>(null);
   const [tab, setTab] = useState<Tab>("Coverage & eligibility");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -58,7 +58,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
       .finally(() => setLoading(false));
   }
 
-  useEffect(load, [memberNumber]);
+  useEffect(() => { setHasEnrollment(null); load(); }, [memberNumber]);
   const policies = eligibility?.policies ?? [];
   const services = useMemo(() => policies.flatMap((policy) => policy.services.map((service) => ({ ...service, policyName: policy.name, policyID: policy.id }))), [policies]);
   const visibleServices = useMemo(() => {

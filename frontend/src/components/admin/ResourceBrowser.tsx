@@ -55,7 +55,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [editing, setEditing] = useState(false);
   const [enrolling, setEnrolling] = useState(false);
   const [editingEnrollment, setEditingEnrollment] = useState(false);
-  const [enrolledMemberID, setEnrolledMemberID] = useState<number | null>(null);
+  const [enrollmentCheck, setEnrollmentCheck] = useState<{ memberID: number; enrolled: boolean } | null>(null);
   const [addingDependant, setAddingDependant] = useState(false);
   const [assigningGroup, setAssigningGroup] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
@@ -97,14 +97,16 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const selectedRows = rows.filter((row) => selected.includes(row.id));
   const selectedRow = selectedRows.length === 1 ? selectedRows[0] : null;
   const selectedMemberID = resource === "Members" ? selectedRow?.id : undefined;
-  const hasEnrollment = selectedMemberID !== undefined && enrolledMemberID === selectedMemberID;
+  const enrollmentKnown = selectedMemberID !== undefined && enrollmentCheck?.memberID === selectedMemberID;
+  const hasEnrollment = enrollmentKnown && enrollmentCheck.enrolled;
+  const canEnroll = enrollmentKnown && !enrollmentCheck.enrolled;
 
   useEffect(() => {
     let cancelled = false;
-    setEnrolledMemberID(null);
+    setEnrollmentCheck(null);
     if (selectedMemberID !== undefined) {
       listMemberPolicyEnrollments(selectedMemberID)
-        .then((enrollments) => { if (!cancelled && enrollments.length > 0) setEnrolledMemberID(selectedMemberID); })
+        .then((enrollments) => { if (!cancelled) setEnrollmentCheck({ memberID: selectedMemberID, enrolled: enrollments.length > 0 }); })
         .catch((cause: Error) => { if (!cancelled) setError(cause.message); });
     }
     return () => { cancelled = true; };
@@ -194,7 +196,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     {managed && (usesPersistentActions || selected.length > 0) && <div className={`selection-toolbar resource-selection-toolbar${usesPersistentActions ? " resource-actions-bar" : ""}`}><Checkbox id={`${resource}-toolbar-select-all`} labelText={allVisibleSelected ? "Unselect all" : "Select all"} checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} />{selected.length > 0 && <><strong>{selected.length} {singular}{selected.length > 1 ? "s" : ""} selected</strong>
       {selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Members", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow?.name ?? selectedRow?.group_name)}.`)}>Edit</Button>}
       {resource === "Schemes" && selectedRow && <><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setSchemePackages({ id: selectedRow.id, name: String(selectedRow.name) })}>Add package</Button></>}
-      {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setEnrolling(true); setEditing(false); setEditingEnrollment(false); }}>Enroll in package</Button>}
+      {resource === "Members" && canEnroll && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setEnrolling(true); setEditing(false); setEditingEnrollment(false); }}>Enroll in package</Button>}
       {resource === "Members" && selected.length === 1 && selectedRow?.is_principal && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}
       {resource === "Members" && hasEnrollment && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}

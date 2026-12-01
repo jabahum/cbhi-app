@@ -12,7 +12,7 @@ import { PolicyMemberEnrollPanel } from "./PolicyMemberEnrollPanel";
 type MemberAction = "edit" | "enroll" | "editEnrollment" | "dependant" | "group";
 
 /** Action buttons for a single member, with the forms they open. */
-export function MemberActions({ member, createdBy, hasEnrollment, onChanged }: { member: MemberRecord; createdBy: string; hasEnrollment: boolean; onChanged: (message: string) => void }) {
+export function MemberActions({ member, createdBy, hasEnrollment, onChanged }: { member: MemberRecord; createdBy: string; hasEnrollment: boolean | null; onChanged: (message: string) => void }) {
   const [open, setOpen] = useState<MemberAction | null>(null);
   const close = () => setOpen(null);
   const done = (message: string) => { setOpen(null); onChanged(message); };
@@ -20,8 +20,8 @@ export function MemberActions({ member, createdBy, hasEnrollment, onChanged }: {
   return <>
     <div className="member-action-bar" role="toolbar" aria-label="Member actions">
       <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setOpen("edit")}>Edit</Button>
-      <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => setOpen("enroll")}>Enroll in package</Button>
-      {hasEnrollment && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setOpen("editEnrollment")}>Edit enrollment</Button>}
+      {hasEnrollment === false && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => setOpen("enroll")}>Enroll in package</Button>}
+      {hasEnrollment === true && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => setOpen("editEnrollment")}>Edit enrollment</Button>}
       {member.is_principal && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => setOpen("dependant")}>Add dependant</Button>}
       <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => setOpen("group")}>Assign to group</Button>
     </div>
