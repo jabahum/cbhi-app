@@ -3,7 +3,7 @@ import { RegistrationForm } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, Checkbox, ComboBox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
 import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan, View, Renew } from "@carbon/icons-react";
 import { deleteRecord } from "../../api/delete";
@@ -17,6 +17,15 @@ function currentDate() {
 }
 
 const serviceLabel = (service: ServiceOption | null) => service ? `${service.service_name} (${service.service_code})` : "";
+
+/** Formats a typed amount with thousands separators, keeping up to 2 decimal places. */
+function formatCost(raw: string) {
+ const cleaned = raw.replace(/[^\d.]/g, "");
+ const dot = cleaned.indexOf(".");
+ const whole = (dot === -1 ? cleaned : cleaned.slice(0, dot)).replace(/^0+(?=\d)/, "").slice(0, 13);
+ const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+ return dot === -1 ? grouped : `${grouped || "0"}.${cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 2)}`;
+}
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
@@ -37,6 +46,20 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [statusFilter, setStatusFilter] = useState("all");
  const [provider, setProvider] = useState("");
  const [serviceID, setServiceID] = useState<number | null>(null);
+ const [costText, setCostText] = useState("");
+ const costInput = useRef<HTMLInputElement>(null);
+ function changeCost(event: ChangeEvent<HTMLInputElement>) {
+  const { value, selectionStart } = event.target;
+  // Keep the caret after the same digit once commas are added or removed.
+  const significantBefore = value.slice(0, selectionStart ?? value.length).replace(/[^\d.]/g, "").length;
+  const next = formatCost(value);
+  setCostText(next);
+  requestAnimationFrame(() => {
+   const input = costInput.current; if (!input) return;
+   let caret = 0; for (let seen = 0; caret < next.length && seen < significantBefore; caret++) if (next[caret] !== ",") seen++;
+   input.setSelectionRange(caret, caret);
+  });
+ }
  const load = useCallback(async () => {
   setLoading(true); setError("");
   try {
@@ -59,9 +82,11 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
   try {
    if (mode === "existing" && !serviceID) throw new Error("Select a service.");
+   const serviceCost = Number(costText.replace(/,/g, ""));
+   if (!costText || Number.isNaN(serviceCost)) throw new Error("Enter a valid service cost.");
    if (value("effective_to") && value("effective_to") < value("effective_from")) throw new Error("End date cannot precede start date.");
    await getJSON("/api/v1/provider-services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    provider_id: Number(provider), service_cost: Number(value("service_cost")), effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
+    provider_id: Number(provider), service_cost: serviceCost, effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
     ...(mode === "existing" ? { service_id: serviceID } : { service_code: value("service_code"), service_name: value("service_name"), service_type: value("service_type"), description: value("description") || null })
    }) });
    setOpen(false); setSuccess("Service and cost saved."); await load();
@@ -78,7 +103,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setServiceID(null); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
+   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setServiceID(null); setCostText(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
   {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
@@ -103,7 +128,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
        </>}
       </div></FormSection>
       <FormSection id="priced-validity-section" title={<> Cost and validity </>} icon={<Information size={19} />}><div className="member-section-grid">
-       <TextInput size="sm" id="priced-cost" name="service_cost" labelText="Service cost (UGX / unit)" type="number" min="0" max="9999999999999.99" step="0.01" required disabled={saving} />
+       <TextInput ref={costInput} size="sm" id="priced-cost" labelText="Service cost (UGX / unit)" inputMode="decimal" autoComplete="off" placeholder="0.00" value={costText} onChange={changeCost} required disabled={saving} />
        <TextInput size="sm" id="priced-from" name="effective_from" labelText="Effective from" type="date" defaultValue={currentDate()} required disabled={saving} />
        <TextInput size="sm" id="priced-to" name="effective_to" labelText="Effective to (optional)" type="date" disabled={saving} />
        <TextArea id="priced-remarks" name="remarks" labelText="Remarks (optional)" rows={3} disabled={saving} />
