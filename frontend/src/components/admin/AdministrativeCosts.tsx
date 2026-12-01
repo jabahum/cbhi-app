@@ -1,7 +1,7 @@
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { ChartLine, Save, Add, TrashCan, Download, Edit, OverflowMenuVertical } from "@carbon/icons-react";
+import { ChartLine, Save, Add, TrashCan, Download, Edit } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
@@ -84,7 +84,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
 
     </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Saved financial records" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><ChartLine size={28} /><p>Loading administrative costs…</p></div>}
@@ -117,7 +117,6 @@ export function FinancialRecordRows({ cost, selected = false, onToggle }: { cost
     <td>{entry?.category ?? "Not recorded"}</td>
     <td>{entry ? `${entry.source}${entry.entity_name ? `: ${entry.entity_name}` : ""}` : "Not recorded"}</td>
     <td className="financial-amount">{recordedCurrency(entry?.amount)}</td>
-    {index === 0 && <td rowSpan={entries.length} onClick={event => event.stopPropagation()}><button type="button" className="row-menu" aria-label={`Select ${label}`} onClick={() => onToggle(true)}><OverflowMenuVertical size={18} /></button></td>}
   </tr>)}</>;
 }
 

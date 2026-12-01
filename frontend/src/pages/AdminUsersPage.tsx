@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
-  Locked, Logout, Menu, OverflowMenuVertical, Password, Security,
+  Locked, Logout, Menu, Password, Security,
   Settings, UserMultiple, UserRole, Plan, TrashCan,
 } from "@carbon/icons-react";
 import type { AuthUser } from "../api/auth";
@@ -276,12 +276,11 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
 
             <div className="users-table-wrap">
               <table className="users-table">
-                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th><th>Actions</th></tr></thead>
+                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
                 <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
                   <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
                   <td><span className={`status ${user.status.toLowerCase()}`}>{user.status}</span></td><td>{user.lastLogin}</td>
-                  <td><button className="row-menu" aria-label={`Actions for ${user.name}`} onClick={(event) => { event.stopPropagation(); setSelected([user.id]); }}><OverflowMenuVertical size={18} /></button></td>
                 </tr>)}</tbody>
               </table>
               {loadingUsers && <div className="empty-table">Loading users from the database…</div>}

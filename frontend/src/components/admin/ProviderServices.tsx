@@ -5,7 +5,7 @@ import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, Checkbox, ComboBox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
-import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan, View } from "@carbon/icons-react";
+import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan } from "@carbon/icons-react";
 import { deleteRecord } from "../../api/delete";
 import { getJSON } from "../../api/client";
 import { listServices, type ServiceOption } from "../../api/resources";
@@ -141,9 +141,9 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button>
    <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedID(null)}>×</button>
   </div>}
-  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th><th>Actions</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedID === item.id ? "selected" : ""} onClick={() => setSelectedID(selectedID === item.id ? null : item.id)}>
+  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedID === item.id ? "selected" : ""} onClick={() => setSelectedID(selectedID === item.id ? null : item.id)}>
    <td onClick={(event) => event.stopPropagation()}><Checkbox id={`provider-service-${item.id}`} labelText={`Select ${item.service_name}`} hideLabel checked={selectedID === item.id} onChange={(_, { checked }) => setSelectedID(checked ? item.id : null)} /></td>
-   <td>{item.service_code}</td><td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td><td><Button kind="ghost" size="sm" hasIconOnly renderIcon={View} iconDescription={`View ${item.service_name}`} onClick={(event) => { event.stopPropagation(); setSelectedID(item.id); }} /></td>
+   <td>{item.service_code}</td><td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td>
   </tr>)}</tbody></table>
   {loading && <div className="resource-empty" role="status"><Hospital size={28} /><p>Loading services from the database…</p></div>}
   {!loading && !error && !visible.length && <div className="resource-empty"><Hospital size={28} /><p>{items.length ? "No services match your search or filter." : "No services found. Add a service to get started."}</p></div>}
