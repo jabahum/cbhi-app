@@ -83,7 +83,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    <div className="member-create-panel entity-registration-panel">
     <RegistrationHeader eyebrow="Service management" title="Add service" description="Capture provider, service, cost, and validity information." busy={saving} onClose={() => setOpen(false)} />
     {formError && <InlineNotification kind="error" lowContrast title="Could not save service" subtitle={formError} onClose={() => setFormError("")} />}
-    <RegistrationForm className=" entity-registration-form" onSubmit={submit}>
+    <RegistrationForm className="entity-registration-form provider-service-form" onSubmit={submit}>
      <FormNavigation steps={[["priced-provider-section", "Provider"], ["priced-service-section", "Service information"], ["priced-validity-section", "Cost and validity"]]} activeSection={activeSection} onSelect={setActiveSection} label="Service form sections" />
      <div className="member-form-sections">
       <FormSection id="priced-provider-section" title={<> Provider </>} icon={<Hospital size={19} />}><div className="member-section-grid">
