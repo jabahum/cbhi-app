@@ -25,7 +25,6 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [member, setMember] = useState<MemberRecord | null>(null);
   const [eligibility, setEligibility] = useState<MemberEligibility | null>(null);
   const [dependants, setDependants] = useState<MemberRecord[]>([]);
-  const [isPrincipal, setIsPrincipal] = useState(false);
   const [hasEnrollment, setHasEnrollment] = useState(false);
   const [tab, setTab] = useState<Tab>("Coverage & eligibility");
   const [loading, setLoading] = useState(true);
@@ -53,7 +52,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
         void loadEncounter();
         const [dependantsResult, enrollmentsResult] = await Promise.allSettled([listMemberDependants(record.id), listMemberPolicyEnrollments(record.id)]);
         if (dependantsResult.status === "fulfilled") setDependants(dependantsResult.value);
-        if (enrollmentsResult.status === "fulfilled") { setIsPrincipal(enrollmentsResult.value.some((item) => item.is_principal && item.status.toLowerCase() === "active")); setHasEnrollment(enrollmentsResult.value.length > 0); }
+        if (enrollmentsResult.status === "fulfilled") setHasEnrollment(enrollmentsResult.value.length > 0);
       })
       .catch((cause: Error) => setError(cause.message))
       .finally(() => setLoading(false));
@@ -142,7 +141,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
       {toolbar}
       <div className="member-identity-card">
         <div className="member-portal-avatar">{initials}</div>
-        <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {isPrincipal ? "Principal member" : "Dependant"}</p></div>
+        <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {member.is_principal ? "Principal member" : "Dependant"}</p></div>
         <div className="member-identity-actions">{SHOW_INSURANCE_CARD && policies.length > 1 && <label className="member-card-package">Card package<select aria-label="Insurance card package" value={policies.some((policy) => String(policy.id) === cardPolicyID) ? cardPolicyID : String(activePolicy?.id ?? "")} onChange={(event) => setCardPolicyID(event.target.value)}>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name}</option>)}</select></label>}{SHOW_INSURANCE_CARD && <button disabled={generatingCard || !policies.length} onClick={async () => {
           setGeneratingCard(true);
           try { await downloadInsuranceCard(member.id, member.number, policies.some((policy) => String(policy.id) === cardPolicyID) ? Number(cardPolicyID) : activePolicy?.id); }
