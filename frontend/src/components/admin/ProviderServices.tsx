@@ -4,7 +4,7 @@ import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } fro
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
+import { Button, Checkbox, ComboBox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
 import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan, View, Renew } from "@carbon/icons-react";
 import { deleteRecord } from "../../api/delete";
 import { getJSON } from "../../api/client";
@@ -15,6 +15,8 @@ function currentDate() {
  const now = new Date();
  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
+
+const serviceLabel = (service: ServiceOption | null) => service ? `${service.service_name} (${service.service_code})` : "";
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
@@ -34,6 +36,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [selectedID, setSelectedID] = useState<number | null>(null);
  const [statusFilter, setStatusFilter] = useState("all");
  const [provider, setProvider] = useState("");
+ const [serviceID, setServiceID] = useState<number | null>(null);
  const load = useCallback(async () => {
   setLoading(true); setError("");
   try {
@@ -55,10 +58,11 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   event.preventDefault(); if (saving) return; setFormError(""); setSaving(true);
   const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
   try {
+   if (mode === "existing" && !serviceID) throw new Error("Select a service.");
    if (value("effective_to") && value("effective_to") < value("effective_from")) throw new Error("End date cannot precede start date.");
    await getJSON("/api/v1/provider-services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
     provider_id: Number(provider), service_cost: Number(value("service_cost")), effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
-    ...(mode === "existing" ? { service_id: Number(value("service_id")) } : { service_code: value("service_code"), service_name: value("service_name"), service_type: value("service_type"), description: value("description") || null })
+    ...(mode === "existing" ? { service_id: serviceID } : { service_code: value("service_code"), service_name: value("service_name"), service_type: value("service_type"), description: value("description") || null })
    }) });
    setOpen(false); setSuccess("Service and cost saved."); await load();
   } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Could not save service."); }
@@ -74,7 +78,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
    <div className="filter-control"><Filter size={16} /><Select id="provider-services-filter" labelText="Services filter" hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" /><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></Select></div>
-   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
+   <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={loading || !!error || !providers.length} onClick={() => { setOpen(true); setActiveSection("priced-provider-section"); setFormError(""); setSuccess(""); setServiceID(null); setMode(services.length ? "existing" : "new"); }}>Add service</Button>
   </div></PageHeading>
   {error && <><InlineNotification kind="error" title="Could not load services" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
   {success && <InlineNotification kind="success" title={success} onClose={() => setSuccess("")} />}
@@ -91,7 +95,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
       </div></FormSection>
       <FormSection id="priced-service-section" title={<> Service information </>} icon={<Plan size={19} />}><div className="member-section-grid">
        <Select size="sm" id="priced-mode" labelText="Service" value={mode} onChange={(event) => setMode(event.target.value)} disabled={saving}><SelectItem value="existing" text="Use existing service" /><SelectItem value="new" text="Create new service" /></Select>
-       {mode === "existing" ? <Select size="sm" id="priced-service" name="service_id" labelText="Service name" required disabled={saving}><SelectItem value="" text="Select service" />{services.map((s) => <SelectItem key={s.id} value={String(s.id)} text={`${s.service_name} (${s.service_code})`} />)}</Select> : <>
+       {mode === "existing" ? <ComboBox<ServiceOption> size="sm" id="priced-service" titleText="Service name" placeholder="Search by service name or code" items={services} itemToString={serviceLabel} selectedItem={services.find((s) => s.id === serviceID) ?? null} onChange={({ selectedItem }) => setServiceID(selectedItem?.id ?? null)} shouldFilterItem={({ item, inputValue }) => serviceLabel(item).toLowerCase().includes((inputValue ?? "").trim().toLowerCase())} disabled={saving} /> : <>
         <TextInput size="sm" id="priced-name" name="service_name" labelText="Service name" required disabled={saving} />
         <TextInput size="sm" id="priced-code" name="service_code" labelText="Service code" required disabled={saving} />
         <TextInput size="sm" id="priced-type" name="service_type" labelText="Service type" required disabled={saving} />
