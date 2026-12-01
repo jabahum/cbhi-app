@@ -37,7 +37,7 @@ button { cursor: pointer; }
 .admin-name { padding-right: 8px; display: flex; flex-direction: column; }.admin-name strong { font-size: 11px; }.admin-name small { color: #77716b; font-size: 9px; }
 .admin-content { min-height: calc(100vh - 58px); display: grid; grid-template-columns: minmax(650px, 1fr) 305px; }
 .users-pane { min-width: 0; padding: 22px; border-right: 1px solid #eee8e2; }
-.users-heading { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+.users-heading { margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 .users-heading h1 { color: #28231f; font-family: "IBM Plex Sans", sans-serif; font-size: 23px; font-weight: 500; letter-spacing: -.02em; }.users-heading p { margin: 5px 0 0; color: #77716b; font-size: 11px; }
 .users-heading-actions { display: flex; gap: 10px; }.users-heading-actions .cds--select-input { min-width: 125px; height: 40px; background: white; }.users-heading-actions .cds--btn { background: #ed6508; }
 .table-search { margin: 20px 0 12px; display: flex; align-items: center; gap: 10px; }.table-search .cds--search { max-width: 330px; }.table-search > svg { color: #756e68; }
