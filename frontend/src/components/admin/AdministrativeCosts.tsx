@@ -76,16 +76,15 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <p>{deleting.length === 1 ? `Delete costs for ${formatMonth(deleting[0].month)} at ${deleting[0].details?.facility_name ?? deleting[0].organisation_name}?` : `Delete the ${deleting.length} selected records?`} This removes the costs and revenue entries in {deleting.length === 1 ? "this record" : "these records"}.</p>
       {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
     </Modal>}
-    <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
-      <Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} />
-      {selected.length > 0 && <><strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
+    {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
+      <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
         <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button>
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
-      </>}
-    </div>
+
+    </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Saved financial records" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
         <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><ChartLine size={28} /><p>Loading administrative costs…</p></div>}
