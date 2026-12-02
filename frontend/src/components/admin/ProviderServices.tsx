@@ -43,7 +43,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [mode, setMode] = useState("existing");
  const [selectedIDs, setSelectedIDs] = useState<number[]>([]);
  const [statusFilter, setStatusFilter] = useState("all");
- const [provider, setProvider] = useState("");
  const [serviceID, setServiceID] = useState<number | null>(null);
  const [costText, setCostText] = useState("");
  const costInput = useRef<HTMLInputElement>(null);
@@ -64,7 +63,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   try {
    const [p, s, rows] = await Promise.all([getJSON<Provider[]>("/api/v1/providers"), listServices(), getJSON<PricedService[]>("/api/v1/provider-services")]);
    setProviders(p); setServices(s); setItems(rows);
-   setProvider((current) => p.some((item) => String(item.id) === current) ? current : p.length === 1 ? String(p[0].id) : "");
   } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not load services."); }
   finally { setLoading(false); }
  }, []);
@@ -82,7 +80,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   } finally { setDeleting(false); }
  }
  async function submit(event: FormEvent<HTMLFormElement>) {
-  event.preventDefault(); if (saving) return; setFormError(""); setSaving(true);
+  event.preventDefault(); if (saving || !provider) return; setFormError(""); setSaving(true);
   const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
   try {
    if (mode === "existing" && !serviceID) throw new Error("Select a service.");
@@ -90,13 +88,15 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    if (!costText || Number.isNaN(serviceCost)) throw new Error("Enter a valid service cost.");
    if (value("effective_to") && value("effective_to") < value("effective_from")) throw new Error("End date cannot precede start date.");
    await getJSON("/api/v1/provider-services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
-    provider_id: Number(provider), service_cost: serviceCost, effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
+    provider_id: provider.id, service_cost: serviceCost, effective_from: value("effective_from"), effective_to: value("effective_to") || null, remarks: value("remarks") || null,
     ...(mode === "existing" ? { service_id: serviceID } : { service_code: value("service_code"), service_name: value("service_name"), service_type: value("service_type"), description: value("description") || null })
    }) });
    setOpen(false); setSuccess("Service and cost saved."); await load();
   } catch (cause) { setFormError(cause instanceof Error ? cause.message : "Could not save service."); }
   finally { setSaving(false); }
  }
+ // The current provider is the one for the user's primary organisation, listed first.
+ const provider = providers[0];
  const query = searchQuery.toLowerCase();
  const visible = items.filter((item) => `${item.service_name} ${item.service_code} ${item.provider_name}`.toLowerCase().includes(query) && (statusFilter === "all" || item.status.toLowerCase() === statusFilter));
  const { pageItems, pager } = usePagination(visible, `${searchQuery}|${statusFilter}`);
@@ -118,13 +118,10 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   {!loading && !error && !providers.length && <p className="resource-page-note">No active provider is linked to your assigned organisation. A provider must be linked before you can add services.</p>}
   {open && <RegistrationModal layout="entity" open={open} size="md" preventCloseOnClickOutside onClose={() => { if (!saving) setOpen(false); }}>
    <div className="member-create-panel entity-registration-panel">
-    <RegistrationHeader eyebrow="Service management" title="Add service" description="Capture provider, service, cost, and validity information." busy={saving} onClose={() => setOpen(false)} />
+    <RegistrationHeader eyebrow="Service management" title="Add service" description={`Capture service, cost, and validity information for ${provider?.name ?? "your organisation"}.`} busy={saving} onClose={() => setOpen(false)} />
     {formError && <InlineNotification kind="error" lowContrast title="Could not save service" subtitle={formError} onClose={() => setFormError("")} />}
     <RegistrationForm className="entity-registration-form" onSubmit={submit}>
      <div className="member-form-sections">
-      <FormSection id="priced-provider-section" title={<> Provider </>} icon={<Hospital size={19} />}><div className="member-section-grid">
-       <Select size="sm" id="priced-provider" labelText="Provider / organisation" value={provider} onChange={(event) => setProvider(event.target.value)} required disabled={saving}><SelectItem value="" text="Select provider" />{providers.map((p) => <SelectItem key={p.id} value={String(p.id)} text={`${p.name} (${p.code})`} />)}</Select>
-      </div></FormSection>
       <FormSection id="priced-service-section" title={<> Service information </>} icon={<Plan size={19} />}><div className="member-section-grid">
        <Select size="sm" id="priced-mode" labelText="Service" value={mode} onChange={(event) => setMode(event.target.value)} disabled={saving}><SelectItem value="existing" text="Use existing service" /><SelectItem value="new" text="Create new service" /></Select>
        {mode === "existing" ? <ComboBox<ServiceOption> size="sm" id="priced-service" titleText="Service name" placeholder="Search by service name or code" items={services} itemToString={serviceLabel} selectedItem={services.find((s) => s.id === serviceID) ?? null} onChange={({ selectedItem }) => setServiceID(selectedItem?.id ?? null)} shouldFilterItem={({ item, inputValue }) => serviceLabel(item).toLowerCase().includes((inputValue ?? "").trim().toLowerCase())} disabled={saving} /> : <>
