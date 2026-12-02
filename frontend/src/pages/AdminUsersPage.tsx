@@ -53,7 +53,7 @@ const membershipNavigation: NavigationItem[] = [
   { label: "Dashboard", icon: Dashboard },
   { label: "Members", icon: UserMultiple },
   { label: "Groups", icon: Group },
-  { label: "Administrative costs", icon: Folder },
+  { label: "Scheme Monthly Report", section: "Administrative costs", icon: Folder },
     //{ label: "Facilities", section: "Organisations", icon: Hospital },
   { label: "Schemes", icon: Plan },
   { label: "Services", icon: Hospital },
