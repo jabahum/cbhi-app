@@ -1,7 +1,7 @@
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { Calendar, Cost, Save, Add, TrashCan, Download, Edit, OverflowMenuVertical } from "@carbon/icons-react";
+import { Calendar, Cost, Save, Add, TrashCan, Download, Edit } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
@@ -61,7 +61,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const toggle = (id: number, checked: boolean) => setSelected(current => checked ? [...new Set([...current, id])] : current.filter(item => item !== id));
   const toggleAll = (checked: boolean) => { const ids = pageItems.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
   const openEditor = (cost: AdministrativeCost | null) => { setEditing(cost); setBusy(false); setOpen(true); };
-  return <ListPage className="administrative-costs-page">
+  return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
       <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
       <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button>
@@ -76,16 +76,15 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <p>{deleting.length === 1 ? `Delete costs for ${formatMonth(deleting[0].month)} at ${deleting[0].details?.facility_name ?? deleting[0].organisation_name}?` : `Delete the ${deleting.length} selected records?`} This removes the costs and revenue entries in {deleting.length === 1 ? "this record" : "these records"}.</p>
       {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
     </Modal>}
-    <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
-      <Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} />
-      {selected.length > 0 && <><strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
+    {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
+      <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
         <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button>
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
-      </>}
-    </div>
+
+    </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Saved financial records" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visible.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><Cost size={28} /><p>Loading administrative costs…</p></div>}
@@ -118,7 +117,6 @@ export function FinancialRecordRows({ cost, selected = false, onToggle }: { cost
     <td>{entry?.category ?? "Not recorded"}</td>
     <td>{entry ? `${entry.source}${entry.entity_name ? `: ${entry.entity_name}` : ""}` : "Not recorded"}</td>
     <td className="financial-amount">{recordedCurrency(entry?.amount)}</td>
-    {index === 0 && <td rowSpan={entries.length} onClick={event => event.stopPropagation()}><button type="button" className="row-menu" aria-label={`Select ${label}`} onClick={() => onToggle(true)}><OverflowMenuVertical size={18} /></button></td>}
   </tr>)}</>;
 }
 
