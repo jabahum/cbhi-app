@@ -6,7 +6,7 @@ import { FormActions, FormSection } from "../layout/Registration";
 import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { Button, Checkbox, ComboBox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
 import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan } from "@carbon/icons-react";
-import { deleteRecord } from "../../api/delete";
+import { deleteRecords } from "../../api/delete";
 import { getJSON } from "../../api/client";
 import { listServices, type ServiceOption } from "../../api/resources";
 import "./ProviderServices.css";
@@ -41,7 +41,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [saving, setSaving] = useState(false);
  const [deleting, setDeleting] = useState(false);
  const [mode, setMode] = useState("existing");
- const [selectedID, setSelectedID] = useState<number | null>(null);
+ const [selectedIDs, setSelectedIDs] = useState<number[]>([]);
  const [statusFilter, setStatusFilter] = useState("all");
  const [provider, setProvider] = useState("");
  const [serviceID, setServiceID] = useState<number | null>(null);
@@ -70,11 +70,16 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  }, []);
  useEffect(() => { void load(); }, [load]);
  async function deleteSelected() {
-  if (!selectedID || deleting || !window.confirm("Delete this provider service? Its record will be retained in the database.")) return;
-  setDeleting(true); setError("");
-  try { await deleteRecord("provider-services", selectedID); setSelectedID(null); setSuccess("Provider service deleted."); await load(); }
-  catch (cause) { setError(cause instanceof Error ? cause.message : "Could not delete service."); }
-  finally { setDeleting(false); }
+  const count = selectedItems.length;
+  if (!count || deleting || !window.confirm(`Delete ${count} selected provider service${count === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+  setDeleting(true); setError(""); setSuccess("");
+  try {
+   const result = await deleteRecords("provider-services", selectedItems.map((item) => item.id));
+   setSelectedIDs([]);
+   if (result.deleted) setSuccess(`${result.deleted} provider service${result.deleted === 1 ? "" : "s"} deleted.`);
+   if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+   await load();
+  } finally { setDeleting(false); }
  }
  async function submit(event: FormEvent<HTMLFormElement>) {
   event.preventDefault(); if (saving) return; setFormError(""); setSaving(true);
@@ -95,8 +100,12 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const query = searchQuery.toLowerCase();
  const visible = items.filter((item) => `${item.service_name} ${item.service_code} ${item.provider_name}`.toLowerCase().includes(query) && (statusFilter === "all" || item.status.toLowerCase() === statusFilter));
  const { pageItems, pager } = usePagination(visible, `${searchQuery}|${statusFilter}`);
- const selected = visible.find((item) => item.id === selectedID);
- useEffect(() => { setSelectedID(null); }, [searchQuery, statusFilter]);
+ const selectedItems = visible.filter((item) => selectedIDs.includes(item.id));
+ const selected = selectedItems.length === 1 ? selectedItems[0] : undefined;
+ const allPageSelected = pageItems.length > 0 && pageItems.every((item) => selectedIDs.includes(item.id));
+ const toggle = (id: number, checked: boolean) => setSelectedIDs((current) => checked ? [...new Set([...current, id])] : current.filter((item) => item !== id));
+ const toggleAll = (checked: boolean) => { const ids = pageItems.map((item) => item.id); setSelectedIDs((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id))); };
+ useEffect(() => { setSelectedIDs([]); }, [searchQuery, statusFilter]);
  const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
  return <ListPage className="actions-table-page">
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
@@ -136,19 +145,19 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
     </RegistrationForm>
    </div>
   </RegistrationModal>}
-  {selected && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
-   <span>1 service selected</span>
+  {selectedItems.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
+   <strong>{selectedItems.length} service{selectedItems.length > 1 ? "s" : ""} selected</strong>
    <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button>
-   <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedID(null)}>×</button>
+   <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedIDs([])}>×</button>
   </div>}
-  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedID === item.id ? "selected" : ""} onClick={() => setSelectedID(selectedID === item.id ? null : item.id)}>
-   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`provider-service-${item.id}`} labelText={`Select ${item.service_name}`} hideLabel checked={selectedID === item.id} onChange={(_, { checked }) => setSelectedID(checked ? item.id : null)} /></td>
+  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th><Checkbox id="provider-services-select-all" labelText={allPageSelected ? "Unselect all" : "Select all"} hideLabel checked={allPageSelected} disabled={!pageItems.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedIDs.includes(item.id) ? "selected" : ""} onClick={() => toggle(item.id, !selectedIDs.includes(item.id))}>
+   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`provider-service-${item.id}`} labelText={`Select ${item.service_name}`} hideLabel checked={selectedIDs.includes(item.id)} onChange={(_, { checked }) => toggle(item.id, checked)} /></td>
    <td>{item.service_code}</td><td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td>
   </tr>)}</tbody></table>
   {loading && <div className="resource-empty" role="status"><Hospital size={28} /><p>Loading services from the database…</p></div>}
   {!loading && !error && !visible.length && <div className="resource-empty"><Hospital size={28} /><p>{items.length ? "No services match your search or filter." : "No services found. Add a service to get started."}</p></div>}
   </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
-   <header><h2>{selected.service_name}</h2><button aria-label="Close details" onClick={() => setSelectedID(null)}>×</button></header>
+   <header><h2>{selected.service_name}</h2><button aria-label="Close details" onClick={() => setSelectedIDs([])}>×</button></header>
    <div className="resource-context-icon"><Hospital size={28} /></div>
    <dl>{[["Service code", selected.service_code], ["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </> : <div className="context-empty"><div><Hospital size={34} /></div><h2>No service selected</h2><p>Select a service to view its cost, provider and effective dates.</p></div>}</aside></div>
