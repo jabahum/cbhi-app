@@ -1,14 +1,14 @@
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { ChartLine, Save, Add, TrashCan, Download, Edit, OverflowMenuVertical } from "@carbon/icons-react";
+import { Calendar, Cost, Save, Add, TrashCan, Download, Edit, OverflowMenuVertical } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, administrativeCostTypeLabel, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
 import "./AdministrativeCosts.css";
 import { downloadFinancialRecordsCSV } from "./financialRecordsCSV";
 
-const addCostsTitle = "Additional Revenue and Costs";
+const addCostsTitle = "Additional Revenue and Administrative Costs";
 
 const currentMonth = () => {
   const date = new Date();
@@ -62,7 +62,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const toggleAll = (checked: boolean) => { const ids = pageItems.map(cost => cost.id); setSelected(current => checked ? [...new Set([...current, ...ids])] : current.filter(id => !ids.includes(id))); };
   const openEditor = (cost: AdministrativeCost | null) => { setEditing(cost); setBusy(false); setOpen(true); };
   return <ListPage className="administrative-costs-page">
-    <PageHeading><div><h1>Administrative costs</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
+    <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div><div className="users-heading-actions">
       <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
       <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visible.length} onClick={() => downloadFinancialRecordsCSV(visible)}>Export CSV</Button>
       <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
@@ -88,8 +88,8 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <table className="resource-table"><thead><tr><th aria-label="Row selection" /><th>Category</th><th>Month</th><th>Organisation</th><th>Scheme</th><th>Facility</th><th>Cost type</th><th>Administration costs (UGX)</th><th>HR costs (UGX)</th><th>Revenue type</th><th>Revenue category</th><th>Revenue source</th><th>Revenue amount / value (UGX)</th><th>Actions</th></tr></thead>
         <tbody>{!loading && pageItems.map(cost => <FinancialRecordRows key={cost.id} cost={cost} selected={selected.includes(cost.id)} onToggle={checked => toggle(cost.id, checked)} />)}</tbody>
       </table>
-      {loading && <div className="resource-empty" role="status"><ChartLine size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visible.length && <div className="resource-empty"><ChartLine size={28} /><p>{costs.length ? "No financial records match your search." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {loading && <div className="resource-empty" role="status"><Cost size={28} /><p>Loading administrative costs…</p></div>}
+      {!loading && !visible.length && <div className="resource-empty"><Cost size={28} /><p>{costs.length ? "No financial records match your search." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
@@ -153,18 +153,22 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
     finally { setSaving(false); }
   }
   return <div className="member-create-panel financial-cost-panel">
-    <RegistrationHeader eyebrow="Financial records" title={editing ? "Edit costs" : addCostsTitle} description="Capture revenue and monthly costs. Amounts are in UGX." busy={saving} onClose={onCancel} />
+    <RegistrationHeader eyebrow="Financial records" title={editing ? `Edit - ${addCostsTitle}` : addCostsTitle} description="Capture Revenue and Administrative monthly costs. Amounts are in UGX." busy={saving} onClose={onCancel} />
     {error && <InlineNotification kind="error" title="Could not save costs" subtitle={error} lowContrast onClose={() => setError("")} />}
     <RegistrationForm onSubmit={submit} className="administrative-cost-form">
       <div className="member-form-sections">
-      <FormSection id="administrative-cost-form-section" title="Reporting period and costs" icon={<ChartLine size={19} />}>
+      <FormSection id="administrative-cost-period" title="Reporting Period" icon={<Calendar size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving || !!editing} />
+        </div>
+      </FormSection>
+      <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Cost size={19} />}>
+        <div className="member-section-grid administrative-cost-fields">
           {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <TextInput key={key} size="sm" id={key} name={key} type="number" labelText={label} min={0} max={999999999999.99} step="0.01" defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
         </div>
-        {costKeys.map(key => {
+        {costKeys.map((key, count) => {
           const type = costTypes[key] ?? initialCosts[key]?.type ?? "";
-          return <fieldset key={key} className="financial-revenue-entry"><legend>Administrative costs</legend>
+          return <fieldset key={key} className="financial-revenue-entry"><legend>{`Administrative costs entry ${count + 1}`}</legend>
             <div className="member-section-grid administrative-cost-fields">
               <Select size="sm" id={`cost-type-${key}`} name={`cost-type-${key}`} labelText="Cost type" value={type} onChange={event => setCostTypes(types => ({ ...types, [key]: event.target.value }))} required disabled={saving}>
                 <SelectItem value="" text="Select cost type" disabled />
@@ -176,10 +180,10 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
             <Button className="financial-entry-remove" kind="danger--ghost" size="sm" type="button" renderIcon={TrashCan} disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
           </fieldset>;
         })}
-        <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add cost entry</Button>
+        <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add Administrative Cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
-      <FormSection id="financial-revenues" title="Revenue information (optional)" icon={<ChartLine size={19} />}>
+      <FormSection id="financial-revenues" title="Addtional Revenue information" icon={<Cost size={19} />}>
         {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues?.[key];
           const source = sources[key] ?? (entry?.source === "Clients" ? "" : entry?.source) ?? "";
           const category = categories[key] ?? entry?.category ?? "Financial";
