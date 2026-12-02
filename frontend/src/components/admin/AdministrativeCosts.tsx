@@ -1,3 +1,4 @@
+import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
@@ -162,7 +163,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
       </FormSection>
       <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Cost size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
-          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <TextInput key={key} size="sm" id={key} name={key} type="number" labelText={label} min={0} max={999999999999.99} step="0.01" defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
+          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
         </div>
         {costKeys.map((key, count) => {
           const type = costTypes[key] ?? initialCosts[key]?.type ?? "";
@@ -173,7 +174,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
                 {["Airtime", "Transport", "Mobilization", "Other"].map(type => <SelectItem key={type} value={type} text={type} />)}
               </Select>
               {type === "Other" && <TextInput size="sm" id={`cost-description-${key}`} name={`cost-description-${key}`} labelText="Specify other cost" defaultValue={initialCosts[key]?.description} maxLength={250} required disabled={saving} />}
-              <TextInput size="sm" id={`cost-amount-${key}`} name={`cost-amount-${key}`} type="number" labelText="Administration cost (UGX)" defaultValue={initialCosts[key]?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving} />
+              <FormattedNumberInput size="sm" id={`cost-amount-${key}`} name={`cost-amount-${key}`} labelText="Administration cost (UGX)" defaultValue={initialCosts[key]?.amount} maxDigits={12} required disabled={saving} />
             </div>
             <Button className="financial-entry-remove" kind="danger--ghost" size="sm" type="button" renderIcon={TrashCan} disabled={saving || costKeys.length === 1} onClick={() => setCostKeys(keys => keys.filter(k => k !== key))}>Remove cost entry</Button>
           </fieldset>;
@@ -190,7 +191,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
           <Select size="sm" id={`category-${key}`} name={`category-${key}`} labelText="Revenue category" defaultValue={entry?.category ?? "Financial"} onChange={e=>setCategories(c=>({...c,[key]:e.target.value}))} disabled={saving}>{["Financial","In kind"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
           <Select size="sm" id={`source-${key}`} name={`source-${key}`} labelText="Revenue source" value={source} required onChange={e=>setSources(c=>({...c,[key]:e.target.value}))} disabled={saving}><SelectItem value="" text="Select revenue source" disabled />{["GoU","USG","Other"].map(v=><SelectItem key={v} value={v} text={v}/>)}</Select>
           {source === "Other" && <TextInput size="sm" id={`entity-${key}`} name={`entity-${key}`} labelText="Entity name (required for Other)" defaultValue={entry?.entity_name} maxLength={250} required disabled={saving}/>}
-          <TextInput size="sm" id={`revenue-amount-${key}`} name={`revenue-amount-${key}`} type="number" labelText="Amount / in-kind estimated value (UGX)" defaultValue={entry?.amount} min={0} max={999999999999.99} step="0.01" required disabled={saving}/>
+          <FormattedNumberInput size="sm" id={`revenue-amount-${key}`} name={`revenue-amount-${key}`} labelText="Amount / in-kind estimated value (UGX)" defaultValue={entry?.amount} maxDigits={12} required disabled={saving}/>
           {category === "In kind" && <TextInput size="sm" id={`description-${key}`} name={`description-${key}`} labelText="Contribution description (required for In kind)" defaultValue={entry?.description} maxLength={2000} required disabled={saving}/>}
         </div><Button className="financial-entry-remove" kind="danger--ghost" size="sm" type="button" renderIcon={TrashCan} disabled={saving} onClick={()=>setRevenueKeys(keys=>keys.filter(k=>k!==key))}>Remove revenue entry</Button></fieldset>; })}
         {!revenueKeys.length && <p className="administrative-cost-form-note">No revenue recorded for this month. Add an entry for grants, subsidies or donations.</p>}
