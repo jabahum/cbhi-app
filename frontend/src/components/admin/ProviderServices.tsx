@@ -28,7 +28,7 @@ function formatCost(raw: string) {
 }
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
-type PricedService = { id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
+type PricedService = { id: number; provider_id: number; service_id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
 export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery: string; onSearchChange: (value: string) => void }) {
  const [providers, setProviders] = useState<Provider[]>([]);
  const [services, setServices] = useState<ServiceOption[]>([]);
@@ -84,6 +84,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim();
   try {
    if (mode === "existing" && !serviceID) throw new Error("Select a service.");
+   if (mode === "existing" && serviceID && addedServiceIDs.has(serviceID)) throw new Error("This service has already been added for this provider.");
    const serviceCost = Number(costText.replace(/,/g, ""));
    if (!costText || Number.isNaN(serviceCost)) throw new Error("Enter a valid service cost.");
    if (value("effective_to") && value("effective_to") < value("effective_from")) throw new Error("End date cannot precede start date.");
@@ -97,6 +98,9 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  }
  // The current provider is the one for the user's primary organisation, listed first.
  const provider = providers[0];
+ // Services this provider already has are greyed out so they are not added twice.
+ const addedServiceIDs = new Set(items.filter((item) => item.provider_id === provider?.id).map((item) => item.service_id));
+ const serviceChoices = services.map((service) => ({ ...service, disabled: addedServiceIDs.has(service.id) }));
  const query = searchQuery.toLowerCase();
  const visible = items.filter((item) => `${item.service_name} ${item.service_code} ${item.provider_name}`.toLowerCase().includes(query) && (statusFilter === "all" || item.status.toLowerCase() === statusFilter));
  const { pageItems, pager } = usePagination(visible, `${searchQuery}|${statusFilter}`);
@@ -124,7 +128,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
      <div className="member-form-sections">
       <FormSection id="priced-service-section" title={<> Service information </>} icon={<Plan size={19} />}><div className="member-section-grid">
        <Select size="sm" id="priced-mode" labelText="Service" value={mode} onChange={(event) => setMode(event.target.value)} disabled={saving}><SelectItem value="existing" text="Use existing service" /><SelectItem value="new" text="Create new service" /></Select>
-       {mode === "existing" ? <ComboBox<ServiceOption> size="sm" id="priced-service" titleText="Service name" placeholder="Search by service name or code" items={services} itemToString={serviceLabel} selectedItem={services.find((s) => s.id === serviceID) ?? null} onChange={({ selectedItem }) => setServiceID(selectedItem?.id ?? null)} shouldFilterItem={({ item, inputValue }) => serviceLabel(item).toLowerCase().includes((inputValue ?? "").trim().toLowerCase())} disabled={saving} /> : <>
+       {mode === "existing" ? <ComboBox<ServiceOption & { disabled: boolean }> size="sm" id="priced-service" titleText="Service name" placeholder="Search by service name or code" items={serviceChoices} itemToString={serviceLabel} helperText="Services already added for this provider are greyed out." selectedItem={serviceChoices.find((s) => s.id === serviceID) ?? null} onChange={({ selectedItem }) => setServiceID(selectedItem?.id ?? null)} shouldFilterItem={({ item, inputValue }) => serviceLabel(item).toLowerCase().includes((inputValue ?? "").trim().toLowerCase())} disabled={saving} /> : <>
         <TextInput size="sm" id="priced-name" name="service_name" labelText="Service name" required disabled={saving} />
         <TextInput size="sm" id="priced-code" name="service_code" labelText="Service code" required disabled={saving} />
         <TextInput size="sm" id="priced-type" name="service_type" labelText="Service type" required disabled={saving} />
