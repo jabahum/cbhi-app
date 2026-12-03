@@ -71,8 +71,7 @@ func (h *Handler) AssignGroupMember(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, created)
 }
 
-// parseGroupMemberAssignment builds an assignment recorded under createdBy,
-// the authenticated user; any created_by in the request is ignored.
+// parseGroupMemberAssignment records the assignment under createdBy, the authenticated user.
 func parseGroupMemberAssignment(request assignGroupMemberRequest, createdBy string) (*model.GroupMemberAssignment, error) {
 	joinDate, err := parseDate(request.JoinDate)
 	if err != nil {
