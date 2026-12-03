@@ -241,3 +241,9 @@ func NewWithSchemeManager(schemes SchemeManager) *Handler {
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
+
+// NewWithPolicyMemberEnrollment builds a handler for enrolment tests: the
+// package scope check and the enrolment repository.
+func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
+	return &Handler{policies: policies, policyMembers: policyMembers}
+}

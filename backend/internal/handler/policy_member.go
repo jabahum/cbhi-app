@@ -186,7 +186,7 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPolicyMemberNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrPrincipalHasDependants):
+	case errors.Is(err, repository.ErrPrincipalHasDependants), errors.Is(err, repository.ErrDependantLimitReached):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case err != nil:
 		slog.Error("update policy member", "error", err)
