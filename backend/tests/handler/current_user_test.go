@@ -75,8 +75,7 @@ func TestRequireCurrentUser(t *testing.T) {
 }
 
 func TestRevokedAdminRoleIsRejectedBeforeTokenExpires(t *testing.T) {
-	// Mirrors the scheme-administrator route wiring in server.New: a token
-	// check, the account check that reloads roles, then a second role check.
+	// Mirrors the scheme-administrator route wiring in server.New.
 	admin := []string{model.RoleSchemeAdministrator}
 	requireAdmin := middleware.RequireRoles(model.RoleSchemeAdministrator)
 	for _, tc := range []struct {

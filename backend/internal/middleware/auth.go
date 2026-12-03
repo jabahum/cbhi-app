@@ -57,8 +57,7 @@ func RequireRoles(roles ...string) func(http.Handler) http.Handler {
 	}
 }
 
-// WithPrincipal returns a context carrying principal, replacing any principal
-// already set by Authenticate.
+// WithPrincipal returns a context carrying principal.
 func WithPrincipal(ctx context.Context, principal model.Principal) context.Context {
 	return context.WithValue(ctx, principalContextKey{}, principal)
 }

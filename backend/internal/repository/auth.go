@@ -18,9 +18,7 @@ type AuthRepository struct {
 
 func NewAuthRepository(db DBTX) *AuthRepository { return &AuthRepository{db: db} }
 
-// IsActiveAccount reports whether the user may still act: the account is
-// current (not deleted), enabled, and has status "active". It is the same
-// rule login and token refresh apply, checked on every authenticated request.
+// IsActiveAccount applies the login rule: current, enabled and status active.
 func (r *AuthRepository) IsActiveAccount(ctx context.Context, userID int64) (bool, error) {
 	var active bool
 	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user"

@@ -55,12 +55,8 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	}
 }
 
-// RequireCurrentUser re-validates the account on every authenticated request,
-// so a token stops working as soon as its user is deleted, disabled or given a
-// non-active status, rather than when it expires. It also replaces the
-// token's roles with the user's currently active roles, so a revoked role
-// stops granting access immediately. Role checks that must honour revocation
-// therefore run after this middleware.
+// RequireCurrentUser rejects deleted or inactive accounts and replaces the token's roles
+// with the current ones, so role checks after it honour revocation.
 func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := middleware.PrincipalFromContext(r.Context())

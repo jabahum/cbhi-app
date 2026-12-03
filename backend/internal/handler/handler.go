@@ -124,9 +124,7 @@ type Authenticator interface {
 	Login(context.Context, string, string) (*model.LoginResult, error)
 }
 
-// AccountChecker re-validates an authenticated user against the database on
-// every request. ListActiveRoleCodes must match the roles login and refresh
-// put into tokens.
+// AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
 	IsActiveAccount(context.Context, int64) (bool, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
@@ -203,8 +201,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	groupService := service.NewGroupService(repository.NewGroupRepository(db))
 	memberRepository := repository.NewMemberRepository(db)
 	memberService := service.NewMemberService(memberRepository)
-	// A nil pool would make every account check panic; leave the checker
-	// unset so RequireCurrentUser reports the store as unavailable instead.
+	// Without a pool, RequireCurrentUser reports the store as unavailable.
 	var accounts AccountChecker
 	if db != nil {
 		accounts = repository.NewAuthRepository(db)
