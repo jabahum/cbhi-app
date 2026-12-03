@@ -82,7 +82,7 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeJSON(w, 401, map[string]string{"error": "account is no longer active"})
 			return
 		}
-		roles, err := h.accounts.ListActiveRoleNames(r.Context(), principal.UserID)
+		roles, err := h.accounts.ListActiveRoleCodes(r.Context(), principal.UserID)
 		if err != nil {
 			slog.Error("load current user roles", "error", err)
 			writeJSON(w, 500, map[string]string{"error": "could not verify account"})

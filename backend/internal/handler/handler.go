@@ -125,11 +125,11 @@ type Authenticator interface {
 }
 
 // AccountChecker re-validates an authenticated user against the database on
-// every request. ListActiveRoleNames must match the roles login and refresh
+// every request. ListActiveRoleCodes must match the roles login and refresh
 // put into tokens.
 type AccountChecker interface {
 	IsActiveAccount(context.Context, int64) (bool, error)
-	ListActiveRoleNames(context.Context, int64) ([]string, error)
+	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 
 type Handler struct {

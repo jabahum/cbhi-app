@@ -24,7 +24,7 @@ func (s accountCheckerStub) IsActiveAccount(context.Context, int64) (bool, error
 	return s.active, s.activeErr
 }
 
-func (s accountCheckerStub) ListActiveRoleNames(context.Context, int64) ([]string, error) {
+func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
 	return s.roles, s.rolesErr
 }
 
