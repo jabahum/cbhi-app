@@ -3,13 +3,15 @@ import { RegistrationForm } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
 import { FormActions, FormSection } from "../layout/Registration";
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, ComboBox, InlineNotification, Select, SelectItem, TextInput, TextArea } from "@carbon/react";
 import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan } from "@carbon/icons-react";
 import { deleteRecords } from "../../api/delete";
 import { getJSON } from "../../api/client";
 import { listServices, type ServiceOption } from "../../api/resources";
 import "./ProviderServices.css";
+import { FormattedNumberInput } from "../layout/FormattedNumberInput";
+import { formatAmount } from "../../utils/numberFormat";
 
 function currentDate() {
  const now = new Date();
@@ -17,15 +19,6 @@ function currentDate() {
 }
 
 const serviceLabel = (service: ServiceOption | null) => service ? `${service.service_name} (${service.service_code})` : "";
-
-/** Formats a typed amount with thousands separators, keeping up to 2 decimal places. */
-function formatCost(raw: string) {
- const cleaned = raw.replace(/[^\d.]/g, "");
- const dot = cleaned.indexOf(".");
- const whole = (dot === -1 ? cleaned : cleaned.slice(0, dot)).replace(/^0+(?=\d)/, "").slice(0, 13);
- const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
- return dot === -1 ? grouped : `${grouped || "0"}.${cleaned.slice(dot + 1).replace(/\./g, "").slice(0, 2)}`;
-}
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_id: number; service_id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
@@ -45,19 +38,6 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const [statusFilter, setStatusFilter] = useState("all");
  const [serviceID, setServiceID] = useState<number | null>(null);
  const [costText, setCostText] = useState("");
- const costInput = useRef<HTMLInputElement>(null);
- function changeCost(event: ChangeEvent<HTMLInputElement>) {
-  const { value, selectionStart } = event.target;
-  // Keep the caret after the same digit once commas are added or removed.
-  const significantBefore = value.slice(0, selectionStart ?? value.length).replace(/[^\d.]/g, "").length;
-  const next = formatCost(value);
-  setCostText(next);
-  requestAnimationFrame(() => {
-   const input = costInput.current; if (!input) return;
-   let caret = 0; for (let seen = 0; caret < next.length && seen < significantBefore; caret++) if (next[caret] !== ",") seen++;
-   input.setSelectionRange(caret, caret);
-  });
- }
  const load = useCallback(async () => {
   setLoading(true); setError("");
   try {
@@ -85,7 +65,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   try {
    if (mode === "existing" && !serviceID) throw new Error("Select a service.");
    if (mode === "existing" && serviceID && addedServiceIDs.has(serviceID)) throw new Error("This service has already been added for this provider.");
-   const serviceCost = Number(costText.replace(/,/g, ""));
+   const serviceCost = Number(costText);
    if (!costText || Number.isNaN(serviceCost)) throw new Error("Enter a valid service cost.");
    if (value("effective_to") && value("effective_to") < value("effective_from")) throw new Error("End date cannot precede start date.");
    await getJSON("/api/v1/provider-services", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({
@@ -110,7 +90,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
  const toggle = (id: number, checked: boolean) => setSelectedIDs((current) => checked ? [...new Set([...current, id])] : current.filter((item) => item !== id));
  const toggleAll = (checked: boolean) => { const ids = pageItems.map((item) => item.id); setSelectedIDs((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id))); };
  useEffect(() => { setSelectedIDs([]); }, [searchQuery, statusFilter]);
- const cost = (value: number) => value.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+ const cost = formatAmount;
  return <ListPage className="actions-table-page">
   <PageHeading><div><h1>Services</h1><p>Manage services and costs under your organisation’s providers.</p></div><div className="users-heading-actions">
    <TableSearch id="provider-services-search" label="Search services" value={searchQuery} onChange={onSearchChange} />
@@ -136,7 +116,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
        </>}
       </div></FormSection>
       <FormSection id="priced-validity-section" title={<> Cost and validity </>} icon={<Information size={19} />}><div className="member-section-grid">
-       <TextInput ref={costInput} size="sm" id="priced-cost" labelText="Service cost (UGX / unit)" inputMode="decimal" autoComplete="off" placeholder="0.00" value={costText} onChange={changeCost} required disabled={saving} />
+       <FormattedNumberInput size="sm" id="priced-cost" labelText="Service cost (UGX / unit)" placeholder="0.00" value={costText} onValueChange={setCostText} required disabled={saving} />
        <TextInput size="sm" id="priced-from" name="effective_from" labelText="Effective from" type="date" defaultValue={currentDate()} required disabled={saving} />
        <TextInput size="sm" id="priced-to" name="effective_to" labelText="Effective to (optional)" type="date" disabled={saving} />
        <TextArea id="priced-remarks" name="remarks" labelText="Remarks (optional)" rows={3} disabled={saving} />
