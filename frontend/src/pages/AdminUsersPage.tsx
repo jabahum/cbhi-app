@@ -111,9 +111,10 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [resettingPassword, setResettingPassword] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(() => { try { return localStorage.getItem("cbhi.sidebar") !== "closed"; } catch { return true; } });
   // Phones and small tablets show the navigation as a drawer over the page instead of a side column.
-  const [compact, setCompact] = useState(() => window.matchMedia(compactNavigationQuery).matches);
+  const [compact, setCompact] = useState(() => typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia(compactNavigationQuery).matches);
   const [drawerOpen, setDrawerOpen] = useState(false);
   useEffect(() => {
+    if (typeof window.matchMedia !== "function") return;
     const query = window.matchMedia(compactNavigationQuery);
     const update = () => { setCompact(query.matches); setDrawerOpen(false); };
     query.addEventListener("change", update);
