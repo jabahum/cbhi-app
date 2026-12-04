@@ -755,3 +755,11 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
   .member-form-actions { padding-inline: 12px; }
   .member-form-actions .cds--btn--primary { min-width: 0; flex: 1 1 auto; }
 }
+@media (max-width: 620px) {
+  /* The heading stacks here, so the title block must not take its row width as height. */
+  .users-heading > div:first-child { flex: 0 0 auto; }
+}
+@media (max-width: 1000px) {
+  /* Eligible services: the column header is hidden, so each value shows its own label. */
+  .eligible-services-list dt { position: static; width: auto; height: auto; margin-bottom: 2px; overflow: visible; clip: auto; color: #6f6963; font-size: 10px; font-weight: 400; white-space: normal; }
+}
