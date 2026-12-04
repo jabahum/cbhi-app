@@ -690,3 +690,19 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-members .users-heading-actions .table-search .cds--search-input:placeholder-shown { padding-left: 64px; }
 .resource-members .users-heading-actions .table-search .cds--search-magnifier-icon { left: calc(50% - 92px); transition: opacity .12s; }
 .resource-members .users-heading-actions .table-search:has(.cds--search-input:not(:placeholder-shown)) .cds--search-magnifier-icon { opacity: 0; visibility: hidden; }
+
+/* Pop-up forms: the panel fits the screen, the fields scroll and Cancel / Save stay pinned to the bottom. */
+.member-registration-modal .member-create-panel { max-height: calc(100vh - 42px); }
+.member-registration-modal .member-create-panel > * { flex-shrink: 0; }
+.member-registration-modal .member-create-panel > .member-registration-form { flex: 1 1 auto; height: auto; max-height: none; min-height: 0; }
+:is(.member-registration-modal, .member-edit-modal) .cds--modal-content.cds--modal-scroll-content { border-block-end: 0; -webkit-mask-image: none; mask-image: none; }
+:is(.member-registration-modal, .member-edit-modal) .cds--modal-content.cds--modal-scroll-content > *:last-child { margin-block-end: 0; }
+.member-edit-modal .cds--modal-container { max-height: calc(100vh - 32px); }
+.member-edit-modal .cds--modal-content:has(> .group-create-panel) { margin-bottom: 0; padding: 0; overflow: hidden; }
+.member-edit-modal .group-create-panel { max-height: calc(100vh - 34px); padding-bottom: 0; display: flex; flex-direction: column; overflow: hidden; }
+.member-edit-modal .group-create-panel > * { flex-shrink: 0; }
+.member-edit-modal .group-create-panel > form { flex: 1 1 auto; min-height: 0; margin: 0 -20px; padding: 2px 20px 0; overflow-y: auto; }
+.member-edit-modal .group-create-panel .member-form-actions { margin: auto -20px 0; padding: 8px 20px; align-items: center; }
+.member-form-actions .form-action-start { margin-right: auto; }
+.member-form-actions .cds--btn.cds--btn--danger--ghost { min-width: 0; color: #da1e28; background: transparent; border-color: transparent; }
+.member-form-actions .cds--btn.cds--btn--danger--ghost:hover { color: #fff; background: #da1e28; border-color: #da1e28; }
