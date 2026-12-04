@@ -43,7 +43,7 @@ func (s *schemeManagerStub) Create(_ context.Context, item *model.Scheme) (*mode
 type schemeTokenStub struct{}
 
 func (schemeTokenStub) Verify(string) (model.Principal, error) {
-	return model.Principal{UserID: 7}, nil
+	return model.Principal{UserID: 7, Username: "scheme-admin"}, nil
 }
 
 func TestCreateSchemeOrganisationAccess(t *testing.T) {
@@ -78,6 +78,38 @@ func TestCreateSchemeOrganisationAccess(t *testing.T) {
 			}
 			if tc.authenticated && (access.userID != 7 || access.unitID != 42) {
 				t.Fatalf("access checked for user %d, organisation %d", access.userID, access.unitID)
+			}
+		})
+	}
+}
+
+func TestCreateSchemeType(t *testing.T) {
+	for _, tc := range []struct {
+		schemeType string
+		status     int
+	}{
+		{"FACILITY", http.StatusCreated},
+		{"COMMUNITY", http.StatusCreated},
+		{"OTHER", http.StatusBadRequest},
+		{"", http.StatusBadRequest},
+	} {
+		t.Run(tc.schemeType, func(t *testing.T) {
+			schemes := &schemeManagerStub{access: &schemeAccessStub{allowed: true}}
+			h := handler.NewWithSchemeManager(schemes)
+			body := `{"scheme_code":"SCH-1","name":"Scheme","scheme_type":"` + tc.schemeType + `","organisation_unit_id":42}`
+			req := httptest.NewRequest(http.MethodPost, "/api/v1/schemes", strings.NewReader(body))
+			req.Header.Set("Authorization", "Bearer test")
+			response := httptest.NewRecorder()
+			middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.CreateScheme)).ServeHTTP(response, req)
+			if response.Code != tc.status {
+				t.Fatalf("status = %d, want %d: %s", response.Code, tc.status, response.Body.String())
+			}
+			if tc.status == http.StatusCreated {
+				if schemes.item == nil || schemes.item.SchemeType != tc.schemeType {
+					t.Fatalf("expected to save scheme type %q, got %+v", tc.schemeType, schemes.item)
+				}
+			} else if schemes.created {
+				t.Fatal("invalid scheme type was saved")
 			}
 		})
 	}
