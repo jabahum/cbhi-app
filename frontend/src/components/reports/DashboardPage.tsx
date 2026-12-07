@@ -21,8 +21,8 @@ function IndicatorCard({ label, value, definition, note, index }: { label: strin
   const definitionID = `performance-definition-${index}`;
   return <article className={`performance-stat tone-${index}${dismissed ? " tooltip-dismissed" : ""}`} tabIndex={0} aria-describedby={definitionID}
     onMouseEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)} onKeyDown={event => { if (event.key === "Escape") setDismissed(true); }}>
-    <span className="performance-stat-icon" aria-hidden="true"><Icon size={23} /></span>
-    <h2>{label} <Information size={12} aria-hidden="true" /></h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
+    <span className="performance-stat-icon" aria-hidden="true"><Icon size={26} /></span>
+    <h2>{label}</h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
     <div className="performance-definition" id={definitionID} role="tooltip"><strong>{label}</strong><p>{definition}</p></div>
   </article>;
 }
