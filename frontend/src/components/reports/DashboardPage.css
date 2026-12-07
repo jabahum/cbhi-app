@@ -92,9 +92,10 @@
 }
 .dashboard-report-tabs button[aria-pressed="false"]:hover { background: #fff8f2; color: #df5d0d; }
 .dashboard-report-tabs button:focus-visible { outline: 2px solid #e65300; outline-offset: 2px; }
-@media(max-width:400px) {
-  .dashboard-report-tabs { display: flex; }
-  .dashboard-report-tabs button { flex: 1; padding: 10px 16px; }
+/* Small screens: the report tabs keep their size and scroll sideways instead of overlapping. */
+@media(max-width:600px) {
+  .dashboard-report-tabs, .dashboard-header-navigation .dashboard-report-tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .dashboard-report-tabs button, .dashboard-header-navigation .dashboard-report-tabs button { flex: 0 0 auto; min-width: max-content; padding: 8px 16px; white-space: nowrap; }
 }
 .overview-toolbar-actions[hidden] { display: none; }
 .membership-heading { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-bottom: 1rem; }
@@ -110,7 +111,6 @@
 .dashboard-header-navigation { min-width: 0; }
 .dashboard-header-navigation .dashboard-report-tabs { margin-bottom: 4px; padding: 2px; }
 .dashboard-header-navigation .dashboard-report-tabs button { min-height: 38px; padding: 8px 18px; font-size: 13px; }
-@media (max-width: 400px) { .dashboard-header-navigation .dashboard-report-tabs button { padding: 8px 14px; } }
 
 .premium-report-controls { display: grid; grid-template-columns: minmax(180px, 280px) minmax(220px, 1fr); gap: 16px; margin-bottom: 12px; }
 .premium-report-summary { margin: 12px 0; font-size: 12px; color: #415a7c; }
