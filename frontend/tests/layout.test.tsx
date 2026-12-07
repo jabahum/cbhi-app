@@ -206,3 +206,14 @@ test('other administrative costs show their saved description in the editor, his
  assert.equal(ledgerLines(record)[0].type, 'Other: Office supplies');
  assert.match(financialLedgerCSV(ledgerLines(record)), /"Other: Office supplies","—","—","GoV","25.00"/);
 });
+
+import { PackageServiceList } from '../src/components/admin/PackageServicesPanel';
+test('package details list every service in a scrollable list', () => {
+ const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, service_code: `SVC-${i + 1}` }));
+ const html = renderToStaticMarkup(h(PackageServiceList, { services }));
+ assert.match(html, /class="package-services-list"/);
+ assert.match(html, /tabindex="0"/);
+ assert.equal((html.match(/<li>/g) ?? []).length, 30);
+ assert.match(html, /Service 30<\/strong><small>SVC-30/);
+ assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
+});

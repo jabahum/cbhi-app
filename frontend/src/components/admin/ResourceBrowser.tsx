@@ -13,6 +13,7 @@ import { MemberCreatePanel } from "./MemberCreatePanel";
 import { MemberEditPanel } from "./MemberEditPanel";
 import { OrganisationCreatePanel } from "./OrganisationCreatePanel";
 import { SchemePackagesPanel } from "./SchemePackagesPanel";
+import { PackageServicesPanel } from "./PackageServicesPanel";
 import { SchemeCreatePanel } from "./SchemeCreatePanel";
 import { PolicyCreatePanel } from "./PolicyCreatePanel";
 import { PolicyMemberEnrollPanel } from "./PolicyMemberEnrollPanel";
@@ -175,7 +176,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Policies" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)}>
-      {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); load(); }} />}
+      {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); setPackagesRevision((value) => value + 1); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
       {selectedRow && <GroupEditPanel group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
@@ -219,6 +220,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
           <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{formatCellValue(key, selectedRow[key])}</dd></div>)}</dl>
           {resource === "Groups" && <dl>{[["male_members", "Male members"], ["female_members", "Female members"]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{typeof selectedRow[key] === "number" ? formatNumber(selectedRow[key]) : String(selectedRow[key] ?? "—")}</dd></div>)}</dl>}
           {resource === "Schemes" && <><SchemePackagesPanel key={selectedRow.id} schemeID={selectedRow.id} refreshKey={packagesRevision} /></>}
+          {resource === "Policies" && <PackageServicesPanel key={selectedRow.id} packageID={selectedRow.id} refreshKey={packagesRevision} />}
           {resource === "Members" && <MemberDependantsPanel memberID={selectedRow.id} />}
           {resource !== "Members" && resource !== "Schemes" && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}.`)}>Edit {singular}</Button>}
         </> : <div className="context-empty"><div><Icon size={34} /></div><h2>{selected.length > 1 ? `${selected.length} ${displayResource.toLowerCase()} selected` : `No ${singular} selected`}</h2><p>{selected.length > 1 ? "Choose an action from the toolbar." : `Select a ${singular} to view details and available actions.`}</p></div>}
