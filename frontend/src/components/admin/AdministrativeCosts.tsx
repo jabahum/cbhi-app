@@ -2,7 +2,7 @@ import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { Building, Calendar, Cost, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
+import { Building, Calendar, Cost, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
@@ -169,7 +169,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving || !!editing} />
         </div>
       </FormSection>
-      <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Cost size={19} />}>
+      <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Wallet size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
           {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
         </div>
@@ -190,7 +190,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add Administrative Cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
-      <FormSection id="financial-revenues" title="Additional Revenue information" icon={<Cost size={19} />}>
+      <FormSection id="financial-revenues" title="Additional Revenue information" icon={<Money size={19} />}>
         {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues?.[key];
           const source = sources[key] ?? (entry?.source === "Clients" ? "" : entry?.source) ?? "";
           const category = categories[key] ?? entry?.category ?? "Financial";
