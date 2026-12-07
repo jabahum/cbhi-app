@@ -3,9 +3,26 @@ import { RegistrationForm } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
-import { ArrowRight, Gift, Information, Plan as Security } from "@carbon/icons-react";
+import { ArrowRight, Close, Gift, Information, Plan as Security } from "@carbon/icons-react";
 import "./PolicyCreatePanel.css";
 import { listSchemes, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
+
+/** The services picked for the package, each with a button to take it out again. */
+export function SelectedServicesList({ services, onRemove, onClear, disabled = false }: { services: ServiceOption[]; onRemove: (id: number) => void; onClear: () => void; disabled?: boolean }) {
+  const sorted = [...services].sort((a, b) => a.service_name.localeCompare(b.service_name));
+  return <section className="selected-services" aria-labelledby="selected-services-heading">
+    <header>
+      <h4 id="selected-services-heading">Selected services <span>{services.length}</span></h4>
+      {services.length > 0 && <Button kind="ghost" size="sm" type="button" disabled={disabled} onClick={onClear}>Clear all</Button>}
+    </header>
+    {sorted.length ? <ul tabIndex={0} aria-label="Selected services">
+      {sorted.map((service) => <li key={service.id}>
+        <div><strong>{service.service_name}</strong><small>{service.service_code}</small></div>
+        <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
+      </li>)}
+    </ul> : <p>No services selected yet. Choose services from the list above.</p>}
+  </section>;
+}
 
 function currentLocalDate() {
   const today = new Date();
@@ -52,6 +69,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
           <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />
         </div>
+        {schemeID && !loadingServices && !servicesError && catalog.length > 0 && <SelectedServicesList services={selectedServices} disabled={saving} onRemove={(id) => setSelectedServices((current) => current.filter((service) => service.id !== id))} onClear={() => setSelectedServices([])} />}
         {servicesError && <><InlineNotification kind="error" lowContrast title="Could not load provider services" subtitle={servicesError} hideCloseButton /><Button kind="ghost" size="sm" onClick={() => setServiceRetry((value) => value + 1)}>Retry</Button></>}
         {schemeID && !loadingServices && !servicesError && catalog.length === 0 && <p>No current provider services are available for this scheme. Add services under its provider before creating a package.</p>}
       </FormSection>

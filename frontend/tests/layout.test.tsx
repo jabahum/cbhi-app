@@ -217,3 +217,16 @@ test('package details list every service in a scrollable list', () => {
  assert.match(html, /Service 30<\/strong><small>SVC-30/);
  assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
 });
+
+import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
+test('package form lists the selected services with a way to remove each', () => {
+ const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
+ const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
+ assert.match(html, /Selected services <span>2<\/span>/);
+ assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
+ assert.match(html, /Remove X-ray/);
+ assert.match(html, /Clear all/);
+ const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
+ assert.match(empty, /No services selected yet/);
+ assert.ok(!empty.includes('Clear all'));
+});
