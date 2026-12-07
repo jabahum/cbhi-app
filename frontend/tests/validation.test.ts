@@ -156,3 +156,12 @@ test('form feedback names the missing field and explains other problems', () => 
   assert.equal(validationMessage({ type: 'email', validity: validity({ typeMismatch: true }), validationMessage: 'x' }, 'Email'), 'Enter a valid email address.');
   assert.equal(validationMessage({ validity: validity({ customError: true }), validationMessage: 'Enter 100 or more.' }, 'Amount'), 'Enter 100 or more.');
 });
+
+import { opensPickerOnClick } from '../src/utils/datePicker';
+
+test('clicking a date field opens its calendar unless it cannot be edited', () => {
+  for (const type of ['date', 'datetime-local', 'month']) assert.equal(opensPickerOnClick({ type, disabled: false, readOnly: false }), true, type);
+  assert.equal(opensPickerOnClick({ type: 'text', disabled: false, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: true, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: false, readOnly: true }), false);
+});

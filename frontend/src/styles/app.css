@@ -695,3 +695,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 input[data-validation-error]:not([type="radio"]):not([type="checkbox"]), select[data-validation-error], textarea[data-validation-error] { outline: 2px solid var(--cds-support-error, #da1e28) !important; outline-offset: -2px; }
 input[type="radio"][data-validation-error] + .cds--radio-button__label .cds--radio-button__appearance, input[type="checkbox"][data-validation-error] + .cds--checkbox-label::before { border-color: var(--cds-support-error, #da1e28); }
 .field-validation-error { margin-top: 4px; color: var(--cds-text-error, #da1e28); font-size: 12px; line-height: 1.33; letter-spacing: .32px; }
+
+/* Date fields open their calendar on click (see utils/datePicker.ts). */
+input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], [type="time"]):not(:disabled):not([readonly]) { cursor: pointer; }
