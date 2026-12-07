@@ -2,7 +2,7 @@ import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { Building, Calendar, Cost, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
+import { Building, Calendar, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
 import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
@@ -121,8 +121,8 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
           </tr>;
         })}</tbody>
       </table>
-      {loading && <div className="resource-empty" role="status"><Cost size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visibleLines.length && <div className="resource-empty"><Cost size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {loading && <div className="resource-empty" role="status"><Wallet size={28} /><p>Loading administrative costs…</p></div>}
+      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
