@@ -240,3 +240,36 @@ test('editing a package offers every scheme service with the package services ti
  assert.equal(selected[0], catalog[1], 'selected item is the catalog entry itself');
  assert.deepEqual(selected.map(s => s.id), [2, 9]);
 });
+
+import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
+test('scheme form lists its packages with remove and confirm steps', () => {
+ const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', max_dependants: 0 }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
+ const noop = () => {};
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ assert.match(html, /class="scheme-packages-list"/);
+ assert.match(html, /B-1 · 50,000.00 \/ annually/);
+ assert.match(html, /P-1 · Not configured/);
+ assert.match(html, /Remove Basic/);
+ const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ assert.match(confirming, /Remove this package\?/);
+ assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
+ assert.match(unsaved, /saved when you register the scheme/);
+ assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
+});
+
+import { DraftPackageList, PackageCard, draftToPackagePayload, emptyDraft } from '../src/components/admin/SchemePackagesManager';
+test('a new scheme collects packages inline and sends them with the scheme', () => {
+ const noop = () => {};
+ const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
+ assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
+ const list = renderToStaticMarkup(h(DraftPackageList, { drafts: [draft], catalog: [], onEdit: noop, onRemove: noop }));
+ assert.match(list, /Not saved yet/);
+ assert.match(list, /50,000.00 \/ annually · 1 service/);
+ assert.match(list, /Not offered at the selected facility: X-ray/);
+ const card = renderToStaticMarkup(h(PackageCard, { initial: emptyDraft(2), catalog: [], loadingServices: false, servicesError: '', saveLabel: 'Add to scheme', onSave: noop, onCancel: noop }));
+ for (const id of ['name', 'code', 'start', 'premium']) assert.match(card, new RegExp(`id="package-card-2-${id}"[^>]*required|required[^>]*id="package-card-2-${id}"`), id);
+ assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 7, 'card fields stay out of the scheme form');
+ assert.match(card, /New package/);
+ assert.match(card, /Add to scheme/);
+});

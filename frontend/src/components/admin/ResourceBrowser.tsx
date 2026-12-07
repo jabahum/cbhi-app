@@ -164,7 +164,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && creating} onClose={() => setCreating(false)} size="md">
-      {resource === "Schemes" && creating && <SchemeCreatePanel createdBy={createdByID} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Scheme registered successfully."); load(); }} />}
+      {resource === "Schemes" && creating && <SchemeCreatePanel createdBy={createdByID} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Scheme registered successfully."); load(); }} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Policies" && creating} onClose={() => setCreating(false)} size="md">
       {resource === "Policies" && creating && <PolicyCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Package created successfully."); load(); }} />}
@@ -173,7 +173,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       <OrganisationCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Facility registered successfully."); load(); }} />
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
-      {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
+      {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Policies" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)}>
       {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); setPackagesRevision((value) => value + 1); load(); }} />}
