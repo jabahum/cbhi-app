@@ -126,7 +126,7 @@ type Authenticator interface {
 
 // AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
-	IsActiveAccount(context.Context, int64) (bool, error)
+	AccountState(ctx context.Context, userID int64) (active, mustChangePassword bool, err error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 

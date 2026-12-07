@@ -51,6 +51,7 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
+		MustChangePassword: user.MustChangePassword,
 	}
 	token, err := s.tokens.Issue(principal)
 	if err != nil {
@@ -84,6 +85,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
+		MustChangePassword: user.MustChangePassword,
 	}
 	token, err := s.tokens.Issue(refreshed)
 	if err != nil {

@@ -8,6 +8,8 @@ type Principal struct {
 	// Display names are returned with login and refresh results only; they are not part of the token.
 	FirstName string `json:"first_name,omitempty"`
 	LastName  string `json:"last_name,omitempty"`
+	// Set from the database, never from the token.
+	MustChangePassword bool `json:"must_change_password,omitempty"`
 }
 
 type LoginResult struct {

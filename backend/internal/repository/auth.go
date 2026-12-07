@@ -18,15 +18,15 @@ type AuthRepository struct {
 
 func NewAuthRepository(db DBTX) *AuthRepository { return &AuthRepository{db: db} }
 
-// IsActiveAccount applies the login rule: current, enabled and status active.
-func (r *AuthRepository) IsActiveAccount(ctx context.Context, userID int64) (bool, error) {
-	var active bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user"
-		WHERE id = $1 AND is_current = TRUE AND is_active = TRUE AND LOWER(status) = 'active')`, userID).Scan(&active)
+// AccountState applies the login rule (current, enabled and status active) and
+// reports whether the user must still replace their initial password.
+func (r *AuthRepository) AccountState(ctx context.Context, userID int64) (active, mustChangePassword bool, err error) {
+	err = r.db.QueryRow(ctx, `SELECT COUNT(*) > 0, COALESCE(BOOL_OR(must_change_password), FALSE) FROM "user"
+		WHERE id = $1 AND is_current = TRUE AND is_active = TRUE AND LOWER(status) = 'active'`, userID).Scan(&active, &mustChangePassword)
 	if err != nil {
-		return false, fmt.Errorf("check active account: %w", err)
+		return false, false, fmt.Errorf("check active account: %w", err)
 	}
-	return active, nil
+	return active, mustChangePassword, nil
 }
 
 func (r *AuthRepository) FindUserByIdentifier(ctx context.Context, identifier string) (*model.User, error) {
@@ -72,4 +72,17 @@ func (r *AuthRepository) ListActiveRoleCodes(ctx context.Context, userID int64) 
 		return nil, fmt.Errorf("iterate active user roles: %w", err)
 	}
 	return roles, nil
+}
+
+// ChangePassword uses the previous hash to reject concurrent password changes
+// and clears the initial password requirement.
+func (r *AuthRepository) ChangePassword(ctx context.Context, userID int64, previousHash, nextHash, username string) error {
+	result, err := r.db.Exec(ctx, `UPDATE "user" SET password_hash = $1, must_change_password = FALSE, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 AND password_hash = $4 AND is_active = TRUE AND LOWER(status) = 'active'`, nextHash, username, userID, previousHash)
+	if err != nil {
+		return fmt.Errorf("change password: %w", err)
+	}
+	if result.RowsAffected() != 1 {
+		return ErrInvalidCredentials
+	}
+	return nil
 }
