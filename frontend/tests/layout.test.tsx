@@ -230,3 +230,13 @@ test('package form lists the selected services with a way to remove each', () =>
  assert.match(empty, /No services selected yet/);
  assert.ok(!empty.includes('Clear all'));
 });
+
+import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
+test('editing a package offers every scheme service with the package services ticked', () => {
+ const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
+ const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
+ const { catalog, selected } = mergeServiceCatalog(offered, existing);
+ assert.deepEqual(catalog.map(s => s.id), [1, 2, 3, 9]);
+ assert.equal(selected[0], catalog[1], 'selected item is the catalog entry itself');
+ assert.deepEqual(selected.map(s => s.id), [2, 9]);
+});

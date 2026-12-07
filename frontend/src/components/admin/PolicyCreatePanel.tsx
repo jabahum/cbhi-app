@@ -24,6 +24,17 @@ export function SelectedServicesList({ services, onRemove, onClear, disabled = f
   </section>;
 }
 
+/**
+ * The services offered for the package's scheme plus any the package already
+ * has, with the package's services picked from that same list so the menu
+ * shows them ticked alongside every other service that can be added.
+ */
+export function mergeServiceCatalog(offered: ServiceOption[], existing: ServiceOption[]) {
+  const catalog = [...offered, ...existing.filter((service) => !offered.some((item) => item.id === service.id))];
+  const selected = existing.map((service) => catalog.find((item) => item.id === service.id) ?? service);
+  return { catalog, selected };
+}
+
 function currentLocalDate() {
   const today = new Date();
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
@@ -37,7 +48,11 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
   const [loadingServices, setLoadingServices] = useState(false);
   const [servicesError, setServicesError] = useState("");
   const [serviceRetry, setServiceRetry] = useState(0);
-  useEffect(() => { if (scheme) return; listSchemes().then((items) => setSchemes(items.filter((item) => item.is_active))).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false)); }, []);
+  useEffect(() => { if (scheme) return; listSchemes().then((items) => {
+    const active = items.filter((item) => item.is_active);
+    // Keep the edited package's own scheme selectable even when it is not one of the user's own schemes.
+    setSchemes(initial && !active.some((item) => item.id === initial.scheme_id) ? [...active, { id: initial.scheme_id, name: initial.scheme_name }] : active);
+  }).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false)); }, []);
   useEffect(() => {
     let cancelled = false;
     setCatalog([]); setSelectedServices([]); setServicesError("");
@@ -45,7 +60,8 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
     setLoadingServices(true);
     listSchemeServices(Number(schemeID)).then((items) => { if (!cancelled) {
       const existing = initial && String(initial.scheme_id) === schemeID ? initial.services.map((s) => ({ id: s.service_id, service_name: s.service_name, service_code: s.service_code })) : [];
-      setCatalog([...items, ...existing.filter((s) => !items.some((i) => i.id === s.id))]); setSelectedServices(existing);
+      const next = mergeServiceCatalog(items, existing);
+      setCatalog(next.catalog); setSelectedServices(next.selected);
     } })
       .catch((cause: Error) => { if (!cancelled) setServicesError(cause.message); })
       .finally(() => { if (!cancelled) setLoadingServices(false); });
