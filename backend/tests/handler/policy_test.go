@@ -9,7 +9,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 )
 
 func TestValidatePolicyBenefits(t *testing.T) {
@@ -67,9 +66,8 @@ func TestValidatePolicyBenefits(t *testing.T) {
 			}
 			if !tc.invalid {
 				services, premiums = manager.created.Services, manager.created.Premiums
-				today := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
-				if premiums[0].EffectiveDate != today || premiums[0].ExpiryDate != nil {
-					t.Fatal("premium dates must be managed automatically")
+				if premiums[0].EffectiveDate != "2026-01-01" || premiums[0].ExpiryDate != nil {
+					t.Fatal("the initial premium must start on the package effective date")
 				}
 			}
 			if !tc.invalid && (services[0].CoveragePercentage == nil || services[0].Status != "ACTIVE" || premiums[0].PaymentFrequency != "ANNUALLY") {

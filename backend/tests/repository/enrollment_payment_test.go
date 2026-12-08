@@ -31,14 +31,14 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE,effective_date date,expiry_date date);
  CREATE TEMP TABLE relationship_type(id bigint,code text,description text);
  CREATE TEMP TABLE policy_member(LIKE public.policy_member INCLUDING ALL);
  CREATE TEMP TABLE policy_premium(LIKE public.policy_premium INCLUDING ALL);
  CREATE TEMP TABLE premium_invoice(LIKE public.premium_invoice INCLUDING ALL);
  CREATE TEMP TABLE premium_payment(LIKE public.premium_payment INCLUDING ALL);
  INSERT INTO member VALUES(1,NULL,NULL,NULL),(2,NULL,NULL,NULL),(3,NULL,NULL,NULL),(4,NULL,NULL,NULL),(5,NULL,NULL,NULL),(6,NULL,NULL,NULL),(7,NULL,NULL,NULL),(8,NULL,NULL,NULL);
- INSERT INTO scheme VALUES(1,'PAY'); INSERT INTO policy VALUES(1,1);
+ INSERT INTO scheme VALUES(1,'PAY'); INSERT INTO policy (id,scheme_id,effective_date) VALUES(1,1,'2026-01-01');
  INSERT INTO relationship_type VALUES(1,'CHILD','Child');
  INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,status,created_by)
  VALUES(1,100000,'MONTHLY','2026-01-01','ACTIVE','test');
@@ -110,18 +110,24 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if _, err := enroll(2, payment("no-premium", "100000")); !errors.Is(err, repository.ErrEnrollmentPremiumUnavailable) {
 		t.Fatalf("missing premium: %v", err)
 	}
-	if _, err := tx.Exec(ctx, `UPDATE policy_premium SET status='ACTIVE'`); err != nil {
+	if _, err := tx.Exec(ctx, `
+		UPDATE policy_premium SET effective_date='2026-09-20', expiry_date='2026-09-30' WHERE status='INACTIVE';
+		INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,status,created_by)
+		VALUES(1,150000,'ANNUALLY','2026-10-01','ACTIVE','test');`); err != nil {
 		t.Fatal(err)
 	}
 	full, err := enroll(6, payment("receipt-full", "100000"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := tx.QueryRow(ctx, `SELECT balance::text,status FROM premium_invoice WHERE principal_policy_member_id=$1`, full.ID).Scan(&balance, &status); err != nil {
+	var premiumStatus string
+	if err := tx.QueryRow(ctx, `SELECT invoice.balance::text, invoice.status, premium.status, invoice.billing_period_end::text
+		FROM premium_invoice invoice JOIN policy_premium premium ON premium.id=invoice.policy_premium_id
+		WHERE invoice.principal_policy_member_id=$1`, full.ID).Scan(&balance, &status, &premiumStatus, &end); err != nil {
 		t.Fatal(err)
 	}
-	if balance != "0.00" || status != "PAID" {
-		t.Fatalf("full payment: %s %s", balance, status)
+	if balance != "0.00" || status != "PAID" || premiumStatus != "INACTIVE" || end != "2026-09-30" {
+		t.Fatalf("backdated full payment: balance=%s status=%s premium=%s end=%s", balance, status, premiumStatus, end)
 	}
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM premium_invoice`).Scan(&count); err != nil {
 		t.Fatal(err)

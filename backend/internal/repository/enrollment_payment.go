@@ -11,7 +11,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
-var ErrEnrollmentPremiumUnavailable = errors.New("no active package premium covers the enrollment effective date")
+var ErrEnrollmentPremiumUnavailable = errors.New("no package premium covers the selected start date; choose a date within a configured premium period")
 var ErrEnrollmentOverpayment = errors.New("payment amount cannot exceed the total payable")
 var ErrDuplicateReceipt = errors.New("receipt number has already been used")
 
@@ -32,6 +32,8 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	var end time.Time
 	var overpayment bool
 	var status string
+	// Replaced premiums remain usable for their historical periods. Older
+	// packages may have an initial premium stamped with the entry date.
 	err := tx.QueryRow(ctx, `SELECT id, $5::numeric::text,
  LEAST(( $2::date + CASE UPPER(payment_frequency)
  WHEN 'MONTHLY' THEN INTERVAL '1 month' WHEN 'QUARTERLY' THEN INTERVAL '3 months'
@@ -39,8 +41,15 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
  END - INTERVAL '1 day')::date, expiry_date, $3::date),
  $4::numeric > $5::numeric,
  CASE WHEN $4::numeric=$5::numeric THEN 'PAID' ELSE 'PARTIALLY_PAID' END
- FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND UPPER(status)='ACTIVE'
- AND effective_date <= $2::date AND (expiry_date IS NULL OR expiry_date >= $2::date)
+ FROM policy_premium premium WHERE is_current=TRUE AND policy_id=$1
+ AND (UPPER(status)='ACTIVE' OR (UPPER(status)='INACTIVE' AND expiry_date IS NOT NULL))
+ AND (expiry_date IS NULL OR expiry_date >= $2::date)
+ AND (effective_date <= $2::date OR (
+     EXISTS (SELECT 1 FROM policy WHERE id=$1 AND effective_date <= $2::date
+         AND (expiry_date IS NULL OR expiry_date >= $2::date))
+     AND NOT EXISTS (SELECT 1 FROM policy_premium earlier WHERE earlier.policy_id=$1
+         AND (earlier.effective_date, earlier.id) < (premium.effective_date, premium.id))
+ ))
  AND UPPER(payment_frequency) IN ('MONTHLY','QUARTERLY','SEMI_ANNUALLY','ANNUALLY')
  ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.TotalAmountPayable.String()).Scan(&premiumID, &amount, &end, &overpayment, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
