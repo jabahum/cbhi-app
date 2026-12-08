@@ -40,7 +40,7 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
  WHEN 'SEMI_ANNUALLY' THEN INTERVAL '6 months' WHEN 'ANNUALLY' THEN INTERVAL '1 year'
  END - INTERVAL '1 day')::date, expiry_date, $3::date),
  $4::numeric > $5::numeric,
- CASE WHEN $4::numeric=$5::numeric THEN 'PAID' WHEN $4::numeric>0 THEN 'PARTIALLY_PAID' ELSE 'UNPAID' END,
+ CASE WHEN $4::numeric=$5::numeric THEN 'PAID' ELSE 'PARTIALLY_PAID' END,
  max_dependants
  FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND UPPER(status)='ACTIVE'
  AND effective_date <= $2::date AND (expiry_date IS NULL OR expiry_date >= $2::date)
@@ -59,12 +59,8 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	if p.DependantsCovered > maxDependants {
 		return ErrTooManyCoveredDependants
 	}
-	if p.PaymentStatus != "" {
-		if p.PaymentStatus == "WAIVED" {
-			status = p.PaymentStatus
-		} else if p.PaymentStatus != status {
-			return model.ErrInvalidEnrollmentPaymentStatus
-		}
+	if p.PaymentStatus != "" && p.PaymentStatus != status {
+		return model.ErrInvalidEnrollmentPaymentStatus
 	}
 	if _, err := tx.Exec(ctx, `UPDATE policy_member SET dependants_covered=$2 WHERE id=$1`, enrollmentID, p.DependantsCovered); err != nil {
 		return fmt.Errorf("save covered dependant count: %w", err)
@@ -74,13 +70,10 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
  (invoice_number,policy_id,principal_policy_member_id,policy_premium_id,billing_period_start,billing_period_end,
  invoice_date,due_date,invoice_amount,total_amount_payable,balance,status,created_by)
  VALUES ('INV-' || gen_random_uuid()::text,$1,$2,$3,$4,$5,CURRENT_DATE,CURRENT_DATE,$6::numeric,$6::numeric,
- CASE WHEN $9::text='WAIVED' THEN 0 ELSE $6::numeric-$7::numeric END,$9,$8)
+ $6::numeric-$7::numeric,$9,$8)
  RETURNING id`, enrollment.PolicyID, enrollmentID, premiumID, enrollment.EffectiveDate, end, amount, p.PaymentAmount.String(), enrollment.CreatedBy, status).Scan(&invoiceID)
 	if err != nil {
 		return fmt.Errorf("create enrollment invoice: %w", err)
-	}
-	if p.PaymentStatus == "WAIVED" || p.PaymentStatus == "UNPAID" {
-		return nil
 	}
 	_, err = tx.Exec(ctx, `INSERT INTO premium_payment
  (premium_invoice_id,receipt_number,payment_reference,payment_date,payment_amount,payment_method,payment_status,paid_by,created_by)

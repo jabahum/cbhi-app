@@ -170,29 +170,6 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if _, err := enroll(4, p); !errors.Is(err, model.ErrInvalidCoveredDependants) {
 		t.Fatalf("negative dependants: %v", err)
 	}
-	for _, tc := range []struct {
-		member  int64
-		status  string
-		balance string
-	}{{4, "WAIVED", "0.00"}, {7, "UNPAID", "100000.00"}} {
-		p := &model.EnrollmentPayment{PaymentStatus: tc.status, TotalAmountPayable: "100000"}
-		result, err := enroll(tc.member, p)
-		if err != nil {
-			t.Fatal(err)
-		}
-		var total string
-		var payments int
-		err = tx.QueryRow(ctx, `SELECT i.total_amount_payable::text,i.balance::text,i.status,
- (SELECT count(*) FROM premium_payment p WHERE p.premium_invoice_id=i.id)
- FROM premium_invoice i WHERE i.principal_policy_member_id=$1`, result.ID).Scan(&total, &balance, &status, &payments)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if total != "100000.00" || balance != tc.balance || status != tc.status || payments != 0 {
-			t.Fatalf("%s enrollment: total=%s balance=%s status=%s payments=%d", tc.status, total, balance, status, payments)
-		}
-	}
-
 }
 
 func TestEnrollmentPaymentValidation(t *testing.T) {
@@ -200,6 +177,12 @@ func TestEnrollmentPaymentValidation(t *testing.T) {
 		p := &model.EnrollmentPayment{ReceiptNumber: "receipt", PaymentDate: "2026-09-15T12:00", TotalAmountPayable: json.Number("100000"), PaymentAmount: json.Number(amount), PaymentMethod: "CASH", PaidBy: "Member"}
 		if p.Validate() == nil {
 			t.Fatalf("accepted invalid amount %q", amount)
+		}
+	}
+	for _, status := range []string{"WAIVED", "UNPAID"} {
+		p := &model.EnrollmentPayment{PaymentStatus: status, TotalAmountPayable: "100000"}
+		if err := p.Validate(); !errors.Is(err, model.ErrInvalidEnrollmentPaymentStatus) {
+			t.Fatalf("expected invalid status for %q, got %v", status, err)
 		}
 	}
 }
