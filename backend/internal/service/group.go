@@ -40,12 +40,11 @@ func (s *GroupService) Update(ctx context.Context, group *model.Group, groupType
 	if group == nil {
 		return nil, invalidGroupRegistration("group is required")
 	}
-	group.GroupNumber = strings.TrimSpace(group.GroupNumber)
 	group.GroupName = strings.TrimSpace(group.GroupName)
 	group.Status = strings.TrimSpace(group.Status)
 	groupType = strings.TrimSpace(groupType)
-	if group.ID <= 0 || group.GroupNumber == "" || group.GroupName == "" || group.Status == "" || groupType == "" {
-		return nil, invalidGroupRegistration("group id, number, name, type and status are required")
+	if group.ID <= 0 || group.GroupName == "" || group.Status == "" || groupType == "" {
+		return nil, invalidGroupRegistration("group id, name, type and status are required")
 	}
 	if err := validateGroupCounts(group); err != nil {
 		return nil, err
@@ -83,7 +82,6 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	}
 	g := &registration.Group
 	a := &registration.Address
-	g.GroupNumber = strings.TrimSpace(g.GroupNumber)
 	g.GroupName = strings.TrimSpace(g.GroupName)
 	g.Status = strings.TrimSpace(g.Status)
 	g.CreatedBy = strings.TrimSpace(g.CreatedBy)
@@ -91,8 +89,6 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	a.Status = strings.TrimSpace(a.Status)
 
 	switch {
-	case g.GroupNumber == "":
-		return nil, invalidGroupRegistration("group_number is required")
 	case g.GroupName == "":
 		return nil, invalidGroupRegistration("group_name is required")
 	case registration.GroupType == "":
@@ -121,11 +117,10 @@ func (s *GroupService) Register(ctx context.Context, registration *model.GroupRe
 	}
 	for i := range registration.Members {
 		assignment := &registration.Members[i]
-		assignment.GroupNumber = g.GroupNumber
 		if assignment.GroupMember.CreatedBy == "" {
 			assignment.GroupMember.CreatedBy = g.CreatedBy
 		}
-		if err := normalizeAndValidateGroupMember(assignment); err != nil {
+		if err := normalizeAndValidateGroupMember(assignment, false); err != nil {
 			return nil, err
 		}
 	}

@@ -71,7 +71,7 @@ func TestGroupMembershipCounts(t *testing.T) {
 			t.Run(tc.name+"/"+operation, func(t *testing.T) {
 				repo := &groupRepositoryStub{}
 				svc := service.NewGroupService(repo)
-				group := model.Group{ID: 1, GroupNumber: "GRP-1", GroupName: "Community", Status: "active", CreatedBy: "admin", TotalMembers: tc.total, MaleMembers: tc.male, FemaleMembers: tc.female}
+				group := model.Group{ID: 1, GroupName: "Community", Status: "active", CreatedBy: "admin", TotalMembers: tc.total, MaleMembers: tc.male, FemaleMembers: tc.female}
 				var err error
 				if operation == "register" {
 					_, err = svc.Register(context.Background(), &model.GroupRegistration{Group: group, GroupType: "Community", Address: model.GroupAddress{Status: "active", EffectiveStartDate: time.Now()}})
