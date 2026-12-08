@@ -99,11 +99,13 @@ test('group counts are compact and accept total membership without gender data',
  data.set('total_members','20');
  assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:null,female_members:null});
  data.set('male_members','8');
- assert.throws(() => readGroupMembershipCounts(data),/both male and female/);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:8,female_members:null});
+ data.delete('male_members');
  data.set('female_members','12');
- assert.equal(readGroupMembershipCounts(data).total_members,20);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:null,female_members:12});
+ data.set('male_members','8');
  data.set('total_members','19');
- assert.throws(() => readGroupMembershipCounts(data),/add up/);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:19,male_members:8,female_members:12});
  data.set('male_members','-1');
  assert.throws(() => readGroupMembershipCounts(data),/whole number/);
 });
