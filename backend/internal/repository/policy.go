@@ -137,6 +137,22 @@ func (r *PolicyRepository) Create(ctx context.Context, item *model.Policy) (*mod
 		return nil, fmt.Errorf("begin policy transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	created, err := createPolicyIn(ctx, tx, item)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit policy: %w", err)
+	}
+	return created, nil
+}
+
+// createPolicyIn writes a package, its services and its premium using tx, so a
+// caller can create it inside a larger transaction (see SchemeRepository.Create).
+func createPolicyIn(ctx context.Context, tx DBTX, item *model.Policy) (*model.Policy, error) {
+	if len(item.Premiums) != 1 {
+		return nil, errors.New("exactly one premium is required")
+	}
 	for _, benefit := range item.Services {
 		var offered bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1`+offeredSchemeServices+` AND s.id=$2)`, item.SchemeID, benefit.ServiceID).Scan(&offered); err != nil {
@@ -174,9 +190,6 @@ func (r *PolicyRepository) Create(ctx context.Context, item *model.Policy) (*mod
 			return nil, fmt.Errorf("create policy premium: %w", err)
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit policy: %w", err)
-	}
 	created.Services = item.Services
 	created.Premiums = item.Premiums
 	return created, nil
@@ -208,25 +221,56 @@ func (r *PolicyRepository) ListServices(ctx context.Context) ([]model.ServiceOpt
 }
 
 // Only active, currently effective provider services belong in the selector.
-const offeredSchemeServices = ` FROM provider_service ps
+// offeredProviderServices limits provider_service ps, provider p and service s
+// to services a provider currently offers.
+const offeredProviderServices = ` ps.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE
+ AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
+ AND LOWER(ps.status) = 'active' AND ps.effective_from <= CURRENT_DATE
+ AND (ps.effective_to IS NULL OR ps.effective_to >= CURRENT_DATE) `
+
+// offeredServicesFor is the FROM/WHERE for the services a scheme's provider
+// currently offers; schemeParam is the placeholder holding the scheme id.
+func offeredServicesFor(schemeParam string) string {
+	return ` FROM provider_service ps
  JOIN provider p ON p.id = ps.provider_id
  JOIN scheme sc ON sc.organisation_unit_id = p.organisation_unit_id
  JOIN service s ON s.id = ps.service_id
- WHERE sc.is_current=TRUE AND ps.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE AND sc.id = $1 AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
- AND LOWER(ps.status) = 'active' AND ps.effective_from <= CURRENT_DATE
- AND (ps.effective_to IS NULL OR ps.effective_to >= CURRENT_DATE) `
+ WHERE sc.is_current=TRUE AND sc.id = ` + schemeParam + ` AND` + offeredProviderServices
+}
+
+var offeredSchemeServices = offeredServicesFor("$1")
 
 var ErrPackageServiceUnavailable = errors.New("selected service is not currently offered by the scheme organisation's provider")
 
 func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schemeID int64) ([]model.ServiceOption, error) {
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredSchemeServices+`
- AND EXISTS (SELECT 1 FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id=membership.organisation_unit_id
- WHERE membership.user_id=$2 AND membership.organisation_unit_id=sc.organisation_unit_id
- AND membership.status='ACTIVE' AND unit.status='ACTIVE'
- AND membership.effective_from<=CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE))
- ORDER BY s.service_name,s.id`, schemeID, userID)
+	// The user sees the services of a scheme in any organisation unit they are
+	// assigned to or that sits below one of their units, as elsewhere in the app.
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredServicesFor("$2")+`
+ AND sc.organisation_unit_id IN (SELECT id FROM accessible)
+ ORDER BY s.service_name,s.id`, userID, schemeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []model.ServiceOption{}
+	for rows.Next() {
+		var item model.ServiceOption
+		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// ListOrganisationServices lists the services the provider of an organisation
+// unit currently offers: what a package of a scheme registered there may include.
+func (r *PolicyRepository) ListOrganisationServices(ctx context.Context, unitID int64) ([]model.ServiceOption, error) {
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT s.id,s.service_code,s.service_name FROM provider_service ps
+ JOIN provider p ON p.id = ps.provider_id
+ JOIN service s ON s.id = ps.service_id
+ WHERE p.organisation_unit_id = $1 AND`+offeredProviderServices+`
+ ORDER BY s.service_name,s.id`, unitID)
 	if err != nil {
 		return nil, err
 	}
