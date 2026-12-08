@@ -24,10 +24,20 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, groups)
 }
 
+type groupCountUpdate struct {
+	value   *int64
+	present bool
+}
+
+func (c *groupCountUpdate) UnmarshalJSON(data []byte) error {
+	c.present = true
+	return json.Unmarshal(data, &c.value)
+}
+
 type updateGroupRequest struct {
-	TotalMembers  *int64 `json:"total_members"`
-	MaleMembers   *int64 `json:"male_members"`
-	FemaleMembers *int64 `json:"female_members"`
+	TotalMembers  *int64           `json:"total_members"`
+	MaleMembers   groupCountUpdate `json:"male_members"`
+	FemaleMembers groupCountUpdate `json:"female_members"`
 
 	GroupNumber        string  `json:"group_number"`
 	GroupName          string  `json:"group_name"`
@@ -63,7 +73,13 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
 		return
 	}
-	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers, FemaleMembers: request.FemaleMembers, ID: id, GroupName: request.GroupName, RegistrationDate: registrationDate, RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email, Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy}, request.GroupType)
+	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{
+		ID: id, GroupName: request.GroupName, RegistrationDate: registrationDate,
+		RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email,
+		Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy,
+		TotalMembers: request.TotalMembers, MaleMembers: request.MaleMembers.value, FemaleMembers: request.FemaleMembers.value,
+		MaleMembersSubmitted: request.MaleMembers.present, FemaleMembersSubmitted: request.FemaleMembers.present,
+	}, request.GroupType)
 	if errors.Is(err, service.ErrInvalidGroupRegistration) || errors.Is(err, repository.ErrGroupOrTypeNotFound) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return

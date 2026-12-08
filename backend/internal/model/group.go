@@ -7,6 +7,9 @@ import (
 )
 
 type Group struct {
+	MaleMembersSubmitted   bool `json:"-"`
+	FemaleMembersSubmitted bool `json:"-"`
+
 	TotalMembers  *int64 `json:"total_members"`
 	MaleMembers   *int64 `json:"male_members"`
 	FemaleMembers *int64 `json:"female_members"`

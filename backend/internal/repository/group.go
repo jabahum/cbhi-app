@@ -53,15 +53,16 @@ func (r *GroupRepository) Update(ctx context.Context, group *model.Group, groupT
 		registration_date = $4, registration_number = $5, phone_number = $6,
 		email = $7, status = $8, updated_by = $9, updated_at = CURRENT_TIMESTAMP,
 		total_members = COALESCE($11, total_members),
-		male_members = CASE WHEN $11::integer IS NULL THEN male_members ELSE $12 END,
-		female_members = CASE WHEN $11::integer IS NULL THEN female_members ELSE $13 END,
+		male_members = CASE WHEN $14 THEN $12 ELSE male_members END,
+		female_members = CASE WHEN $15 THEN $13 ELSE female_members END,
 		is_current = $10
 		FROM (SELECT (SELECT id FROM group_type WHERE `+selectableGroupType+` AND type_name = $3) AS selected_type_id) selected
 		WHERE id = $1 AND is_current=TRUE AND selected_type_id IS NOT NULL
 		RETURNING `+groupColumns,
 		group.ID, group.GroupName, groupType,
 		group.RegistrationDate, group.RegistrationNumber, group.PhoneNumber,
-		group.Email, group.Status, group.UpdatedBy, group.IsCurrent, group.TotalMembers, group.MaleMembers, group.FemaleMembers))
+		group.Email, group.Status, group.UpdatedBy, group.IsCurrent, group.TotalMembers, group.MaleMembers, group.FemaleMembers,
+		group.MaleMembersSubmitted || group.MaleMembers != nil, group.FemaleMembersSubmitted || group.FemaleMembers != nil))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupOrTypeNotFound
 	}

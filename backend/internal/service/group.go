@@ -136,24 +136,11 @@ func invalidGroupRegistration(message string) error {
 	return fmt.Errorf("%w: %s", ErrInvalidGroupRegistration, message)
 }
 
-// Gender counts may both be unspecified; older registrations may omit all counts.
 func validateGroupCounts(g *model.Group) error {
-	if g.TotalMembers == nil && g.MaleMembers == nil && g.FemaleMembers == nil {
-		return nil
-	}
-	if g.TotalMembers == nil {
-		return invalidGroupRegistration("total_members is required when gender counts are supplied")
-	}
-	if (g.MaleMembers == nil) != (g.FemaleMembers == nil) {
-		return invalidGroupRegistration("supply both male_members and female_members, or leave both unspecified")
-	}
 	for _, count := range []*int64{g.TotalMembers, g.MaleMembers, g.FemaleMembers} {
 		if count != nil && (*count < 0 || *count > 2147483647) {
 			return invalidGroupRegistration("member counts must be whole numbers between 0 and 2147483647")
 		}
-	}
-	if g.MaleMembers != nil && *g.TotalMembers != *g.MaleMembers+*g.FemaleMembers {
-		return invalidGroupRegistration("gender counts must add up to total group members")
 	}
 	return nil
 }
