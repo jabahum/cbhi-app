@@ -182,7 +182,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       {enrollNow && <>
       <div className="member-section-grid enrollment-payment-grid">
       <Select id="registration-package" name="policy_id" labelText="Package" value={selectedPackage} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
-      <TextInput id="registration-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={today} readOnly required />
+      <TextInput id="registration-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={today} required />
       <TextInput id="registration-expiry-date" name="expiry_date" type="date" labelText="End date" invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={() => setFieldErrors((current) => ({ ...current, expiry_date: "" }))} />
       </div>
       {principal && <EnrollmentPaymentFields policyID={selectedPackage} />}
