@@ -9,7 +9,7 @@ import type { GroupRecord, MemberRecord, PolicyRecord, PrincipalPolicyMember, Re
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
 import { NationalitySelect } from "./NationalitySelect";
-import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID } from "../../validation";
+import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, nationalIDLabel, normalizeNationalID, validateNationalID } from "../../validation";
 
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
 type Level = typeof levels[number];
@@ -108,7 +108,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     </RadioButtonGroup>
     {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.group_number})`} />)}</Select>}
     <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
-    <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean(nationalIDSexWarning(nationalID, gender))} warnText={nationalIDSexWarning(nationalID, gender)} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
+    <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />
     <TextInput id="member-last-name" name="last_name" labelText="Last name" required />
     <RadioButtonGroup className="member-gender-options" legendText="Sex" name="gender" orientation="horizontal" valueSelected={gender} onChange={(value) => setGender(String(value))}>

@@ -9,7 +9,7 @@ import type { GroupRecord, MemberRecord, PolicyEnrollmentRecord, PolicyRecord, P
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
 import { NationalitySelect, nationalityOption } from "./NationalitySelect";
-import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, nationalIDLabel, nationalIDSexWarning, normalizeNationalID, validateNationalID, type FieldErrors } from "../../validation";
+import { UGANDA, apiFieldErrors, checkContactFields, contactBlurHandler, legacyFormatWarning, nationalIDLabel, normalizeNationalID, validateNationalID, type FieldErrors } from "../../validation";
 
 const optional = (data: FormData, key: string) => String(data.get(key) ?? "").trim() || null;
 const levels = ["country", "sub_region", "district", "county", "subcounty", "parish", "village"] as const;
@@ -142,7 +142,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     finally { setSaving(false); }
   }
 
-  const ninWarning = (!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality)) || nationalIDSexWarning(nationalID, gender);
+  const ninWarning = (!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality));
   const steps = [
     ["edit-personal-information", "Personal information", "Basic details about the member"],
     ["edit-contact-information", "Contact information", "Phone, email and address"],
