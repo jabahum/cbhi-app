@@ -20,10 +20,14 @@ const policyColumns = `policy.id, policy.policy_code, policy.name, policy.descri
 	policy.scheme_id, scheme.name, policy.effective_date, policy.expiry_date,
 	policy.status, policy.created_by, policy.created_at`
 
-func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+policyColumns+` FROM policy
-		JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE ORDER BY policy.created_at DESC, policy.id DESC`)
+const visiblePolicies = ` FROM policy
+	JOIN scheme ON scheme.id = policy.scheme_id
+	JOIN accessible ON accessible.id = scheme.organisation_unit_id
+	WHERE policy.is_current=TRUE AND scheme.is_current=TRUE`
+
+func (r *PolicyRepository) List(ctx context.Context, userID int64) ([]model.Policy, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+policyColumns+visiblePolicies+
+		` ORDER BY policy.created_at DESC, policy.id DESC`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list policies: %w", err)
 	}
@@ -68,9 +72,18 @@ func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
 }
 
 func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Policy, error) {
-	item, err := scanPolicy(r.db.QueryRow(ctx, `SELECT `+policyColumns+` FROM policy
+	return r.loadPolicy(ctx, id, r.db.QueryRow(ctx, `SELECT `+policyColumns+` FROM policy
 		JOIN scheme ON scheme.id = policy.scheme_id
 		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, id))
+}
+
+func (r *PolicyRepository) FindVisibleByID(ctx context.Context, userID, id int64) (*model.Policy, error) {
+	return r.loadPolicy(ctx, id, r.db.QueryRow(ctx, AssignedOrganisationHierarchy+
+		`SELECT `+policyColumns+visiblePolicies+` AND policy.id = $2`, userID, id))
+}
+
+func (r *PolicyRepository) loadPolicy(ctx context.Context, id int64, row pgx.Row) (*model.Policy, error) {
+	item, err := scanPolicy(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyNotFound
 	}
@@ -232,7 +245,7 @@ var ErrPackageServiceUnavailable = errors.New("selected service is not currently
 func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schemeID int64) ([]model.ServiceOption, error) {
 	// The user sees the services of a scheme in any organisation unit they are
 	// assigned to or that sits below one of their units, as elsewhere in the app.
-	rows, err := r.db.Query(ctx, accessibleOrganisationUnits+`SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredServicesFor("$2")+`
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredServicesFor("$2")+`
  AND sc.organisation_unit_id IN (SELECT id FROM accessible)
  ORDER BY s.service_name,s.id`, userID, schemeID)
 	if err != nil {
