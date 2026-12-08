@@ -98,7 +98,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     ["contact-information", "Contact information", "Phone, email and address"],
     ["location-details", "Location details", "Member's place of residence"],
     ["enrollment-details", "Enrollment details", "Package and coverage"],
-    ["review-confirm", "Review and confirm", "Verify and submit"],
   ];
 
   return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> {dependentOf ? `Add dependant for ${dependentOf.first_name} ${dependentOf.last_name}` : "Register and enroll member"} </>} description={<> {dependentOf ? "Register and link a dependant to this principal member's package." : "Register the member, enroll them in a package, and generate their member number in one transaction."} </>} onClose={onClose} />{error && <InlineNotification kind="error" lowContrast title={dependentOf ? "Could not add dependant" : "Could not register and enroll member"} subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>

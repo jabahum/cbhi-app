@@ -149,7 +149,6 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
     ["edit-location-details", "Location details", "Member's place of residence"],
     ["edit-enrollment-details", "Enrollment details", "Package and coverage"],
     ["edit-account-details", "Account details", "Status of the member"],
-    ["edit-review-confirm", "Review and confirm", "Verify and save"],
   ];
 
   return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> Edit member </>} description={<> Update all details captured during member registration. </>} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not update member" subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>
