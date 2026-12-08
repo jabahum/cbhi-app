@@ -42,7 +42,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
  INSERT INTO relationship_type VALUES(1,'CHILD','Child');
  INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,status,created_by)
  VALUES(1,100000,'MONTHLY','2026-01-01','ACTIVE','test');
- UPDATE policy_premium SET max_dependants=5;`)
+ UPDATE policy_premium SET max_dependants=0;`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +129,7 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 	if count != 2 {
 		t.Fatal("failed payments left invoices behind")
 	}
-	// Covered dependants may go up to the package maximum (5 here).
+	// Enrollment coverage is independent of the legacy package limit.
 	for _, tc := range []struct {
 		member     int64
 		dependants int
@@ -150,20 +150,6 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		if stored != tc.dependants || result.DependantsCovered != tc.dependants || total != tc.amount+".00" {
 			t.Fatalf("incorrect count billing: count=%d response=%d total=%s", stored, result.DependantsCovered, total)
 		}
-	}
-	// Over the maximum is rejected and leaves nothing behind.
-	over := payment("too-many-dependants", "100000")
-	over.DependantsCovered = 6
-	if _, err := enroll(8, over); !errors.Is(err, repository.ErrTooManyCoveredDependants) {
-		t.Fatalf("dependants above max_dependants: %v", err)
-	}
-	var leftover int
-	var leftoverNumber *string
-	if err := tx.QueryRow(ctx, `SELECT (SELECT count(*) FROM policy_member WHERE member_id=8),number FROM member WHERE id=8`).Scan(&leftover, &leftoverNumber); err != nil {
-		t.Fatal(err)
-	}
-	if leftover != 0 || leftoverNumber != nil {
-		t.Fatal("rejected dependant count left an enrollment or member number behind")
 	}
 	p := payment("negative-dependants", "100000")
 	p.DependantsCovered = -1

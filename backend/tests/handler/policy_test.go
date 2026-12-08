@@ -36,7 +36,6 @@ func TestValidatePolicyBenefits(t *testing.T) {
 		{"missing amount", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*p)[0].PremiumAmount = nil }, true},
 		{"fractional cents", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := 1.001; (*p)[0].PremiumAmount = &n }, true},
 		{"unsupported frequency", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*p)[0].PaymentFrequency = "WEEKLY" }, true},
-		{"negative dependants", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*p)[0].MaxDependants = -1 }, true},
 		{"client effective date is ignored", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*p)[0].EffectiveDate = "2026-02-30" }, false},
 		{"client expiry date is ignored", func(s *[]model.PolicyService, p *[]model.PolicyPremium) {
 			end := "2025-01-01"

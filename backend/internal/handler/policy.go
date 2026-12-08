@@ -228,8 +228,8 @@ func validatePolicyBenefits(services []model.PolicyService, premiums []model.Pol
 	}
 	for i := range premiums {
 		p := &premiums[i]
-		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) || p.MaxDependants < 0 {
-			return fmt.Errorf("premium %d: amount is required and amount and dependants must be nonnegative", i+1)
+		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) {
+			return fmt.Errorf("premium %d: amount is required and must be nonnegative", i+1)
 		}
 		p.PaymentFrequency = strings.ToUpper(strings.TrimSpace(p.PaymentFrequency))
 		switch p.PaymentFrequency {

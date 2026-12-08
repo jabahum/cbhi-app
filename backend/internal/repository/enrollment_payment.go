@@ -13,7 +13,6 @@ import (
 
 var ErrEnrollmentPremiumUnavailable = errors.New("no active package premium covers the enrollment effective date")
 var ErrEnrollmentOverpayment = errors.New("payment amount cannot exceed the total payable")
-var ErrTooManyCoveredDependants = errors.New("dependants to cover cannot exceed the package maximum")
 var ErrDuplicateReceipt = errors.New("receipt number has already been used")
 
 // Called inside the enrollment transaction, including registration with enrollment.
@@ -33,19 +32,17 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	var end time.Time
 	var overpayment bool
 	var status string
-	var maxDependants int
 	err := tx.QueryRow(ctx, `SELECT id, $5::numeric::text,
  LEAST(( $2::date + CASE UPPER(payment_frequency)
  WHEN 'MONTHLY' THEN INTERVAL '1 month' WHEN 'QUARTERLY' THEN INTERVAL '3 months'
  WHEN 'SEMI_ANNUALLY' THEN INTERVAL '6 months' WHEN 'ANNUALLY' THEN INTERVAL '1 year'
  END - INTERVAL '1 day')::date, expiry_date, $3::date),
  $4::numeric > $5::numeric,
- CASE WHEN $4::numeric=$5::numeric THEN 'PAID' ELSE 'PARTIALLY_PAID' END,
- max_dependants
+ CASE WHEN $4::numeric=$5::numeric THEN 'PAID' ELSE 'PARTIALLY_PAID' END
  FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND UPPER(status)='ACTIVE'
  AND effective_date <= $2::date AND (expiry_date IS NULL OR expiry_date >= $2::date)
  AND UPPER(payment_frequency) IN ('MONTHLY','QUARTERLY','SEMI_ANNUALLY','ANNUALLY')
- ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.TotalAmountPayable.String()).Scan(&premiumID, &amount, &end, &overpayment, &status, &maxDependants)
+ ORDER BY effective_date DESC,id DESC LIMIT 1 FOR SHARE`, enrollment.PolicyID, enrollment.EffectiveDate, enrollment.ExpiryDate, p.PaymentAmount.String(), p.TotalAmountPayable.String()).Scan(&premiumID, &amount, &end, &overpayment, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ErrEnrollmentPremiumUnavailable
 	}
@@ -54,10 +51,6 @@ func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.P
 	}
 	if overpayment {
 		return ErrEnrollmentOverpayment
-	}
-	// The premium row also caps covered dependants (0 = principal only).
-	if p.DependantsCovered > maxDependants {
-		return ErrTooManyCoveredDependants
 	}
 	if p.PaymentStatus != "" && p.PaymentStatus != status {
 		return model.ErrInvalidEnrollmentPaymentStatus
