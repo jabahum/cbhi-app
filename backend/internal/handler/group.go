@@ -15,7 +15,12 @@ import (
 )
 
 func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
-	groups, err := h.groupLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	groups, err := h.groupLister.List(r.Context(), principal.UserID)
 	if err != nil {
 		slog.Error("list groups", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list groups"})
@@ -73,7 +78,8 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "registration_date must use YYYY-MM-DD"})
 		return
 	}
-	updated, err := h.groupUpdater.Update(r.Context(), &model.Group{
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	updated, err := h.groupUpdater.Update(r.Context(), principal.UserID, &model.Group{
 		ID: id, GroupName: request.GroupName, RegistrationDate: registrationDate,
 		RegistrationNumber: request.RegistrationNumber, PhoneNumber: request.PhoneNumber, Email: request.Email,
 		Status: request.Status, IsCurrent: boolValue(request.IsCurrent, true), UpdatedBy: &request.UpdatedBy,
