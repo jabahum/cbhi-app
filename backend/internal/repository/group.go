@@ -26,8 +26,10 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 	return &GroupRepository{db: db}
 }
 
-func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+groupColumns+` FROM "group" WHERE is_current=TRUE ORDER BY group_name, id`)
+func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+groupColumns+` FROM "group"
+		WHERE is_current=TRUE AND organisation_unit_id IN (SELECT id FROM accessible)
+		ORDER BY group_name, id`, userID)
 	if err != nil {
 		return nil, fmt.Errorf("list groups: %w", err)
 	}
@@ -46,8 +48,8 @@ func (r *GroupRepository) List(ctx context.Context) ([]model.Group, error) {
 	return groups, nil
 }
 
-func (r *GroupRepository) Update(ctx context.Context, group *model.Group, groupType string) (*model.Group, error) {
-	updated, err := scanGroup(r.db.QueryRow(ctx, `UPDATE "group" SET
+func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
+	updated, err := scanGroup(r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`UPDATE "group" SET
 		group_name = $2,
 		group_type_id = selected_type_id,
 		registration_date = $4, registration_number = $5, phone_number = $6,
@@ -57,12 +59,13 @@ func (r *GroupRepository) Update(ctx context.Context, group *model.Group, groupT
 		female_members = CASE WHEN $15 THEN $13 ELSE female_members END,
 		is_current = $10
 		FROM (SELECT (SELECT id FROM group_type WHERE `+selectableGroupType+` AND type_name = $3) AS selected_type_id) selected
-		WHERE id = $1 AND is_current=TRUE AND selected_type_id IS NOT NULL
+		WHERE id = $16 AND is_current=TRUE AND selected_type_id IS NOT NULL
+		AND organisation_unit_id IN (SELECT id FROM accessible)
 		RETURNING `+groupColumns,
-		group.ID, group.GroupName, groupType,
+		userID, group.GroupName, groupType,
 		group.RegistrationDate, group.RegistrationNumber, group.PhoneNumber,
 		group.Email, group.Status, group.UpdatedBy, group.IsCurrent, group.TotalMembers, group.MaleMembers, group.FemaleMembers,
-		group.MaleMembersSubmitted || group.MaleMembers != nil, group.FemaleMembersSubmitted || group.FemaleMembers != nil))
+		group.MaleMembersSubmitted || group.MaleMembers != nil, group.FemaleMembersSubmitted || group.FemaleMembers != nil, group.ID))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrGroupOrTypeNotFound
 	}
