@@ -58,7 +58,7 @@ test('dashboard overview renders remaining panels without removed sections or sa
  assert.ok(primary.includes("Enrollment trend") && primary.includes("Member demographics"));
  assert.ok(primary.indexOf("Member demographics") < primary.indexOf("Enrollment trend"));
  assert.doesNotMatch(html, /Enrollment status|overview-donut|conic-gradient|Enrollment by package|Reporting target achievement|Claims|Membership cascade|Quick actions|Utilization overview|Regional enrollment|District enrollment|Facility enrollment|This Month|This Quarter|This Year|<h2>Registered members/);
- assert.match(html, /class="overview-export" disabled/);
+ assert.doesNotMatch(html, /overview-export|Refresh dashboard/);
  assert.match(html, /aria-busy="true"/);
  for (const label of ["Current Month", "Current Quarter", "Current Year"]) assert.ok(html.includes(label), label);
  assert.doesNotMatch(html, /<strong>0<\/strong>/);
