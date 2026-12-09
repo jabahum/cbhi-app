@@ -108,6 +108,8 @@ export function OrganisationHierarchyPicker({ label = "Facility", required = tru
 
   return <fieldset ref={pickerRef} className="organisation-hierarchy-picker" onKeyDown={(event) => { if (event.key === "Escape") { event.stopPropagation(); setOpen(false); } }}>
     <legend>{label}{required && <span className="required-mark" aria-hidden="true">*</span>}</legend>
+    {/* The panel floats over the fields below instead of pushing them down. */}
+    <div className="organisation-hierarchy-anchor">
     <button type="button" className="organisation-hierarchy-heading" aria-expanded={open} aria-controls={panelID} onClick={togglePicker}>
       <span>{selected?.org_unit_name ?? selectedName ?? "Select organisation"}</span><span aria-hidden="true">{open ? "▴" : "▾"}</span>
     </button>
@@ -121,6 +123,7 @@ export function OrganisationHierarchyPicker({ label = "Facility", required = tru
           : <ul className="organisation-hierarchy-tree">{roots.map((unit) => branch(unit, new Set()))}</ul>}
       </div>
     </div>}
+    </div>
     <p className="organisation-hierarchy-help">{helpText}</p>
   </fieldset>;
 }
