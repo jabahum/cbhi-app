@@ -812,8 +812,7 @@ input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], 
 }
 
 /* Dependant form: "Same address as the principal member" sits on its own row. */
-/* Carbon stacks the checkbox parts in a column, so align-items sets the horizontal position. */
-.member-section-grid > .member-same-address { grid-column: 1 / -1; align-items: flex-start; }
+.member-section-grid > .member-same-address { grid-column: 1 / -1; }
 
 /* Required fields: a red star after the label. Carbon fields get it from their
    native required attribute; custom controls render a .required-mark. */
