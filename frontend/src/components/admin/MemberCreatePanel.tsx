@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { ArrowRight, Location as LocationIcon, Phone, Security, User } from "@carbon/icons-react";
 import { listLocations } from "../../api/locations";
-import { getMemberRegistrationDetails, groupLabel, searchActiveGroups, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, registerMember } from "../../api/resources";
+import { getMemberRegistrationDetails, groupLabel, listGroupPage, searchActiveGroups, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, registerMember } from "../../api/resources";
 import type { GroupRecord, MemberRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
@@ -65,8 +65,18 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     let cancelled = false;
     setAddress(emptyAddress());
     setAddressType("RESIDENTIAL");
-    getMemberRegistrationDetails(principalID).then(({ address: residence }) => {
-      if (cancelled || !residence) return;
+    getMemberRegistrationDetails(principalID).then(({ address: residence, group_assignment: principalGroup }) => {
+      if (cancelled) return;
+      // A dependant joins the principal member's group.
+      const number = principalGroup?.group_number;
+      if (number) {
+        setAffiliation("group");
+        // A group outside the user's units is not found, but stays the principal's group: show it by number.
+        const current: GroupRecord = { id: -1, group_number: number, facility_group_number: number, group_name: number, group_type_id: 0, status: "active", is_current: true };
+        setGroup(current);
+        listGroupPage({ q: number, page_size: 20 }).then((result) => { if (!cancelled) setGroup(result.items.find((item) => item.group_number === number) ?? current); }).catch((cause: Error) => setError(cause.message));
+      }
+      if (!residence) return;
       setAddress({
         country: residence.country || "Uganda",
         sub_region: residence.sub_region ?? "",
@@ -99,6 +109,12 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       }
     }
     return [...options].sort();
+  }
+  // A member who joins a group takes the group's address as their location.
+  function selectGroup(item: GroupRecord | null) {
+    setGroup(item);
+    const location = item?.address;
+    if (location) setAddress({ ...emptyAddress(), ...Object.fromEntries(levels.map((level) => [level, location[level] ?? ""])), country: location.country || "Uganda" } as Record<Level, string>);
   }
   function updateAddress(level: Level, value: string) { const position = levels.indexOf(level); setAddress((current) => ({ ...current, ...Object.fromEntries(levels.slice(position + 1).map((child) => [child, ""])), [level]: value })); }
   function choosePackage(id: string) {
@@ -146,7 +162,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <RadioButton id={`${controlPrefix}-affiliation-group`} labelText="Group" value="group" />
       <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <div className="member-group-selection"><SearchPicker<GroupRecord> id="member-group" name="group_number" value={(item) => item.group_number} label="Group" placeholder="Search active groups by name or number" search={searchActiveGroups} itemToString={groupLabel} selected={group} onSelect={setGroup} /></div>}
+    {affiliation === "group" && <div className="member-group-selection"><SearchPicker<GroupRecord> id="member-group" name="group_number" value={(item) => item.group_number} label="Group" placeholder={loadingResidence ? "Loading principal member's group…" : "Search active groups by name or number"} search={searchActiveGroups} itemToString={groupLabel} selected={group} onSelect={selectGroup} disabled={loadingResidence} /></div>}
     <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
     <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />
