@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
@@ -17,7 +18,23 @@ var (
 	ErrRelatedMemberNotFound    = errors.New("related member not found")
 	ErrRelationshipTypeNotFound = errors.New("relationship type not found")
 	ErrDuplicateNationalID      = errors.New("a member with this National ID already exists")
+	ErrDependantsNeedPrincipal  = errors.New("dependants can only be added to a principal member with an active package enrollment")
+	// ErrDependantRelationshipRequired guards callers that skip service validation.
+	ErrDependantRelationshipRequired = errors.New("relationship to the principal is required")
 )
+
+// DependantError names the dependant that stopped a household save.
+type DependantError struct {
+	Index int
+	Name  string
+	Err   error
+}
+
+func (e *DependantError) Error() string {
+	return fmt.Sprintf("dependant %d (%s): %v", e.Index+1, e.Name, e.Err)
+}
+
+func (e *DependantError) Unwrap() error { return e.Err }
 
 const memberColumns = `
 	id, uuid, COALESCE(number, '') AS number, national_id_number, first_name, last_name, gender,
@@ -47,7 +64,7 @@ func (r *MemberRepository) List(ctx context.Context) ([]model.Member, error) {
 
 func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID int64) ([]model.Member, error) {
 	rows, err := r.db.Query(ctx, `
-		SELECT DISTINCT ON (dependant.id) dependant.id,
+		SELECT DISTINCT ON (dependant.id) dependant.id, dependant_enrollment.id,
 			COALESCE(NULLIF(TRIM(relationship_type.code), ''), 'Not specified')
 		FROM policy_member principal
 		JOIN policy_member dependant_enrollment ON dependant_enrollment.principal_policy_member_id = principal.id
@@ -62,14 +79,16 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 	defer rows.Close()
 	ids := make([]int64, 0)
 	relationships := make(map[int64]string)
+	enrollments := make(map[int64]int64)
 	for rows.Next() {
-		var id int64
+		var id, enrollmentID int64
 		var relationship string
-		if err := rows.Scan(&id, &relationship); err != nil {
+		if err := rows.Scan(&id, &enrollmentID, &relationship); err != nil {
 			return nil, fmt.Errorf("scan dependant id: %w", err)
 		}
 		ids = append(ids, id)
 		relationships[id] = relationship
+		enrollments[id] = enrollmentID
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate dependant ids: %w", err)
@@ -81,6 +100,7 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 			return nil, err
 		}
 		member.RelationshipToPrincipal = relationships[id]
+		member.PolicyMemberID = enrollments[id]
 		dependants = append(dependants, *member)
 	}
 	return dependants, nil
@@ -175,7 +195,8 @@ func (r *MemberRepository) Update(ctx context.Context, member *model.Member) (*m
 	return updated, nil
 }
 
-// Register inserts a member, address, and relationship in one transaction.
+// Register inserts a member with their address, relationship, group, package
+// enrollment and dependants in one transaction, so a failure saves nothing.
 func (r *MemberRepository) Register(ctx context.Context, registration *model.MemberRegistration) (*model.Member, error) {
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
@@ -188,13 +209,106 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	created, policyMemberID, err := registerMember(ctx, tx, registration)
+	if err != nil {
+		return nil, err
+	}
+	if len(registration.Dependants) > 0 {
+		if registration.PolicyEnrollment == nil || !registration.PolicyEnrollment.IsPrincipal {
+			return nil, ErrDependantsNeedPrincipal
+		}
+		if _, err := registerDependants(ctx, tx, policyMemberID, registration.Dependants, false); err != nil {
+			return nil, err
+		}
+	}
+
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit member registration transaction: %w", err)
+	}
+	return created, nil
+}
+
+// RegisterDependants registers new members and enrolls them under an existing
+// principal enrollment in one transaction. Their cover starts today, or on the
+// principal's start date when that is later.
+func (r *MemberRepository) RegisterDependants(ctx context.Context, principalPolicyMemberID int64, dependants []model.MemberRegistration) ([]model.Member, error) {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("register dependants: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin dependant registration transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	created, err := registerDependants(ctx, tx, principalPolicyMemberID, dependants, true)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit dependant registration transaction: %w", err)
+	}
+	return created, nil
+}
+
+// registerDependants enrolls each dependant under the principal's package,
+// dates and status. A dependant added after the principal starts cover today.
+func registerDependants(ctx context.Context, tx pgx.Tx, principalID int64, dependants []model.MemberRegistration, addedLater bool) ([]model.Member, error) {
+	var policyID int64
+	var effectiveDate time.Time
+	var expiryDate *time.Time
+	var status string
+	err := tx.QueryRow(ctx, `SELECT policy_id,
+			CASE WHEN $2 THEN GREATEST(effective_date, CURRENT_DATE) ELSE effective_date END,
+			expiry_date, status
+		FROM policy_member
+		WHERE id = $1 AND is_current = TRUE AND is_principal = TRUE AND LOWER(status) = 'active'
+			AND (expiry_date IS NULL OR expiry_date >= CASE WHEN $2 THEN CURRENT_DATE ELSE effective_date END)`,
+		principalID, addedLater).Scan(&policyID, &effectiveDate, &expiryDate, &status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrDependantsNeedPrincipal
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load principal enrollment for dependants: %w", err)
+	}
+	created := make([]model.Member, 0, len(dependants))
+	for i := range dependants {
+		dependant := &dependants[i]
+		name := strings.TrimSpace(dependant.Member.FirstName + " " + dependant.Member.LastName)
+		enrollment := dependant.PolicyEnrollment
+		if enrollment == nil || enrollment.RelationshipType == nil || len(dependant.Dependants) > 0 {
+			return nil, &DependantError{Index: i, Name: name, Err: ErrDependantRelationshipRequired}
+		}
+		principal := principalID
+		enrollment.IsPrincipal = false
+		enrollment.Payment = nil
+		enrollment.PrincipalPolicyMemberID = &principal
+		enrollment.PolicyID = policyID
+		enrollment.EffectiveDate = effectiveDate
+		enrollment.ExpiryDate = expiryDate
+		enrollment.Status = status
+		if enrollment.CreatedBy == "" {
+			enrollment.CreatedBy = dependant.Member.CreatedBy
+		}
+		member, _, err := registerMember(ctx, tx, dependant)
+		if err != nil {
+			return nil, &DependantError{Index: i, Name: name, Err: err}
+		}
+		created = append(created, *member)
+	}
+	return created, nil
+}
+
+// registerMember inserts one member and everything captured with them, and
+// returns the member and their package enrollment ID (0 when not enrolled).
+func registerMember(ctx context.Context, tx pgx.Tx, registration *model.MemberRegistration) (*model.Member, int64, error) {
 	addressTypeID, err := findLookupID(ctx, tx,
 		`SELECT id FROM address_type WHERE code = $1 AND is_active = TRUE`,
 		registration.Address.AddressTypeCode,
 		ErrAddressTypeNotFound,
 	)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	var relatedMemberID, relationshipTypeID int64
 	if relationship := registration.Relationship; relationship != nil {
@@ -202,13 +316,13 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			`SELECT id FROM member WHERE is_current=TRUE AND number = $1`, relationship.RelatedMemberNumber,
 			ErrRelatedMemberNotFound)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		relationshipTypeID, err = findLookupID(ctx, tx,
 			`SELECT id FROM relationship_type WHERE is_current=TRUE AND code = $1`, relationship.RelationshipTypeCode,
 			ErrRelationshipTypeNotFound)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 	}
 
@@ -216,10 +330,10 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	if m.NationalIDNumber != nil && *m.NationalIDNumber != "" {
 		var duplicate bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM member WHERE UPPER(national_id_number) = UPPER($1))`, *m.NationalIDNumber).Scan(&duplicate); err != nil {
-			return nil, fmt.Errorf("check member National ID: %w", err)
+			return nil, 0, fmt.Errorf("check member National ID: %w", err)
 		}
 		if duplicate {
-			return nil, ErrDuplicateNationalID
+			return nil, 0, ErrDuplicateNationalID
 		}
 	}
 	const createMemberQuery = `
@@ -246,10 +360,10 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		m.CreatedBy, m.UpdatedBy, m.Nationality,
 	))
 	if isUniqueViolation(err, "national") {
-		return nil, ErrDuplicateNationalID
+		return nil, 0, ErrDuplicateNationalID
 	}
 	if err != nil {
-		return nil, fmt.Errorf("create member: %w", err)
+		return nil, 0, fmt.Errorf("create member: %w", err)
 	}
 
 	a := registration.Address
@@ -269,7 +383,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		a.Latitude, a.Longitude, a.IsPrimary, a.Status, a.EffectiveStartDate,
 		a.EffectiveEndDate, m.CreatedBy,
 	); err != nil {
-		return nil, fmt.Errorf("create member address: %w", err)
+		return nil, 0, fmt.Errorf("create member address: %w", err)
 	}
 
 	if relationship := registration.Relationship; relationship != nil {
@@ -283,7 +397,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			relationship.EffectiveFrom, relationship.EffectiveTo, relationship.Status,
 			m.CreatedBy, relationship.IsCurrent,
 		); err != nil {
-			return nil, fmt.Errorf("create member relationship: %w", err)
+			return nil, 0, fmt.Errorf("create member relationship: %w", err)
 		}
 	}
 
@@ -294,7 +408,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			ErrGroupNotFound,
 		)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		groupMember := assignment.GroupMember
 		const assignGroupQuery = `
@@ -307,16 +421,17 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			groupMember.JoinDate, groupMember.ExitDate, groupMember.IsCurrent,
 			groupMember.CreatedBy, groupMember.UpdatedBy,
 		); err != nil {
-			return nil, fmt.Errorf("assign registered member to group: %w", err)
+			return nil, 0, fmt.Errorf("assign registered member to group: %w", err)
 		}
 	}
 
+	var policyMemberID int64
 	if enrollment := registration.PolicyEnrollment; enrollment != nil {
 		var schemeID int64
 		if err := tx.QueryRow(ctx, `SELECT scheme.id
 			FROM policy JOIN scheme ON scheme.id = policy.scheme_id
 			WHERE policy.id = $1`, enrollment.PolicyID).Scan(&schemeID); err != nil {
-			return nil, fmt.Errorf("resolve package scheme ID: %w", err)
+			return nil, 0, fmt.Errorf("resolve package scheme ID: %w", err)
 		}
 		if !enrollment.IsPrincipal {
 			var valid bool
@@ -326,18 +441,17 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 					AND LOWER(status) = 'active')`, *enrollment.PrincipalPolicyMemberID, enrollment.PolicyID).Scan(&valid)
 			}
 			if err != nil {
-				return nil, fmt.Errorf("validate principal package member: %w", err)
+				return nil, 0, fmt.Errorf("validate principal package member: %w", err)
 			}
 			if !valid {
-				return nil, ErrInvalidPrincipalPolicyMember
+				return nil, 0, ErrInvalidPrincipalPolicyMember
 			}
 			if isActiveStatus(enrollment.Status) {
 				if err := reserveDependantPlace(ctx, tx, *enrollment.PrincipalPolicyMemberID, 0); err != nil {
-					return nil, err
+					return nil, 0, err
 				}
 			}
 		}
-		var policyMemberID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
 			member_id, relationship_type, principal_policy_member_id, is_principal,
 			effective_date, expiry_date, status, policy_id, created_by
@@ -345,22 +459,19 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			created.ID, enrollment.RelationshipType, enrollment.PrincipalPolicyMemberID,
 			enrollment.IsPrincipal, enrollment.EffectiveDate, enrollment.ExpiryDate,
 			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy).Scan(&policyMemberID); err != nil {
-			return nil, fmt.Errorf("enroll registered member in package: %w", err)
+			return nil, 0, fmt.Errorf("enroll registered member in package: %w", err)
 		}
 		if err := recordEnrollmentPayment(ctx, tx, enrollment, policyMemberID); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		created.Number, err = assignEnrollmentMemberNumber(ctx, tx, schemeID, created.ID, policyMemberID,
 			enrollment.PrincipalPolicyMemberID, enrollment.RelationshipType, enrollment.CreatedBy, true)
 		if err != nil {
-			return nil, fmt.Errorf("assign enrolled member number: %w", err)
+			return nil, 0, fmt.Errorf("assign enrolled member number: %w", err)
 		}
 	}
 
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit member registration transaction: %w", err)
-	}
-	return created, nil
+	return created, policyMemberID, nil
 }
 
 func findLookupID(ctx context.Context, tx pgx.Tx, query, value string, notFound error) (int64, error) {

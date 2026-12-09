@@ -1,4 +1,5 @@
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
+import { DependantsEditor, dependantPayload, type DependantDraft } from "./DependantsEditor";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
@@ -43,6 +44,10 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [nationality, setNationality] = useState(UGANDA);
   const [nationalID, setNationalID] = useState("");
   const [enrollNow, setEnrollNow] = useState(Boolean(dependentOf));
+  const [dependants, setDependants] = useState<DependantDraft[]>([]);
+  const [covered, setCovered] = useState<number>();
+  // Dependants are only captured for a new principal; they are saved with the member in one request.
+  const capturesDependants = !dependentOf && enrollNow && principal;
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
   useEffect(() => {
@@ -133,12 +138,23 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     if (enrollNow && value("expiry_date") && value("expiry_date") < value("effective_date")) validationErrors.expiry_date = "Expiry date cannot be before the effective date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
+    if (capturesDependants && covered !== undefined && dependants.length > covered) { setError(`The premium covers ${covered} dependant${covered === 1 ? "" : "s"}, but ${dependants.length} are listed. Remove some or increase the number covered.`); return; }
     setSubmitting(true);
     try {
-      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
+      const addressPayload = { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() };
+      const groupAssignment = affiliation === "group" ? { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } : undefined;
+      // Dependants live at the principal's address and join the principal's group.
+      const household = { address: addressPayload, group_assignment: groupAssignment };
+      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: addressPayload, ...(groupAssignment ? { group_assignment: groupAssignment } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}), ...(capturesDependants && dependants.length ? { dependants: dependants.map((item) => dependantPayload(item, household)) } : {}) });
       onCreated();
     } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; const serverErrors = apiFieldErrors(apiErrorFields(cause)); if (Object.keys(serverErrors).length) setFieldErrors((current) => ({ ...current, ...serverErrors })); setError(message); }
     finally { setSubmitting(false); }
+  }
+
+  // Nothing is saved before "Save member", so closing only needs to confirm losing captured dependants.
+  function close() {
+    if (dependants.length && !window.confirm("Discard this member and the dependants you added? Nothing has been saved.")) return;
+    onClose();
   }
 
   const steps = [
@@ -148,7 +164,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     ["enrollment-details", "Enrollment details", "Package and coverage"],
   ];
 
-  return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> {dependentOf ? `Add dependant for ${dependentOf.first_name} ${dependentOf.last_name}` : "Register and enroll member"} </>} description={<> {dependentOf ? "Register and link a dependant to this principal member's package." : "Register the member, enroll them in a package, and generate their member number in one transaction."} </>} onClose={onClose} />{error && <InlineNotification kind="error" lowContrast title={dependentOf ? "Could not add dependant" : "Could not register and enroll member"} subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>
+  return <div className="member-create-panel"><RegistrationHeader eyebrow={<> Member management </>} title={<> {dependentOf ? `Add dependant for ${dependentOf.first_name} ${dependentOf.last_name}` : "Register and enroll member"} </>} description={<> {dependentOf ? "Register and link a dependant to this principal member's package." : "Register the member, enroll them in a package with their dependants, and generate member numbers in one transaction."} </>} onClose={close} />{error && <InlineNotification kind="error" lowContrast title={dependentOf ? "Could not add dependant" : "Could not register and enroll member"} subtitle={error} onClose={() => setError("")} />}<form className="member-registration-form" onSubmit={submit}>
     <aside className="member-step-rail" aria-label="Registration sections"><ol>{steps.map(([id, title, description], index) => <li key={id} className={activeSection === id ? "active" : ""}><a href={`#${id}`} onClick={() => setActiveSection(id)}><span>{index + 1}</span><div><strong>{title}</strong><small>{description}</small></div></a></li>)}</ol><div className="member-help"><b>Need help?</b><p>If you need assistance registering a member, please contact your system administrator.</p><button type="button">View help guide <span aria-hidden="true">↗</span></button></div></aside>
     <div className="member-form-sections">
     <FormSection id="personal-information" title={<> Personal information </>} icon={<User size={19} />}><div className="member-section-grid">
@@ -195,10 +211,11 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <TextInput id="registration-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={today} required />
       <TextInput id="registration-expiry-date" name="expiry_date" type="date" labelText="End date" invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={() => setFieldErrors((current) => ({ ...current, expiry_date: "" }))} />
       </div>
-      {principal && <EnrollmentPaymentFields policyID={selectedPackage} />}
+      {principal && <EnrollmentPaymentFields policyID={selectedPackage} onDependantsChange={setCovered} />}
+      {capturesDependants && <DependantsEditor idPrefix="member-registration" drafts={dependants} onDraftsChange={setDependants} relationshipTypes={relationshipTypes} covered={covered} disabled={submitting} />}
       {!principal && <><Select id="registration-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : principals.length ? "Select principal member" : "No principal member enrolled in this package"} />{principals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="registration-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       </>}
     </div></FormSection></div>
-    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && (loadingGroups || groups.length === 0)) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
+    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={close}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && (loadingGroups || groups.length === 0)) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
   </form></div>;
 }

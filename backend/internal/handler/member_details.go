@@ -1,8 +1,11 @@
 package handler
 
 import (
+	"context"
 	"net/http"
 	"strconv"
+
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 type memberAddressDetails struct {
@@ -16,9 +19,11 @@ type memberAddressDetails struct {
 	Village         *string `json:"village"`
 }
 
-func (h *Handler) updateMemberRegistrationDetails(r *http.Request, memberID int64, address *memberAddressDetails, group *memberGroupDetails, updatedBy string) error {
+// updateMemberRegistrationDetails runs on the caller's transaction so it is
+// saved or rolled back with the rest of the member update.
+func updateMemberRegistrationDetails(ctx context.Context, db repository.DBTX, memberID int64, address *memberAddressDetails, group *memberGroupDetails, updatedBy string) error {
 	if address != nil {
-		_, err := h.db.Exec(r.Context(), `UPDATE member_address SET address_type = (SELECT id FROM address_type WHERE code = $2 AND is_active = TRUE),
+		_, err := db.Exec(ctx, `UPDATE member_address SET address_type = (SELECT id FROM address_type WHERE code = $2 AND is_active = TRUE),
 			country=$3, sub_region=$4, district=$5, county=$6, subcounty=$7, parish=$8, village=$9, updated_by=$10, updated_at=CURRENT_TIMESTAMP
 			WHERE id = (SELECT id FROM member_address WHERE member_id=$1 ORDER BY is_primary DESC, effective_start_date DESC, id DESC LIMIT 1)`,
 			memberID, address.AddressTypeCode, address.Country, address.SubRegion, address.District, address.County, address.SubCounty, address.Parish, address.Village, updatedBy)
@@ -28,15 +33,15 @@ func (h *Handler) updateMemberRegistrationDetails(r *http.Request, memberID int6
 	}
 	if group != nil {
 		if group.GroupNumber == "" {
-			_, err := h.db.Exec(r.Context(), `UPDATE group_member SET is_current=FALSE, updated_by=$2, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, updatedBy)
+			_, err := db.Exec(ctx, `UPDATE group_member SET is_current=FALSE, updated_by=$2, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, updatedBy)
 			return err
 		}
-		tag, err := h.db.Exec(r.Context(), `UPDATE group_member SET group_id=(SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), updated_by=$3, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, group.GroupNumber, updatedBy)
+		tag, err := db.Exec(ctx, `UPDATE group_member SET group_id=(SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), updated_by=$3, updated_at=CURRENT_TIMESTAMP WHERE member_id=$1 AND is_current=TRUE`, memberID, group.GroupNumber, updatedBy)
 		if err != nil {
 			return err
 		}
 		if tag.RowsAffected() == 0 {
-			_, err = h.db.Exec(r.Context(), `INSERT INTO group_member (group_id, member_id, member_role, join_date, is_current, created_by) VALUES ((SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), $1, 'member', CURRENT_DATE, TRUE, $3)`, memberID, group.GroupNumber, updatedBy)
+			_, err = db.Exec(ctx, `INSERT INTO group_member (group_id, member_id, member_role, join_date, is_current, created_by) VALUES ((SELECT id FROM "group" WHERE is_current=TRUE AND group_number=$2), $1, 'member', CURRENT_DATE, TRUE, $3)`, memberID, group.GroupNumber, updatedBy)
 		}
 		return err
 	}

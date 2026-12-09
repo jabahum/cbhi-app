@@ -26,7 +26,7 @@ export function enrollmentPayment(data: FormData) {
   return { payment_status: status, total_amount_payable: total, dependants_covered: dependants, receipt_number: value("receipt"), payment_reference: value("reference"), payment_date: value("date"), payment_amount: amount, payment_method: value("method"), paid_by: value("payer") };
 }
 
-export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: string; payer?: string }) {
+export function EnrollmentPaymentFields({ policyID, payer = "", onDependantsChange }: { policyID: string; payer?: string; /** Reports the number of dependants the premium covers, or undefined while it is not a whole number. */ onDependantsChange?: (covered: number | undefined) => void }) {
   const [dependants, setDependants] = useState("0");
   const [total, setTotal] = useState("");
   const [status, setStatus] = useState("");
@@ -46,6 +46,9 @@ export function EnrollmentPaymentFields({ policyID, payer = "" }: { policyID: st
   }, [policyID]);
   const recordsPayment = status === "PAID" || status === "PARTIALLY_PAID";
   const dependantCount = Number(dependants);
+  useEffect(() => {
+    onDependantsChange?.(dependants !== "" && Number.isInteger(dependantCount) && dependantCount >= 0 ? dependantCount : undefined);
+  }, [dependants, dependantCount, onDependantsChange]);
   const dependantError = dependants !== "" && (!Number.isInteger(dependantCount) || dependantCount < 0)
     ? "Enter a non-negative whole number of dependants."
     : "";
