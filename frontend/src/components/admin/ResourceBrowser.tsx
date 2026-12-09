@@ -203,7 +203,8 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Members" && selected.length === 1 && Boolean(selectedRow?.is_principal) && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}
       {resource === "Members" && hasEnrollment && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}
-      <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button>
+      {/* Delete is disabled for now. */}
+      {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button> */}
       {resource === "Groups" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Opening member assignment transaction.", true)}>Add members</Button>}
       {resource === "Organisations" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Facility users selected.")}>Manage users</Button>}
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}

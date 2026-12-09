@@ -104,7 +104,8 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
     {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
       <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
-        <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button>
+        {/* Delete is disabled for now. */}
+        {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button> */}
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
     </div>}
