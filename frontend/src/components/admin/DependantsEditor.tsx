@@ -60,7 +60,6 @@ export function DependantsEditor({ idPrefix, existing = [], removed = [], onRemo
 
   return <div className="dependants-editor">
     <header><UserFollow size={18} /><h4>Dependants</h4><span className={overLimit ? "dependants-count over" : "dependants-count"}>{covered === undefined ? used : `${used} of ${covered} covered`}</span></header>
-    <p className="dependants-editor-help">Dependants are saved together with this member when you save the form. Cancel discards them.</p>
     {error && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not load dependants" subtitle={error} />}
     {overLimit && <InlineNotification kind="warning" lowContrast hideCloseButton title="More dependants than the premium covers" subtitle={`The premium covers ${covered} dependant${covered === 1 ? "" : "s"}. Remove ${used - covered!} or increase the number covered.`} />}
     {loading ? <p className="dependants-editor-empty">Loading dependants…</p> : existing.length + drafts.length === 0 ? <p className="dependants-editor-empty">No dependants added.</p> : <div className="dependants-table-wrap"><table>

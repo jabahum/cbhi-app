@@ -4,7 +4,7 @@
 .dependants-editor > header h4 { margin: 0; font-size: 12px; font-weight: 600; }
 .dependants-editor .dependants-count { margin-left: auto; padding: 2px 8px; border-radius: 10px; background: #ef5b09; color: #fff; font-size: 9px; white-space: nowrap; }
 .dependants-editor .dependants-count.over { background: #da1e28; }
-.dependants-editor-help, .dependants-editor-empty { margin: 6px 0 0; color: #746d67; font-size: 10px; }
+.dependants-editor-empty { margin: 6px 0 0; color: #746d67; font-size: 10px; }
 .dependants-editor .cds--inline-notification { margin: 8px 0 0; max-width: none; }
 .dependants-editor table { width: 100%; border-collapse: collapse; }
 .dependants-editor th, .dependants-editor td { padding: 6px; text-align: left; vertical-align: middle; border-top: 1px solid #eee7e1; font-size: 10px; }

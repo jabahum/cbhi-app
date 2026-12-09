@@ -17,7 +17,7 @@ test('dependants section lists saved, removed and new dependants against the cov
  assert.match(html, /AMY DOE/);
  assert.match(html, /New · saved with this member/);
  assert.match(html, /All 2 covered places are used/);
- assert.match(html, /Cancel discards them/);
+ assert.doesNotMatch(html, /Cancel discards them/);
  // The add-dependant inputs must never be submitted as the member's own fields.
  assert.doesNotMatch(html, /name="first_name"/);
 });

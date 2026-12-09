@@ -132,4 +132,22 @@ func TestRegisterMemberWithDependantsIsAllOrNothing(t *testing.T) {
 	if _, err := repo.RegisterDependants(ctx, 999999, []model.MemberRegistration{dependant("ORPHAN", nil)}); !errors.Is(err, repository.ErrDependantsNeedPrincipal) {
 		t.Fatalf("an unknown principal should be rejected, got %v", err)
 	}
+
+	// The covered number can change, but three dependants no longer fit in two places.
+	policyMembers := repository.NewPolicyMemberRepository(tx)
+	if err := policyMembers.SetDependantsCovered(ctx, principalEnrollment, 2, "clerk"); err != nil {
+		t.Fatal(err)
+	}
+	if err := policyMembers.EnsureDependantsFitCover(ctx, principalEnrollment); !errors.Is(err, repository.ErrDependantLimitReached) {
+		t.Fatalf("three dependants in two places should be rejected, got %v", err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE policy_member SET status = 'inactive' WHERE member_id = $1`, added[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if err := policyMembers.EnsureDependantsFitCover(ctx, principalEnrollment); err != nil {
+		t.Fatalf("two dependants fit two places: %v", err)
+	}
+	if err := policyMembers.SetDependantsCovered(ctx, principalEnrollment, -1, "clerk"); !errors.Is(err, model.ErrInvalidCoveredDependants) {
+		t.Fatalf("a negative number should be rejected, got %v", err)
+	}
 }

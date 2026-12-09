@@ -109,6 +109,8 @@ type updateMemberRequest struct {
 type memberEnrollmentRequest struct {
 	ID int64 `json:"id"`
 	enrollPolicyMemberRequest
+	// DependantsCovered changes how many dependants an existing principal enrollment covers.
+	DependantsCovered *int `json:"dependants_covered"`
 }
 
 // memberDependantChanges adds new dependants and ends the enrollments listed
@@ -239,6 +241,16 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		if saved.IsPrincipal {
 			principalID = saved.ID
 		}
+		if covered := request.PolicyEnrollment.DependantsCovered; covered != nil && enrollment.ID > 0 {
+			if !saved.IsPrincipal {
+				writeJSON(w, http.StatusBadRequest, map[string]string{"error": "only a principal member's enrollment covers dependants; no changes were saved"})
+				return
+			}
+			if err := policyMembers.SetDependantsCovered(ctx, saved.ID, *covered, updatedBy); err != nil {
+				fail("update covered dependants", err)
+				return
+			}
+		}
 	}
 
 	if len(addDependants) > 0 || len(removeDependants) > 0 {
@@ -278,6 +290,14 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 				fail("add dependants", err)
 				return
 			}
+		}
+	}
+
+	// Checked last so lowering the number and removing dependants can happen in one save.
+	if principalID > 0 && request.PolicyEnrollment != nil && request.PolicyEnrollment.DependantsCovered != nil {
+		if err := policyMembers.EnsureDependantsFitCover(ctx, principalID); err != nil {
+			fail("check covered dependants", err)
+			return
 		}
 	}
 
