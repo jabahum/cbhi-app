@@ -3,11 +3,11 @@ import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
-import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
+import { DEFAULT_TABLE_PAGE_SIZE, PageHeading, TablePagination, TableSearch, useDebouncedValue } from "../components/layout/ListPage";
 import { AppLayout } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
@@ -17,7 +17,7 @@ import {
 import type { AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
 import { ResourceBrowser } from "../components/admin/ResourceBrowser";
-import { listUsers } from "../api/users";
+import { listUserPage } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
 import { AuditLogs } from "../components/admin/AuditLogs";
@@ -103,6 +103,10 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [selected, setSelected] = useState<number[]>([]);
   const [sectionQuery, setSectionQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersPageSize, setUsersPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const usersSearch = useDebouncedValue(sectionQuery.trim());
   const [notice, setNotice] = useState("");
   const [creatingUser, setCreatingUser] = useState(false);
   const [editingUser, setEditingUser] = useState(false);
@@ -147,8 +151,11 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   function loadUsers() {
     if (!canViewUsers) return;
     setLoadingUsers(true);
-    listUsers()
-      .then((records) => setUsers(records.map((user) => {
+    listUserPage({ page: usersPage, page_size: usersPageSize, q: usersSearch, status: statusFilter })
+      .then((result) => {
+        if (!result.items.length && usersPage > 1) { setUsersPage(1); return; }
+        setUsersTotal(result.total);
+        setUsers(result.items.map((user) => {
         const name = [user.first_name, user.middle_name, user.last_name].filter(Boolean).join(" ") || user.username;
         const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
         return {
@@ -173,24 +180,23 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           rawStatus: user.status,
           isActive: user.is_active,
         };
-      })))
+      }));
+      })
       .catch((cause: Error) => setUsersError(cause.message))
       .finally(() => setLoadingUsers(false));
   }
 
+  // Users are paged, searched and filtered on the server.
+  useEffect(() => { setUsersPage(1); }, [usersSearch, statusFilter]);
   useEffect(() => {
     if (canViewUsers) loadUsers();
     else { setUsers([]); setSelected([]); setCreatingUser(false); setEditingUser(false); setLoadingUsers(false); }
-  }, [canViewUsers]);
-
-  const visibleUsers = useMemo(() => users.filter((user) => {
-    const haystack = `${user.name} ${user.username} ${user.email} ${user.role}`.toLowerCase();
-    return haystack.includes(sectionQuery.toLowerCase()) && (statusFilter === "all" || user.status.toLowerCase() === statusFilter);
-  }), [users, sectionQuery, statusFilter]);
+  }, [canViewUsers, usersPage, usersPageSize, usersSearch, statusFilter]);
 
   const selectedUsers = users.filter((user) => selected.includes(user.id));
   const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
-  const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
+  const pageUsers = users;
+  const usersPager = <TablePagination page={usersPage} pageSize={usersPageSize} totalItems={usersTotal} onChange={(next, size) => { setUsersPage(next); setUsersPageSize(size); }} />;
   const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
 
   async function deleteSelectedUsers() {
@@ -302,7 +308,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
                 </tr>)}</tbody>
               </table>
               {loadingUsers && <div className="empty-table">Loading users from the database…</div>}
-              {!loadingUsers && visibleUsers.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
+              {!loadingUsers && users.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
             </div>
 
             <div className="table-pager">{usersPager}</div>

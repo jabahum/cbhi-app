@@ -66,7 +66,8 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	users, err := h.userLister.List(r.Context(), principal.UserID)
+	query := listQuery(r)
+	users, total, err := h.userLister.List(r.Context(), principal.UserID, query)
 	if err != nil {
 		slog.Error("list users", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
@@ -84,7 +85,7 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 			users[index].Roles = []string{}
 		}
 	}
-	writeJSON(w, http.StatusOK, users)
+	writePage(w, users, total, query)
 }
 
 func (h *Handler) ListRoles(w http.ResponseWriter, r *http.Request) {

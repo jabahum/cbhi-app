@@ -181,9 +181,12 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 	return user, nil
 }
 
-func (r *UserRepository) List(ctx context.Context, userID int64) ([]model.User, error) {
+// List returns one page of the users in the admin's units, by username, and how many match.
+// Search matches username, name, email or phone number. Status "active" means enabled with
+// status active, as sign-in requires; any other status means every other user.
+func (r *UserRepository) List(ctx context.Context, userID int64, page model.ListQuery) ([]model.User, int64, error) {
 	query := AssignedOrganisationHierarchy + `
- SELECT ` + userAccountColumns + `, scoped.organisation_unit_id, scoped.org_unit_name
+ SELECT ` + userAccountColumns + `, scoped.organisation_unit_id, scoped.org_unit_name` + pageColumns + `
  FROM "user"
  JOIN LATERAL (
   SELECT membership.organisation_unit_id, unit.org_unit_name
@@ -197,26 +200,29 @@ func (r *UserRepository) List(ctx context.Context, userID int64) ([]model.User, 
   LIMIT 1
  ) scoped ON TRUE
  WHERE "user".is_current=TRUE
- ORDER BY username`
+  AND ($2 = '' OR CONCAT_WS(' ', username, first_name, middle_name, last_name, email, phone_number) ILIKE '%' || $2 || '%')
+  AND ($3 = '' OR (is_active AND LOWER(status) = 'active') = (LOWER($3) = 'active'))
+ ORDER BY username LIMIT $4 OFFSET $5`
 
-	rows, err := r.db.Query(ctx, query, userID)
+	rows, err := r.db.Query(ctx, query, userID, page.Search, page.Status, page.PageSize, page.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("list users: %w", err)
+		return nil, 0, fmt.Errorf("list users: %w", err)
 	}
 	defer rows.Close()
 
 	users := make([]model.User, 0)
+	var total int64
 	for rows.Next() {
-		user, err := scanUser(rows)
+		user, err := scanUser(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan user: %w", err)
+			return nil, 0, fmt.Errorf("scan user: %w", err)
 		}
 		users = append(users, *user)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate users: %w", err)
+		return nil, 0, fmt.Errorf("iterate users: %w", err)
 	}
-	return users, nil
+	return users, total, nil
 }
 
 // Update changes account and profile fields. Password hashes and creation audit

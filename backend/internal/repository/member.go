@@ -31,10 +31,13 @@ type MemberRepository struct {
 }
 
 type MemberSearchFilters struct {
+	model.ListQuery
 	UserID      int64
 	Name        *string
 	PhoneNumber *string
 	NIN         *string
+	// Number matches one member number exactly.
+	Number string
 }
 
 func NewMemberRepository(db DBTX) *MemberRepository {
@@ -42,7 +45,8 @@ func NewMemberRepository(db DBTX) *MemberRepository {
 }
 
 func (r *MemberRepository) List(ctx context.Context) ([]model.Member, error) {
-	return r.Search(ctx, MemberSearchFilters{})
+	members, _, err := r.Search(ctx, MemberSearchFilters{ListQuery: model.ListQuery{Page: 1, PageSize: 100}})
+	return members, err
 }
 
 func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID int64) ([]model.Member, error) {
@@ -86,10 +90,15 @@ func (r *MemberRepository) ListDependants(ctx context.Context, principalMemberID
 	return dependants, nil
 }
 
-func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, error) {
+// Search returns one page of the members the user can see, newest first, and how many match.
+// Search matches name, member number, phone numbers or NIN; Status matches exactly.
+func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, int64, error) {
 	name := normalizeSearchFilter(filters.Name)
 	phoneNumber := normalizeSearchFilter(filters.PhoneNumber)
 	nin := normalizeSearchFilter(filters.NIN)
+	if filters.PageSize <= 0 {
+		filters.Page, filters.PageSize = 1, 25
+	}
 	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`
 		SELECT `+memberColumns+`,
 			COALESCE((SELECT g.group_name FROM group_member gm JOIN "group" g ON g.id=gm.group_id WHERE gm.member_id=member.id AND gm.is_current=TRUE AND g.is_current=TRUE ORDER BY gm.id DESC LIMIT 1), ''),
@@ -98,7 +107,7 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 				JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
 				JOIN scheme s ON s.id=p.scheme_id AND s.is_current=TRUE
 				WHERE pm.member_id=member.id AND pm.is_current=TRUE
-					AND pm.is_principal=TRUE AND LOWER(pm.status)='active') AS is_principal
+					AND pm.is_principal=TRUE AND LOWER(pm.status)='active') AS is_principal`+pageColumns+`
         FROM member
         `+memberAffiliation+`
 		WHERE member.is_current = TRUE
@@ -106,24 +115,31 @@ func (r *MemberRepository) Search(ctx context.Context, filters MemberSearchFilte
 			AND ($3::text IS NULL OR primary_phone_number ILIKE '%' || $3 || '%'
 				OR alternate_phone_number ILIKE '%' || $3 || '%')
 			AND ($4::text IS NULL OR national_id_number ILIKE '%' || $4 || '%')
-		ORDER BY created_at DESC NULLS LAST, id DESC`, filters.UserID, name, phoneNumber, nin)
+			AND ($5 = '' OR CONCAT_WS(' ', first_name, last_name) ILIKE '%' || $5 || '%'
+				OR member.number ILIKE '%' || $5 || '%' OR primary_phone_number ILIKE '%' || $5 || '%'
+				OR alternate_phone_number ILIKE '%' || $5 || '%' OR national_id_number ILIKE '%' || $5 || '%')
+			AND ($6 = '' OR LOWER(member.status) = LOWER($6))
+			AND ($7 = '' OR member.number = $7)
+		ORDER BY created_at DESC NULLS LAST, id DESC LIMIT $8 OFFSET $9`, filters.UserID, name, phoneNumber, nin,
+		filters.Search, filters.Status, strings.TrimSpace(filters.Number), filters.PageSize, filters.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("search members: %w", err)
+		return nil, 0, fmt.Errorf("search members: %w", err)
 	}
 	defer rows.Close()
 
 	members := make([]model.Member, 0)
+	var total int64
 	for rows.Next() {
-		member, err := scanMemberWithRegistration(rows)
+		member, err := scanMemberWithRegistration(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan member: %w", err)
+			return nil, 0, fmt.Errorf("scan member: %w", err)
 		}
 		members = append(members, *member)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate members: %w", err)
+		return nil, 0, fmt.Errorf("iterate members: %w", err)
 	}
-	return members, nil
+	return members, total, nil
 }
 
 func (r *MemberRepository) FindByID(ctx context.Context, id int64) (*model.Member, error) {

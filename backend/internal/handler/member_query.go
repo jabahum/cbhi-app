@@ -18,18 +18,21 @@ func (h *Handler) ListMembers(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query()
-	members, err := h.members.Search(r.Context(), service.MemberSearchFilters{
+	page := listQuery(r)
+	members, total, err := h.members.Search(r.Context(), service.MemberSearchFilters{
+		ListQuery:   page,
 		UserID:      principal.UserID,
 		Name:        queryValue(query.Get("name")),
 		PhoneNumber: queryValue(query.Get("phone_number")),
 		NIN:         queryValue(query.Get("nin")),
+		Number:      query.Get("number"),
 	})
 	if err != nil {
 		slog.Error("list members", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list members"})
 		return
 	}
-	writeJSON(w, http.StatusOK, members)
+	writePage(w, members, total, page)
 }
 
 func queryValue(value string) *string {

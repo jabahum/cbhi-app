@@ -3,7 +3,7 @@ import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
-import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
+import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, findMemberByNumber, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
 type Tab = "Overview" | "Coverage & eligibility" | "Utilization" | "Dependants";
 
@@ -46,9 +46,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
 
   function load() {
     setLoading(true); setError("");
-    Promise.all([listMembers(), getMemberEligibility(memberNumber)])
-      .then(async ([members, cover]) => {
-        const record = members.find((item) => item.number === memberNumber);
+    Promise.all([findMemberByNumber(memberNumber), getMemberEligibility(memberNumber)])
+      .then(async ([record, cover]) => {
         if (!record) throw new Error("Member record was not found.");
         setMember(record); setEligibility(cover); setEncounterStartedToday(cover.has_encounter_today);
         void loadEncounter();

@@ -122,8 +122,8 @@ type schemeListStub struct {
 	err            error
 }
 
-func (s *schemeListStub) ListPage(_ context.Context, userID int64, page, pageSize int) ([]model.Scheme, int64, error) {
-	s.userID, s.page, s.pageSize = userID, page, pageSize
+func (s *schemeListStub) ListPage(_ context.Context, userID int64, query model.ListQuery) ([]model.Scheme, int64, error) {
+	s.userID, s.page, s.pageSize = userID, query.Page, query.PageSize
 	return []model.Scheme{}, 0, s.err
 }
 func TestListSchemesUserScope(t *testing.T) {

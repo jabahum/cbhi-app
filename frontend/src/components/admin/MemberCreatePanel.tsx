@@ -1,10 +1,11 @@
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
+import { SearchPicker } from "../layout/ListPage";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { ArrowRight, Location as LocationIcon, Phone, Security, User } from "@carbon/icons-react";
 import { listLocations } from "../../api/locations";
-import { getMemberRegistrationDetails, listGroups, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, registerMember } from "../../api/resources";
+import { getMemberRegistrationDetails, groupLabel, searchActiveGroups, listMemberPolicyEnrollments, listEnrollmentPolicies, listPolicyPrincipals, listRelationshipTypes, registerMember } from "../../api/resources";
 import type { GroupRecord, MemberRecord, PolicyRecord, PrincipalPolicyMember, RelationshipTypeRecord } from "../../api/resources";
 import type { Location } from "../../types/api";
 import { apiErrorFields } from "../../api/client";
@@ -18,11 +19,10 @@ const today = new Date().toISOString().slice(0, 10);
 
 export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }: { createdBy: string; onClose: () => void; onCreated: () => void; dependentOf?: MemberRecord }) {
   const [locations, setLocations] = useState<Location[]>([]);
-  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [group, setGroup] = useState<GroupRecord | null>(null);
   const [packages, setPackages] = useState<PolicyRecord[]>([]);
   const [relationshipTypes, setRelationshipTypes] = useState<RelationshipTypeRecord[]>([]);
   const [principals, setPrincipals] = useState<PrincipalPolicyMember[]>([]);
-  const [loadingGroups, setLoadingGroups] = useState(true);
   const [loadingLocations, setLoadingLocations] = useState(true);
   const [address, setAddress] = useState(emptyAddress);
   const [addressType, setAddressType] = useState("RESIDENTIAL");
@@ -45,7 +45,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
   useEffect(() => {
-    listGroups().then((items) => setGroups(items.filter((group) => group.is_current && group.status.toLowerCase() === "active"))).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingGroups(false));
     listLocations().then(setLocations).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingLocations(false));
     listEnrollmentPolicies().then((items) => setPackages(items.filter((item) => item.status.toLowerCase() === "active"))).catch((cause: Error) => setError(cause.message));
     listRelationshipTypes().then(setRelationshipTypes).catch((cause: Error) => setError(cause.message));
@@ -120,6 +119,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     const ninError = validateNationalID(nin, nationality);
     if (ninError) validationErrors.national_id_number = ninError;
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
+    if (affiliation === "group" && !group) { setError("Select a group."); return; }
     if (enrollNow && value("expiry_date") && value("expiry_date") < value("effective_date")) validationErrors.expiry_date = "Expiry date cannot be before the effective date.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
@@ -146,7 +146,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       <RadioButton id={`${controlPrefix}-affiliation-group`} labelText="Group" value="group" />
       <RadioButton id={`${controlPrefix}-affiliation-household`} labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <Select className="member-group-selection" id="member-group" name="group_number" labelText="Group" disabled={loadingGroups} required><SelectItem value="" text={loadingGroups ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
+    {affiliation === "group" && <div className="member-group-selection"><SearchPicker<GroupRecord> id="member-group" name="group_number" value={(item) => item.group_number} label="Group" placeholder="Search active groups by name or number" search={searchActiveGroups} itemToString={groupLabel} selected={group} onSelect={setGroup} /></div>}
     <NationalitySelect id="member-nationality" value={nationality} onChange={(next) => { setNationality(next); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} />
     <TextInput id="member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); setFieldErrors((current) => ({ ...current, national_id_number: "" })); }} onBlur={() => { const message = validateNationalID(nationalID, nationality); if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="member-first-name" name="first_name" labelText="First name" required />
@@ -189,6 +189,6 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
       {!principal && <><Select id="registration-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : principals.length ? "Select principal member" : "No principal member enrolled in this package"} />{principals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="registration-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       </>}
     </div></FormSection></div>
-    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && (loadingGroups || groups.length === 0)) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
+    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && !group) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
   </form></div>;
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Button, FilterableMultiSelect, InlineLoading, InlineNotification, Select, SelectItem, Tag, TextArea, TextInput } from "@carbon/react";
 import { Add, Edit, Gift, TrashCan } from "@carbon/icons-react";
-import { listOrganisationServices, listPolicies, listSchemeServices, registerPolicy, type PolicyRecord, type ServiceOption } from "../../api/resources";
+import { listOrganisationServices, listSchemePolicies, listSchemeServices, registerPolicy, type PolicyRecord, type ServiceOption } from "../../api/resources";
 import { deleteRecord } from "../../api/delete";
 import { FormSection } from "../layout/Registration";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
@@ -180,8 +180,8 @@ export function SchemePackagesManager({ schemeID, organisationUnitID, drafts, on
     if (isNew) return;
     let cancelled = false;
     setLoading(true); setError("");
-    listPolicies().then((items) => {
-      if (!cancelled) setPackages(items.filter((item) => item.scheme_id === schemeID).sort((a, b) => a.name.localeCompare(b.name)));
+    listSchemePolicies(schemeID).then((items) => {
+      if (!cancelled) setPackages([...items].sort((a, b) => a.name.localeCompare(b.name)));
     }).catch((cause: Error) => { if (!cancelled) setError(cause.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
