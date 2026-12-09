@@ -52,7 +52,7 @@ export function AuditLogs({ searchQuery, onSearchChange }: { searchQuery: string
       <TextInput id="audit-to" labelText="To" hideLabel type="date" size="md" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
     </div></PageHeading>
     {error && <><InlineNotification kind="error" title="Could not load the audit log" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
-    <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Organisation unit</th></tr></thead><tbody>
+    <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Record</th><th>Facility</th></tr></thead><tbody>
       {entries.map((entry) => <tr key={entry.id} className={selected?.id === entry.id ? "selected" : ""} onClick={() => setSelected(entry)}>
         <td>{new Date(entry.occurred_at).toLocaleString()}</td><td>{entry.actor}</td><td>{operations[entry.operation]} {(auditTables[entry.table_name] ?? entry.table_name).toLowerCase()}</td><td>{entry.record_id ?? "—"}</td><td>{entry.organisation_unit_name || (entry.organisation_unit_id ? `#${entry.organisation_unit_id}` : "National")}</td>
       </tr>)}
@@ -61,7 +61,7 @@ export function AuditLogs({ searchQuery, onSearchChange }: { searchQuery: string
       {!loading && !error && !entries.length && <div className="resource-empty"><Edit size={28} /><p>No changes match these filters.</p></div>}
     </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
       <header><h2>{operations[selected.operation]} {(auditTables[selected.table_name] ?? selected.table_name).toLowerCase()}</h2><button aria-label="Close details" onClick={() => setSelected(null)}>×</button></header>
-      <dl>{[["When", new Date(selected.occurred_at).toLocaleString()], ["Who", selected.actor], ["Record", String(selected.record_id ?? "—")], ["Organisation unit", selected.organisation_unit_name || "National"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+      <dl>{[["When", new Date(selected.occurred_at).toLocaleString()], ["Who", selected.actor], ["Record", String(selected.record_id ?? "—")], ["Facility", selected.organisation_unit_name || "National"]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       <table className="audit-changes"><thead><tr><th>Field</th><th>Before</th><th>After</th></tr></thead><tbody>
         {fields.map((field) => <tr key={field.key}><td>{field.key}</td><td>{field.before}</td><td>{field.after}</td></tr>)}
       </tbody></table>
