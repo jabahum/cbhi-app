@@ -27,6 +27,9 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [address, setAddress] = useState(emptyAddress);
   const [addressType, setAddressType] = useState("RESIDENTIAL");
   const [loadedResidenceFor, setLoadedResidenceFor] = useState<number>();
+  // The principal member's address, offered to a dependant as their own.
+  const [principalResidence, setPrincipalResidence] = useState<{ address: Record<Level, string>; type: string } | null>(null);
+  const [sameAsPrincipal, setSameAsPrincipal] = useState(true);
   const principalID = dependentOf?.id;
   const loadingResidence = principalID !== undefined && loadedResidenceFor !== principalID;
   const [submitting, setSubmitting] = useState(false);
@@ -67,12 +70,14 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     let cancelled = false;
     setAddress(emptyAddress());
     setAddressType("RESIDENTIAL");
+    setPrincipalResidence(null);
+    setSameAsPrincipal(true);
     getMemberRegistrationDetails(principalID).then(({ address: residence, group_assignment: principalGroup }) => {
       if (cancelled) return;
       // A dependant joins the principal member's group.
       if (principalGroup?.group_number) { setAffiliation("group"); setGroupNumber(principalGroup.group_number); }
-      if (!residence) return;
-      setAddress({
+      if (!residence) { setSameAsPrincipal(false); return; }
+      const principalAddress = {
         country: residence.country || "Uganda",
         sub_region: residence.sub_region ?? "",
         district: residence.district ?? "",
@@ -80,12 +85,13 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
         subcounty: residence.subcounty ?? "",
         parish: residence.parish ?? "",
         village: residence.village ?? "",
-      });
-      if (["RESIDENTIAL", "WORK", "POSTAL"].includes(residence.address_type_code)) {
-        setAddressType(residence.address_type_code);
-      }
+      };
+      const type = ["RESIDENTIAL", "WORK", "POSTAL"].includes(residence.address_type_code) ? residence.address_type_code : "RESIDENTIAL";
+      setPrincipalResidence({ address: principalAddress, type });
+      setAddress(principalAddress);
+      setAddressType(type);
     }).catch(() => {
-      if (!cancelled) setError("Could not load the principal member's residence. You can enter it manually.");
+      if (!cancelled) { setSameAsPrincipal(false); setError("Could not load the principal member's residence. You can enter it manually."); }
     }).finally(() => {
       if (!cancelled) setLoadedResidenceFor(principalID);
     });
@@ -106,6 +112,12 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     return [...options].sort();
   }
   function updateAddress(level: Level, value: string) { const position = levels.indexOf(level); setAddress((current) => ({ ...current, ...Object.fromEntries(levels.slice(position + 1).map((child) => [child, ""])), [level]: value })); }
+  const usePrincipalAddress = Boolean(dependentOf && principalResidence && sameAsPrincipal);
+  function chooseSameAsPrincipal(same: boolean) {
+    setSameAsPrincipal(same);
+    if (same && principalResidence) { setAddress(principalResidence.address); setAddressType(principalResidence.type); }
+    else { setAddress(emptyAddress()); setAddressType("RESIDENTIAL"); }
+  }
   function choosePackage(id: string) {
     setSelectedPackage(id); setSelectedPrincipal(""); setPrincipals([]);
     if (!id) return;
@@ -129,7 +141,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     if (Object.keys(validationErrors).length > 0) return;
     setSubmitting(true);
     try {
-      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
+      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: addressType, is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
       onCreated();
     } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; const serverErrors = apiFieldErrors(apiErrorFields(cause)); if (Object.keys(serverErrors).length) setFieldErrors((current) => ({ ...current, ...serverErrors })); setError(message); }
     finally { setSubmitting(false); }
@@ -175,9 +187,9 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     <TextInput id="member-phone" name="primary_phone_number" type="tel" labelText="Primary phone number" placeholder="07XX XXX XXX" invalid={Boolean(fieldErrors.primary_phone_number)} invalidText={fieldErrors.primary_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, primary_phone_number: "" }))} onBlur={contactBlurHandler("primary_phone_number", "phone", setFieldErrors)} />
     <TextInput id="member-alt-phone" name="alternate_phone_number" type="tel" labelText="Alternate phone number" invalid={Boolean(fieldErrors.alternate_phone_number)} invalidText={fieldErrors.alternate_phone_number} onChange={() => setFieldErrors((current) => ({ ...current, alternate_phone_number: "" }))} onBlur={contactBlurHandler("alternate_phone_number", "phone", setFieldErrors)} />
     <TextInput id="member-email" name="email" type="email" labelText="Email address" maxLength={254} invalid={Boolean(fieldErrors.email)} invalidText={fieldErrors.email} onChange={() => setFieldErrors((current) => ({ ...current, email: "" }))} onBlur={contactBlurHandler("email", "email", setFieldErrors)} />
-    <Select id="member-address-type" name="address_type_code" labelText="Address type" value={addressType} onChange={(event) => setAddressType(event.target.value)} disabled={loadingResidence} required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
+    <Select id="member-address-type" name="address_type_code" labelText="Address type" value={addressType} onChange={(event) => setAddressType(event.target.value)} disabled={loadingResidence || usePrincipalAddress} required><SelectItem value="RESIDENTIAL" text="Residential" /><SelectItem value="WORK" text="Work" /><SelectItem value="POSTAL" text="Postal" /></Select>
     </div></FormSection>
-    <section className="member-form-section" id="location-details"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>{address.country}</small></div></header><div className="member-section-grid">{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const parentLevel = levels[index]; return <Select key={level} id={`member-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || loadingResidence || (!address[parentLevel] && !address[level])} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingResidence ? "Loading principal residence…" : loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>
+    <section className="member-form-section" id="location-details"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>{address.country}</small></div></header><div className="member-section-grid">{dependentOf && principalResidence && <Checkbox className="member-same-address" id={`${controlPrefix}-same-address`} labelText="Same address as the principal member" checked={sameAsPrincipal} onChange={(_, data) => chooseSameAsPrincipal(data.checked)} />}{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); const parentLevel = levels[index]; return <Select key={level} id={`member-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || loadingResidence || usePrincipalAddress || (!address[parentLevel] && !address[level])} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingResidence ? "Loading principal residence…" : loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</div></section>
     <FormSection id="enrollment-details" title="Package enrollment" icon={<Security size={19} />}><div className="member-section-grid">
       {!dependentOf && <div className="member-enrollment-options">
         <Checkbox id="register-with-enrollment" labelText="Enroll on package" checked={enrollNow} onChange={(_, data) => setEnrollNow(data.checked)} />
