@@ -137,7 +137,7 @@ test('administrative costs are reachable from the application navigation', () =>
  const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'clerk',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
  assert.match(html,/Scheme Monthly Report/);
  assert.match(html,/Financial ledger/);
- assert.match(html,/Select all/);
+ assert.ok(!html.includes('Select all'));
  assert.match(html,/Generate Report/);
  assert.ok(!html.includes('name="month"'));
 });
