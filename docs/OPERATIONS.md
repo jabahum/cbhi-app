@@ -41,7 +41,7 @@ make init
 
 Edit `.env`. `make init` keeps an existing file and creates a new one with private
 permissions. The development file contains `POSTGRES_USER`, `POSTGRES_PASSWORD`,
-`POSTGRES_DB`, `JWT_SECRET`, `ACCESS_TOKEN_TTL`, `NATIONALITIES`, `BACKEND_PORT`, and `FRONTEND_PORT`.
+`POSTGRES_DB`, `JWT_SECRET`, `ACCESS_TOKEN_TTL`, `SESSION_MAX_AGE`, `NATIONALITIES`, `BACKEND_PORT`, and `FRONTEND_PORT`.
 Keep real credentials in ignored env files, never in example files or commits.
 
 Choose one database setup:
@@ -335,6 +335,7 @@ Edit `.env.production` with:
 | `CBHI_DATABASE_PASSWORD` | Different random hex password for the non-superuser API role `cbhi`. |
 | `JWT_SECRET` | A unique random secret of at least 32 characters. Generate with `openssl rand -hex 32`. |
 | `ACCESS_TOKEN_TTL` | Positive duration; default is `15m`. This is the idle timeout: the frontend renews the token through `POST /api/v1/auth/refresh` while the user is active, so users are signed out only after this long without activity. |
+| `SESSION_MAX_AGE` | Duration no shorter than `ACCESS_TOKEN_TTL`; default is `12h`. Each sign-in is a session in `user_session`; after this long the user must sign in again, however active they are. |
 | `NATIONALITIES` | Optional comma-separated member Nationality options; default is the East African Community states (`UGANDA,KENYA,TANZANIA,RWANDA,BURUNDI,SOUTH SUDAN,DEMOCRATIC REPUBLIC OF THE CONGO,SOMALIA`). Names are upper-cased; the API refuses to start if the list is empty, has blank or duplicate entries, uses characters other than letters, spaces, `.`, `'` or `-`, or omits `UGANDA`. Restart the backend after changing it. |
 | `FRONTEND_PORT` | HTTP port published on all IPv4 interfaces; default is `3000`. |
 | `RATE_LIMIT_ENABLED` | Optional; default `true`. Set `false` to disable all API rate limiting. |

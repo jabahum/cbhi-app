@@ -1,4 +1,4 @@
-import { getJSON } from "./client";
+import { clearAuthSession, getJSON } from "./client";
 
 export type AuthUser = {
   user_id: number;
@@ -34,4 +34,12 @@ export function changePassword(currentPassword: string, newPassword: string) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ current_password: currentPassword, new_password: newPassword }),
   });
+}
+
+// Ends the session on the server as well. keepalive lets the request finish while the page navigates away.
+export async function logout() {
+  const token = localStorage.getItem("cbhi_access_token") ?? sessionStorage.getItem("cbhi_access_token");
+  clearAuthSession();
+  if (!token) return;
+  await fetch("/api/v1/auth/logout", { method: "POST", keepalive: true, headers: { Authorization: `Bearer ${token}` } }).catch(() => undefined);
 }

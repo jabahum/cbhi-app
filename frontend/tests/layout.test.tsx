@@ -10,6 +10,7 @@ import './permissions.test';
 import './validation.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { logout } from "../src/api/auth";
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/reports/DashboardPage';
@@ -275,4 +276,23 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.doesNotMatch(card, /Number of dependants/);
  assert.match(card, /New package/);
  assert.match(card, /Add to scheme/);
+});
+
+test("logging out clears the stored session and ends it on the server", async () => {
+  const sent: { path: string; auth: string | null }[] = [];
+  const store = new Map([["cbhi_access_token", "tok"], ["cbhi_user", "{}"]]);
+  const storage = { getItem: (name: string) => store.get(name) ?? null, removeItem: (name: string) => { store.delete(name); } };
+  const saved = { fetch: globalThis.fetch, localStorage: (globalThis as Record<string, unknown>).localStorage, sessionStorage: (globalThis as Record<string, unknown>).sessionStorage };
+  Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    sent.push({ path, auth: new Headers(init?.headers).get("Authorization") });
+    throw new Error("offline");
+  }) as typeof fetch;
+  try {
+    await logout();
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+  assert.deepEqual(sent, [{ path: "/api/v1/auth/logout", auth: "Bearer tok" }]);
+  assert.equal(store.size, 0, "a network failure must not keep the user signed in locally");
 });

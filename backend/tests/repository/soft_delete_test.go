@@ -6,8 +6,10 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
@@ -152,5 +154,106 @@ func TestSoftDeletePostgres(t *testing.T) {
 	schemes, total, err := repository.NewSchemeRepository(tx).ListPage(ctx, 7, 1, 25)
 	if err != nil || total != 0 || len(schemes) != 0 {
 		t.Fatalf("scheme list: %d %v %v", total, schemes, err)
+	}
+}
+
+// Sessions end on logout, password change, admin revocation and deactivation.
+func TestSessionsCanBeRevoked(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL to run PostgreSQL fixtures")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	var userID int64
+	var userUUID pgtype.UUID
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,is_active,created_by) VALUES('session-user','x','session-user@example.com','active',TRUE,'test') RETURNING id, uuid`).Scan(&userID, &userUUID); err != nil {
+		t.Fatal(err)
+	}
+	repo := repository.NewAuthRepository(tx)
+	active := func(session string) bool {
+		t.Helper()
+		ok, err := repo.IsActiveSession(ctx, userID, session)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+	newSession := func(expires time.Time) string {
+		t.Helper()
+		id, err := repo.CreateSession(ctx, userID, expires)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	later := time.Now().Add(time.Hour)
+	first, second, third := newSession(later), newSession(later), newSession(later)
+	expired := newSession(time.Now().Add(-time.Minute))
+	if !active(first) || active(expired) || active("") || active("00000000-0000-0000-0000-000000000000") {
+		t.Fatal("only unexpired sessions are active")
+	}
+	if _, ok, err := repo.SessionExpiry(ctx, userID, expired); err != nil || ok {
+		t.Fatalf("expired session expiry ok = %v, %v", ok, err)
+	}
+
+	// Logout ends one session.
+	if n, err := repo.RevokeSessions(ctx, userID, first, false, userID, "logout"); err != nil || n != 1 {
+		t.Fatalf("logout revoked %d, %v", n, err)
+	}
+	if active(first) || !active(second) || !active(third) {
+		t.Fatal("logout must end only its own session")
+	}
+	// A password change ends every other session.
+	if n, err := repo.RevokeSessions(ctx, userID, second, true, userID, "password_changed"); err != nil || n != 1 {
+		t.Fatalf("password change revoked %d, %v", n, err)
+	}
+	if !active(second) || active(third) {
+		t.Fatal("password change must keep only the current session")
+	}
+	// An administrator ends all of them.
+	if n, err := repo.RevokeUserSessions(ctx, userUUID, userID, "revoked_by_admin"); err != nil || n != 1 {
+		t.Fatalf("admin revoked %d, %v", n, err)
+	}
+	if active(second) {
+		t.Fatal("admin revocation must end every session")
+	}
+	var reason string
+	if err := tx.QueryRow(ctx, `SELECT revoke_reason FROM user_session WHERE id::text = $1`, second).Scan(&reason); err != nil || reason != "revoked_by_admin" {
+		t.Fatalf("reason = %q, %v", reason, err)
+	}
+	// A deactivated account has no active session.
+	fourth := newSession(later)
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET is_active = FALSE WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if active(fourth) {
+		t.Fatal("a deactivated account must not keep a session")
+	}
+	// Reactivating the account does not bring the session back.
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET is_active = TRUE WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if active(fourth) {
+		t.Fatal("a session ended by deactivation must stay ended")
+	}
+	if err := tx.QueryRow(ctx, `SELECT revoke_reason FROM user_session WHERE id::text = $1`, fourth).Scan(&reason); err != nil || reason != "account_deactivated" {
+		t.Fatalf("reason = %q, %v", reason, err)
+	}
+	// Other updates leave sessions alone.
+	fifth := newSession(later)
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET phone_number = '+256700000001' WHERE id = $1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if !active(fifth) {
+		t.Fatal("a profile update must not end sessions")
 	}
 }

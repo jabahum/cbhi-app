@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -20,7 +22,10 @@ type accountCheckerStub struct {
 	rolesErr  error
 }
 
-func (s accountCheckerStub) IsActiveAccount(context.Context, int64) (bool, error) {
+func (s accountCheckerStub) IsActiveSession(_ context.Context, _ int64, session string) (bool, error) {
+	if session != "sid" {
+		return false, errors.New("session id not passed")
+	}
 	return s.active, s.activeErr
 }
 
@@ -31,7 +36,7 @@ func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]strin
 type rolesTokenStub struct{ roles []string }
 
 func (s rolesTokenStub) Verify(string) (model.Principal, error) {
-	return model.Principal{UserID: 7, Username: "user", Roles: s.roles}, nil
+	return model.Principal{UserID: 7, Username: "user", Roles: s.roles, SessionID: "sid"}, nil
 }
 
 func TestRequireCurrentUser(t *testing.T) {
@@ -97,6 +102,50 @@ func TestRevokedAdminRoleIsRejectedBeforeTokenExpires(t *testing.T) {
 			route.ServeHTTP(response, request)
 			if response.Code != tc.want {
 				t.Fatalf("status = %d, want %d", response.Code, tc.want)
+			}
+		})
+	}
+}
+
+type sessionRevokerStub struct {
+	called bool
+	by     int64
+}
+
+func (s *sessionRevokerStub) RevokeUserSessions(_ context.Context, _ pgtype.UUID, by int64, _ string) (int64, error) {
+	s.called, s.by = true, by
+	return 2, nil
+}
+
+type sessionTokenStub struct{ uuid string }
+
+func (s sessionTokenStub) Verify(string) (model.Principal, error) {
+	return model.Principal{UserID: 7, UserUUID: s.uuid, Username: "admin"}, nil
+}
+
+func TestRevokeUserSessions(t *testing.T) {
+	const self, other = "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000009"
+	for _, tc := range []struct {
+		name, uuid string
+		want       int
+	}{
+		{"ends the user's sessions", other, http.StatusOK},
+		{"invalid uuid", "x", http.StatusBadRequest},
+		{"own account", self, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sessions := &sessionRevokerStub{}
+			h := handler.NewWithSessionRevoker(sessions)
+			req := httptest.NewRequest(http.MethodDelete, "/api/v1/users/"+tc.uuid+"/sessions", nil)
+			req.SetPathValue("uuid", tc.uuid)
+			req.Header.Set("Authorization", "Bearer test")
+			res := httptest.NewRecorder()
+			middleware.Authenticate(sessionTokenStub{uuid: self})(http.HandlerFunc(h.RevokeUserSessions)).ServeHTTP(res, req)
+			if res.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", res.Code, tc.want, res.Body.String())
+			}
+			if sessions.called != (tc.want == http.StatusOK) || (sessions.called && sessions.by != 7) {
+				t.Fatalf("revoked = %v by %d", sessions.called, sessions.by)
 			}
 		})
 	}

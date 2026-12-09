@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
@@ -16,6 +17,9 @@ var ErrAuthenticationFailed = errors.New("invalid username/email or password")
 type AuthRepository interface {
 	FindUserByIdentifier(context.Context, string) (*model.User, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+	CreateSession(context.Context, int64, time.Time) (string, error)
+	SessionExpiry(context.Context, int64, string) (time.Time, bool, error)
+	RevokeSessions(ctx context.Context, userID int64, sessionID string, exceptSession bool, revokedBy int64, reason string) (int64, error)
 }
 
 type AuthService struct {
@@ -51,6 +55,10 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
+		SessionExpiresAt: s.tokens.now().Add(s.tokens.sessionMaxAge),
+	}
+	if principal.SessionID, err = s.users.CreateSession(ctx, user.ID, principal.SessionExpiresAt); err != nil {
+		return nil, err
 	}
 	token, err := s.tokens.Issue(principal)
 	if err != nil {
@@ -58,13 +66,14 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 	}
 	return &model.LoginResult{
 		AccessToken: token, TokenType: "Bearer",
-		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: principal,
+		ExpiresIn: s.tokens.expiresIn(principal.SessionExpiresAt), User: principal,
 	}, nil
 }
 
 // Refresh issues a new access token for an already authenticated principal.
 // The account and its active roles are reloaded so that deactivated users
 // cannot keep renewing a session and role changes take effect on renewal.
+// The new token keeps the session, so it never outlives the sign-in.
 func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*model.LoginResult, error) {
 	user, err := s.users.FindUserByIdentifier(ctx, principal.Username)
 	if errors.Is(err, repository.ErrInvalidCredentials) {
@@ -76,6 +85,13 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	if user.ID != principal.UserID || !user.IsActive || !strings.EqualFold(user.Status, "active") {
 		return nil, ErrAuthenticationFailed
 	}
+	sessionExpiresAt, active, err := s.users.SessionExpiry(ctx, user.ID, principal.SessionID)
+	if err != nil {
+		return nil, err
+	}
+	if !active {
+		return nil, ErrAuthenticationFailed
+	}
 	roles, err := s.users.ListActiveRoleCodes(ctx, user.ID)
 	if err != nil {
 		return nil, fmt.Errorf("load user roles: %w", err)
@@ -84,6 +100,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 		UserID: user.ID, UserUUID: formatUUID(user.UUID.Bytes),
 		Username: user.Username, Roles: roles,
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
+		SessionID: principal.SessionID, SessionExpiresAt: sessionExpiresAt,
 	}
 	token, err := s.tokens.Issue(refreshed)
 	if err != nil {
@@ -91,7 +108,7 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 	}
 	return &model.LoginResult{
 		AccessToken: token, TokenType: "Bearer",
-		ExpiresIn: int64(s.tokens.TTL().Seconds()), User: refreshed,
+		ExpiresIn: s.tokens.expiresIn(sessionExpiresAt), User: refreshed,
 	}, nil
 }
 
@@ -136,5 +153,19 @@ func (s *AuthService) ChangePassword(ctx context.Context, principal model.Princi
 	if errors.Is(err, repository.ErrInvalidCredentials) {
 		return ErrAuthenticationFailed
 	}
+	if err != nil {
+		return err
+	}
+	// Sign out everywhere else; the session that changed the password stays.
+	_, err = s.users.RevokeSessions(ctx, user.ID, principal.SessionID, true, user.ID, "password_changed")
+	return err
+}
+
+// Logout ends the caller's current session.
+func (s *AuthService) Logout(ctx context.Context, principal model.Principal) error {
+	if principal.SessionID == "" {
+		return nil
+	}
+	_, err := s.users.RevokeSessions(ctx, principal.UserID, principal.SessionID, false, principal.UserID, "logout")
 	return err
 }
