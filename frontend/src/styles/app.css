@@ -816,3 +816,6 @@ input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], 
 .required-mark { margin-left: 3px; color: #da1e28; font-weight: 600; }
 .cds--form-item:has(:is(input:not([type="radio"]):not([type="checkbox"]), select, textarea)[required]) .cds--label::after,
 fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; margin-left: 3px; color: #da1e28; font-weight: 600; }
+
+.audit-changes { width: 100%; border-collapse: collapse; font-size: 0.8125rem; margin-top: 0.5rem; table-layout: fixed; }
+.audit-changes th, .audit-changes td { text-align: left; padding: 0.35rem 0.4rem; border-bottom: 1px solid var(--cds-border-subtle, #e0e0e0); overflow-wrap: anywhere; vertical-align: top; }
