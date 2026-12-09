@@ -172,7 +172,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
       </FormSection>
       <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Wallet size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
-          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
+          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} disabled={saving} />)}
         </div>
         {costKeys.map((key, count) => {
           const type = costTypes[key] ?? initialCosts[key]?.type ?? "";
