@@ -98,7 +98,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <div className="financial-ledger-actions users-heading-actions">
         <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
         <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visibleLines.length} onClick={() => downloadFinancialLedgerCSV(visibleLines)}>Export CSV</Button>
-        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
+        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Generate Report</Button>
       </div>
     </section>
     {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
@@ -122,7 +122,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
         })}</tbody>
       </table>
       {loading && <div className="resource-empty" role="status"><Wallet size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Generate Report to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
@@ -206,7 +206,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
       </div>
-      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save financial details"}</Button></FormActions>
+      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save report"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }

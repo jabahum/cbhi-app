@@ -119,7 +119,7 @@ test('registration and edit forms include group membership fields', () => {
 
 test('administrative cost popup uses Carbon controls and shared form sections', () => {
  const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
- for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save report','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
  for (const name of ['type-0','category-0','source-0','revenue-amount-0']) assert.ok(!html.includes(`name="${name}"`));
  assert.ok(!html.includes('utilisation_cost'));
  assert.ok(!html.includes('name="period_date"'));
@@ -138,7 +138,7 @@ test('administrative costs are reachable from the application navigation', () =>
  assert.match(html,/Scheme Monthly Report/);
  assert.match(html,/Financial ledger/);
  assert.match(html,/Select all/);
- assert.match(html,/Add costs/);
+ assert.match(html,/Generate Report/);
  assert.ok(!html.includes('name="month"'));
 });
 
