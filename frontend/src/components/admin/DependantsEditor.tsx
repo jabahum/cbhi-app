@@ -59,7 +59,7 @@ export function DependantsEditor({ idPrefix, existing = [], removed = [], onRemo
   }
 
   return <div className="dependants-editor">
-    <header><UserFollow size={18} /><h4>Dependants</h4><span className={overLimit ? "dependants-count over" : "dependants-count"}>{covered === undefined ? used : `${used} of ${covered} covered`}</span></header>
+    <header><UserFollow size={18} /><h4>Dependants</h4></header>
     {error && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not load dependants" subtitle={error} />}
     {overLimit && <InlineNotification kind="warning" lowContrast hideCloseButton title="More dependants than the premium covers" subtitle={`The premium covers ${covered} dependant${covered === 1 ? "" : "s"}. Remove ${used - covered!} or increase the number covered.`} />}
     {loading ? <p className="dependants-editor-empty">Loading dependants…</p> : existing.length + drafts.length === 0 ? <p className="dependants-editor-empty">No dependants added.</p> : <div className="dependants-table-wrap"><table>
@@ -95,6 +95,6 @@ export function DependantsEditor({ idPrefix, existing = [], removed = [], onRemo
         </div>
         <div className="dependant-draft-actions"><Button kind="secondary" size="sm" type="button" onClick={() => { setAdding(false); setDraft(emptyDraft()); setErrors({}); }}>Cancel</Button><Button kind="primary" size="sm" type="button" renderIcon={Add} onClick={addToList}>Add to list</Button></div>
       </div>
-      : <Button className="dependants-add" kind="tertiary" size="sm" type="button" renderIcon={Add} disabled={disabled || loading || full} onClick={() => setAdding(true)}>{!full ? "Add dependant" : covered === 0 ? "The premium covers no dependants" : `All ${covered} covered places are used`}</Button>}
+      : <Button className="dependants-add" kind="tertiary" size="sm" type="button" renderIcon={Add} disabled={disabled || loading || full} onClick={() => setAdding(true)}>Add dependant</Button>}
   </div>;
 }

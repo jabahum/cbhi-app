@@ -10,13 +10,14 @@ const noop = () => undefined;
 
 test('dependants section lists saved, removed and new dependants against the covered places', () => {
  const html = renderToStaticMarkup(h(DependantsEditor, { idPrefix: 'edit', existing: [{ policyMemberID: 7, name: 'BEN DOE', number: 'UG-1', relationship: 'CHILD', gender: 'male' }, { policyMemberID: 8, name: 'CAL DOE', relationship: 'SPOUSE' }], removed: [8], onRemovedChange: noop, drafts: [draft], onDraftsChange: noop, relationshipTypes, covered: 2 }));
- assert.match(html, /2 of 2 covered/);
+ assert.doesNotMatch(html, /covered/);
  assert.match(html, /BEN DOE/);
  assert.match(html, /class="is-removed"/);
  assert.match(html, /Will be removed when you save/);
  assert.match(html, /AMY DOE/);
  assert.match(html, /New · saved with this member/);
- assert.match(html, /All 2 covered places are used/);
+ // Every covered place is used, so adding is disabled but keeps its label.
+ assert.match(html, /<button[^>]*disabled=""[^>]*>.*Add dependant/);
  assert.doesNotMatch(html, /Cancel discards them/);
  // The add-dependant inputs must never be submitted as the member's own fields.
  assert.doesNotMatch(html, /name="first_name"/);
@@ -24,11 +25,11 @@ test('dependants section lists saved, removed and new dependants against the cov
 
 test('dependants section warns when the list exceeds the covered places', () => {
  const html = renderToStaticMarkup(h(DependantsEditor, { idPrefix: 'new', drafts: [draft, { ...draft, key: 2 }], onDraftsChange: noop, relationshipTypes, covered: 1 }));
- assert.match(html, /2 of 1 covered/);
  assert.match(html, /More dependants than the premium covers/);
  const empty = renderToStaticMarkup(h(DependantsEditor, { idPrefix: 'none', drafts: [], onDraftsChange: noop, relationshipTypes, covered: 0 }));
  assert.match(empty, /No dependants added/);
- assert.match(empty, /The premium covers no dependants/);
+ assert.doesNotMatch(empty, /The premium covers no dependants/);
+ assert.match(empty, /<button[^>]*disabled=""[^>]*>.*Add dependant/);
 });
 
 test('a new dependant is sent with the principal household address and group', () => {
