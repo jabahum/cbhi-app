@@ -69,7 +69,7 @@
 
 /* List view matches the other tables: selection toolbar, row selection and a shared table style. */
 .administrative-costs-page .administrative-cost-table { overflow-x: auto; background: #fff; border: 1px solid #e2dcd6; }
-.resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1500px; }
+.resource-browser.administrative-costs-page .administrative-cost-table .resource-table:has(th:nth-child(10)) { min-width: 1620px; }
 .administrative-cost-table .resource-table td { vertical-align: middle; }
 .administrative-cost-table .resource-table tbody tr { cursor: pointer; }
 .administrative-cost-table .resource-table tbody tr:nth-child(even) td { background: #fff; }

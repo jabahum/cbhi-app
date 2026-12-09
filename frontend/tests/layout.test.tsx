@@ -162,11 +162,11 @@ test('legacy financial records appear without inventing HR costs or revenues', (
  assert.deepEqual(ledgerLines(cost).map(line=>[line.costCategory,line.type,line.scheme,line.amount]),[['Administrative cost','Not recorded','Legacy record',0]]);
 });
 test('financial CSV has the same columns and rows as the ledger table', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',created_at:'2026-01-31T12:00:00Z',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
  const csv=financialLedgerCSV(ledgerLines(record));
- assert.ok(csv.startsWith('\uFEFF"Month","Facility","Scheme","Health facility","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
+ assert.ok(csv.startsWith('\uFEFF"Month","Created at","Facility","Scheme","Health facility","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
  assert.equal(csv.split('\r\n').length,5);
- assert.ok(csv.includes('"January 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
+ assert.ok(csv.includes('"January 2026","31 Jan 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
  assert.ok(csv.includes('"HR cost","HR costs","—","—","GoV","0.00"'));
  assert.ok(csv.includes('"Revenue","Grants","In kind","Other: Partner","GoV","500.00"'));
  assert.ok(csv.includes('"Revenue","Premiums","Financial","Clients","GoV","1000.00"'));

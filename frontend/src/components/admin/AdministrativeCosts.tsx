@@ -109,12 +109,12 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
 
     </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Financial ledger" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
+      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Created at</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(line => {
           const isSelected = selected.includes(line.cost.id);
           return <tr key={line.key} className={`financial-ledger-row${isSelected ? " selected" : ""}`} onClick={() => toggle(line.cost.id, !isSelected)}>
             <td onClick={event => event.stopPropagation()}><Checkbox id={`administrative-cost-line-${line.key}`} labelText={`Select costs for ${formatMonth(line.cost.month)} at ${line.facility}`} hideLabel checked={isSelected} onChange={(_, data) => toggle(line.cost.id, data.checked)} /></td>
-            <td>{line.month}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
+            <td>{line.month}</td><td>{line.createdAt}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
             <td><span className={`financial-entry-tag ${line.costCategory === "Revenue" ? "revenue" : "cost"}`}>{line.costCategory}</span></td>
             <td>{line.type}</td><td>{line.revenueCategory}</td><td>{line.revenueSource}</td><td>{REPORT_CATEGORY}</td>
             <td className="financial-amount">{currency(line.amount)}</td>
