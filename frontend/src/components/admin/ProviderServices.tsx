@@ -1,5 +1,6 @@
-import { RegistrationHeader } from "../layout/Registration";
+import { RegistrationHeader, useGuardedClose } from "../layout/Registration";
 import { RegistrationForm } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { useToast } from "../layout/AppLayout";
 import { RegistrationModal } from "../layout/Registration";
@@ -24,6 +25,7 @@ const serviceLabel = (service: ServiceOption | null) => service ? `${service.ser
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_id: number; service_id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
 export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery: string; onSearchChange: (value: string) => void }) {
+ const guardClose = useGuardedClose();
  const [providers, setProviders] = useState<Provider[]>([]);
  const [services, setServices] = useState<ServiceOption[]>([]);
  const [items, setItems] = useState<PricedService[]>([]);
@@ -48,9 +50,10 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
   finally { setLoading(false); }
  }, []);
  useEffect(() => { void load(); }, [load]);
+ const confirm = useConfirm();
  async function deleteSelected() {
   const count = selectedItems.length;
-  if (!count || deleting || !window.confirm(`Delete ${count} selected provider service${count === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+  if (!count || deleting || !(await confirm({ title: `Delete ${count} provider service${count === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
   setDeleting(true); setError("");
   try {
    const result = await deleteRecords("provider-services", selectedItems.map((item) => item.id));
@@ -122,7 +125,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
        <TextArea id="priced-remarks" name="remarks" labelText="Remarks (optional)" rows={3} disabled={saving} />
       </div></FormSection>
      </div>
-     <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={() => setOpen(false)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || !provider}>{saving ? "Saving…" : "Save service and cost"}</Button></FormActions>
+     <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(() => setOpen(false))}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || !provider}>{saving ? "Saving…" : "Save service and cost"}</Button></FormActions>
     </RegistrationForm>
    </div>
   </RegistrationModal>}
