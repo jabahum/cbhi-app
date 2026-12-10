@@ -82,7 +82,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
-    {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
+    {open && <RegistrationModal open size="lg" className="financial-cost-modal" aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}
     {deleting.length > 0 && <Modal open danger size="sm" modalHeading={deleting.length === 1 ? "Delete financial record?" : `Delete ${deleting.length} financial records?`} primaryButtonText={deleteBusy ? "Deleting…" : "Delete"} secondaryButtonText="Cancel" primaryButtonDisabled={deleteBusy} preventCloseOnClickOutside onRequestClose={() => { if (!deleteBusy) setDeleting([]); }} onRequestSubmit={() => void remove()}>

@@ -12,8 +12,10 @@ const modalLayouts = {
  edit: "member-edit-modal",
 };
 type ModalProps = Omit<ComponentProps<typeof ComposedModal>, "children"> & { children: ReactNode; layout?: keyof typeof modalLayouts };
-export function RegistrationModal({ children, className = "", size = "md", layout = "member", ...props }: ModalProps) {
- return <ComposedModal {...props} size={size} className={`${modalLayouts[layout]} ${className}`}><ModalBody>{children}</ModalBody></ComposedModal>;
+// Popup forms stay open when the user clicks outside them, so a stray click
+// cannot throw away what they have typed. Close or Cancel still closes them.
+export function RegistrationModal({ children, className = "", size = "md", layout = "member", preventCloseOnClickOutside = true, ...props }: ModalProps) {
+ return <ComposedModal {...props} preventCloseOnClickOutside={preventCloseOnClickOutside} size={size} className={`${modalLayouts[layout]} ${className}`}><ModalBody>{children}</ModalBody></ComposedModal>;
 }
 
 export function RegistrationHeader({ eyebrow, title, description, onClose, busy = false }: { eyebrow: ReactNode; title: ReactNode; description: ReactNode; onClose: () => void; busy?: boolean }) {
