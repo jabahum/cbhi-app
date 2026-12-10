@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button, InlineLoading } from "@carbon/react";
 import { Security } from "@carbon/icons-react";
-import { listPolicies, type PolicyRecord } from "../../api/resources";
+import { listSchemePolicies, type PolicyRecord } from "../../api/resources";
 
 /** A package's premiums as "1,000.00 / monthly", or "Not configured". */
 export function premiumSummary(item: Pick<PolicyRecord, "premiums">) {
@@ -17,8 +17,8 @@ export function SchemePackagesPanel({ schemeID, refreshKey }: { schemeID: number
     let cancelled = false;
     setLoading(true);
     setError("");
-    listPolicies().then((items) => {
-      if (!cancelled) setPackages(items.filter((item) => item.scheme_id === schemeID));
+    listSchemePolicies(schemeID).then((items) => {
+      if (!cancelled) setPackages(items);
     }).catch((cause: Error) => {
       if (!cancelled) setError(cause.message);
     }).finally(() => {

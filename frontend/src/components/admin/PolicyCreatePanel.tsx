@@ -1,11 +1,12 @@
+import { SearchPicker } from "../layout/ListPage";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Close, Gift, Information, Plan as Security } from "@carbon/icons-react";
 import "./PolicyCreatePanel.css";
-import { listSchemes, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
+import { listSchemePage, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
 
 /** The services picked for the package, each with a button to take it out again. */
 export function SelectedServicesList({ services, onRemove, onClear, disabled = false }: { services: ServiceOption[]; onRemove: (id: number) => void; onClear: () => void; disabled?: boolean }) {
@@ -41,18 +42,15 @@ function currentLocalDate() {
 }
 
 export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, scheme }: { scheme?: Pick<SchemeRecord, "id" | "name">; initial?: PackageDetails; createdBy: string; onClose: () => void; onCreated: () => void }) {
-  const [schemes, setSchemes] = useState<Pick<SchemeRecord, "id" | "name">[]>(scheme ? [scheme] : []); const [loading, setLoading] = useState(!scheme); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
+  const guardClose = useGuardedClose();
+  // The edited package's own scheme stays selected even when it is not one of the user's own schemes.
+  const [selectedScheme, setSelectedScheme] = useState<Pick<SchemeRecord, "id" | "name"> | null>(scheme ?? (initial ? { id: initial.scheme_id, name: initial.scheme_name } : null)); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<ServiceOption[]>([]);
   const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
   const [schemeID, setSchemeID] = useState(scheme ? String(scheme.id) : initial ? String(initial.scheme_id) : "");
   const [loadingServices, setLoadingServices] = useState(false);
   const [servicesError, setServicesError] = useState("");
   const [serviceRetry, setServiceRetry] = useState(0);
-  useEffect(() => { if (scheme) return; listSchemes().then((items) => {
-    const active = items.filter((item) => item.is_active);
-    // Keep the edited package's own scheme selectable even when it is not one of the user's own schemes.
-    setSchemes(initial && !active.some((item) => item.id === initial.scheme_id) ? [...active, { id: initial.scheme_id, name: initial.scheme_name }] : active);
-  }).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false)); }, []);
   useEffect(() => {
     let cancelled = false;
     setCatalog([]); setSelectedServices([]); setServicesError("");
@@ -77,7 +75,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
     <div className="member-form-sections">
       <FormSection id="package-information" title="Package information" icon={<Gift size={19} />}>
         <div className="member-section-grid package-heading-grid">
-          <Select size="sm" id="policy-scheme" name="scheme_id" labelText="Scheme" value={schemeID} onChange={(event) => { setSchemeID(event.target.value); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || loading || saving} required><SelectItem value="" text={loading ? "Loading schemes…" : "Select scheme"} />{schemes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}</Select>
+          <SearchPicker<Pick<SchemeRecord, "id" | "name">> id="policy-scheme" label="Scheme" placeholder="Search your schemes by name or code" search={async (text) => (await listSchemePage({ q: text, page_size: 20 })).items.filter((item) => item.is_active)} itemToString={(item) => item.name} selected={selectedScheme} onSelect={(item) => { setSelectedScheme(item); setSchemeID(item ? String(item.id) : ""); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || saving} />
           <TextInput size="sm" id="policy-name" name="name" labelText="Package name" defaultValue={initial?.name} required />
           <TextInput size="sm" id="policy-code" name="policy_code" labelText="Package code" defaultValue={initial?.policy_code} required />
           <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
@@ -95,6 +93,6 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <Select size="sm" id={`frequency`} name={`frequency`} labelText="Payment frequency" defaultValue={initial?.premiums?.[0]?.payment_frequency ?? "ANNUALLY"} required><SelectItem value="MONTHLY" text="Monthly" /><SelectItem value="QUARTERLY" text="Quarterly" /><SelectItem value="SEMI_ANNUALLY" text="Semi-annually" /><SelectItem value="ANNUALLY" text="Annually" /></Select>
         </div>
       </FormSection></div>
-    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || loadingServices || !!servicesError || schemes.length === 0 || selectedServices.length === 0}>{saving ? "Saving…" : initial ? "Save changes" : "Create package"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingServices || !!servicesError || !schemeID || selectedServices.length === 0}>{saving ? "Saving…" : initial ? "Save changes" : "Create package"}</Button></FormActions>
   </RegistrationForm></div>;
 }

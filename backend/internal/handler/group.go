@@ -20,13 +20,14 @@ func (h *Handler) ListGroups(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	groups, err := h.groupLister.List(r.Context(), principal.UserID)
+	query := listQuery(r)
+	groups, total, err := h.groupLister.List(r.Context(), principal.UserID, query)
 	if err != nil {
 		slog.Error("list groups", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list groups"})
 		return
 	}
-	writeJSON(w, http.StatusOK, groups)
+	writePage(w, groups, total, query)
 }
 
 type groupCountUpdate struct {

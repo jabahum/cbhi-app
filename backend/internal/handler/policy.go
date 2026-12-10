@@ -37,13 +37,23 @@ func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	items, err := h.policies.List(r.Context(), principal.UserID)
+	query := listQuery(r)
+	var schemeID int64
+	if value := r.URL.Query().Get("scheme_id"); value != "" {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheme_id must be a positive integer"})
+			return
+		}
+		schemeID = id
+	}
+	items, total, err := h.policies.List(r.Context(), principal.UserID, query, schemeID)
 	if err != nil {
 		slog.Error("list policies", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list policies"})
 		return
 	}
-	writeJSON(w, http.StatusOK, items)
+	writePage(w, items, total, query)
 }
 
 func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
@@ -111,7 +121,7 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 			writeJSON(w, 500, map[string]string{"error": "could not load package"})
 			return
 		}
-		schemes, _, err := h.schemes.ListPage(r.Context(), principal.UserID, 1, 1000000)
+		schemes, _, err := h.schemes.ListPage(r.Context(), principal.UserID, model.ListQuery{Page: 1, PageSize: 1_000_000})
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": "could not verify scheme access"})
 			return

@@ -25,27 +25,35 @@ const visiblePolicies = ` FROM policy
 	JOIN accessible ON accessible.id = scheme.organisation_unit_id
 	WHERE policy.is_current=TRUE AND scheme.is_current=TRUE`
 
-func (r *PolicyRepository) List(ctx context.Context, userID int64) ([]model.Policy, error) {
-	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+policyColumns+visiblePolicies+
-		` ORDER BY policy.created_at DESC, policy.id DESC`, userID)
+// List returns one page of the packages the user can see, newest first, with their active
+// premiums, and how many match. Search matches the package or scheme name or the package code;
+// schemeID (0 for any) limits it to one scheme.
+func (r *PolicyRepository) List(ctx context.Context, userID int64, query model.ListQuery, schemeID int64) ([]model.Policy, int64, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+policyColumns+pageColumns+visiblePolicies+`
+		AND ($2 = '' OR policy.name ILIKE '%' || $2 || '%' OR policy.policy_code ILIKE '%' || $2 || '%' OR scheme.name ILIKE '%' || $2 || '%')
+		AND ($3 = '' OR LOWER(policy.status) = LOWER($3))
+		AND ($4::bigint = 0 OR policy.scheme_id = $4)
+		ORDER BY policy.created_at DESC, policy.id DESC LIMIT $5 OFFSET $6`,
+		userID, query.Search, query.Status, schemeID, query.PageSize, query.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("list policies: %w", err)
+		return nil, 0, fmt.Errorf("list policies: %w", err)
 	}
 	defer rows.Close()
 	items := make([]model.Policy, 0)
+	var total int64
 	for rows.Next() {
-		item, err := scanPolicy(rows)
+		item, err := scanPolicy(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan policy: %w", err)
+			return nil, 0, fmt.Errorf("scan policy: %w", err)
 		}
 		items = append(items, *item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate policies: %w", err)
+		return nil, 0, fmt.Errorf("iterate policies: %w", err)
 	}
 	rows.Close()
 	if len(items) == 0 {
-		return items, nil
+		return items, total, nil
 	}
 	ids := make([]int64, len(items))
 	byID := make(map[int64]int, len(items))
@@ -56,19 +64,19 @@ func (r *PolicyRepository) List(ctx context.Context, userID int64) ([]model.Poli
 	}
 	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
 	if err != nil {
-		return nil, fmt.Errorf("list package premiums: %w", err)
+		return nil, 0, fmt.Errorf("list package premiums: %w", err)
 	}
 	defer premiums.Close()
 	for premiums.Next() {
 		var policyID int64
 		var premium model.PolicyPremium
 		if err := premiums.Scan(&policyID, &premium.ID, &premium.PremiumAmount, &premium.PaymentFrequency, &premium.EffectiveDate, &premium.ExpiryDate, &premium.Status); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		i := byID[policyID]
 		items[i].Premiums = append(items[i].Premiums, premium)
 	}
-	return items, premiums.Err()
+	return items, total, premiums.Err()
 }
 
 func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Policy, error) {

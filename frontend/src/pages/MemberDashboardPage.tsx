@@ -1,11 +1,13 @@
-import { useFormattedNumber } from "../components/layout/FormattedNumberInput";
+import { FormattedNumberInput } from "../components/layout/FormattedNumberInput";
 import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { ArrowLeft, Renew, Search as SearchIcon } from "@carbon/icons-react";
+import { Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
-import { useToast } from "../components/layout/AppLayout";
-import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
+import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
+import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
+import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, findMemberByNumber, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
+const encounterTypes = [["OUTPATIENT", "Outpatient"], ["INPATIENT", "Inpatient"], ["EMERGENCY", "Emergency"], ["MATERNITY", "Maternity"], ["DIAGNOSTIC", "Diagnostic"], ["PHARMACY", "Pharmacy"]] as const;
 const copaymentMethods = {
   CASH: "Cash",
   MOBILE_MONEY: "Mobile money",
@@ -32,7 +34,7 @@ function yearsOld(dateOfBirth: string) {
   return age;
 }
 
-export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded = false }: { memberNumber: string; createdBy: string; onBack: () => void; embedded?: boolean }) {
+export function MemberDashboardPage({ memberNumber, createdBy, embedded = false }: { memberNumber: string; createdBy: string; embedded?: boolean }) {
   const [cardPolicyID, setCardPolicyID] = useState("");
   const [generatingCard, setGeneratingCard] = useState(false);
   const [pricedServices, setPricedServices] = useState<EncounterServiceOption[]>([]);
@@ -46,6 +48,10 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const toast = useToast();
+  const confirm = useConfirm();
+  // Closing either encounter form after typing asks before discarding it.
+  const startForm = useUnsavedChanges();
+  const serviceForm = useUnsavedChanges();
   const [serviceQuery, setServiceQuery] = useState("");
   const [startingEncounter, setStartingEncounter] = useState(false);
   const [savingEncounter, setSavingEncounter] = useState(false);
@@ -56,14 +62,15 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   const [encounterHistory, setEncounterHistory] = useState<Array<{ encounter: EncounterDetails; services: ServiceUtilization[] }>>([]);
   const [utilizations, setUtilizations] = useState<ServiceUtilization[]>([]);
   const [addingService, setAddingService] = useState(false);
+  useEffect(() => { if (startingEncounter) startForm.reset(); }, [startingEncounter]);
+  useEffect(() => { if (addingService) serviceForm.reset(); }, [addingService]);
   const [savingService, setSavingService] = useState(false);
   const [utilizationError, setUtilizationError] = useState("");
 
   function load() {
     setLoading(true); setError("");
-    Promise.all([listMembers(), getMemberEligibility(memberNumber)])
-      .then(async ([members, cover]) => {
-        const record = members.find((item) => item.number === memberNumber);
+    Promise.all([findMemberByNumber(memberNumber), getMemberEligibility(memberNumber)])
+      .then(async ([record, cover]) => {
         if (!record) throw new Error("Member record was not found.");
         setMember(record); setEligibility(cover); setEncounterActive(cover.encounter_active);
         void loadEncounter();
@@ -156,18 +163,22 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
   }
 
   async function changeEncounterStatus(status: "COMPLETED" | "CANCELLED") {
-    if (!encounter || !window.confirm(`${status === "COMPLETED" ? "Complete" : "Cancel"} this encounter?`)) return;
+    if (!encounter) return;
+    const completing = status === "COMPLETED";
+    const confirmed = await confirm(completing
+      ? { title: "Complete this encounter?", confirmLabel: "Complete encounter",
+          // An encounter with no services gives an empty invoice, so that is called out.
+          body: utilizations.length ? "No more services can be added after it is completed, and the invoice becomes available." : <><p><strong>No services have been recorded.</strong> Completing it now gives an empty invoice.</p><p>No more services can be added after it is completed.</p></> }
+      : { title: "Cancel this encounter?", body: "The encounter is closed without an invoice.", confirmLabel: "Cancel encounter", cancelLabel: "Keep it open", danger: true });
+    if (!confirmed) return;
     try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); setEncounterActive(false); toast.success(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
     catch (cause) { toast.error("Could not update the encounter", cause instanceof Error ? cause.message : undefined); }
   }
 
-  const toolbar = <div className="member-portal-toolbar"><button onClick={onBack}><ArrowLeft size={18} /> Back to members</button><span>Member dashboard</span></div>;
 
   return <main className={`member-portal-page${embedded ? " embedded" : ""}`}>
-    {(loading || error) && toolbar}
     {loading ? <div className="member-portal-state"><Renew className="member-portal-spinner" size={28} /><p>Loading member coverage…</p></div> : error ? <div className="member-portal-state error"><h2>Unable to open member</h2><p>{error}</p><button onClick={load}>Try again</button></div> : member && eligibility && <div className="member-portal-canvas">
       <section className="member-banner" aria-label={`${name} summary`}>
-      {toolbar}
       <div className="member-identity-card">
         <div className="member-portal-avatar">{initials}</div>
         <div className="member-identity-copy"><div><h1>{name}</h1><span className={`member-portal-status ${member.status.toLowerCase()}`}>{member.status}</span></div><p>Member ID · {member.number}</p><p>{member.group_name}</p><p>{member.gender ? member.gender.charAt(0).toUpperCase() + member.gender.slice(1).toLowerCase() : "Not specified"} · {yearsOld(member.date_of_birth)} years · {member.is_principal ? "Principal member" : "Dependant"}</p></div>
@@ -181,17 +192,42 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
       <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
-      {startingEncounter && <div className="encounter-modal-backdrop" role="presentation"><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="encounter-title"><header><div><small>Service delivery</small><h2 id="encounter-title">Start encounter</h2><p>Create an in-progress encounter for {name}.</p></div><button aria-label="Close encounter form" onClick={() => setStartingEncounter(false)}>×</button></header><form onSubmit={submitEncounter}>{encounterError && <div className="encounter-form-error">{encounterError}</div>}<label>Package<span className="required-mark" aria-hidden="true">*</span><select name="policy_id" defaultValue={activePolicy?.id} required>{policies.map((policy) => <option key={policy.id} value={policy.id}>{policy.name} · {policy.policy_code}</option>)}</select></label><label>Encounter type<span className="required-mark" aria-hidden="true">*</span><select name="encounter_type" defaultValue="OUTPATIENT" required><option value="OUTPATIENT">Outpatient</option><option value="INPATIENT">Inpatient</option><option value="EMERGENCY">Emergency</option><option value="MATERNITY">Maternity</option><option value="DIAGNOSTIC">Diagnostic</option><option value="PHARMACY">Pharmacy</option></select></label>
-        <div className="utilization-form-row">
-          <label>Copayment received (UGX)<input name="copayment_amount" type="number" min="0.01" max="9999999999.99" step="0.01" placeholder="Optional" /></label>
-          <label>Payment method<select name="copayment_method" defaultValue="">
-            <option value="">Select if paid</option>
-            {Object.entries(copaymentMethods).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select></label>
-        </div>
-        <label>Receipt number<input name="copayment_receipt_number" maxLength={64} placeholder="Required if a copayment was received" /></label>
-        <label className="encounter-notes">Notes<textarea name="notes" rows={3} placeholder="Optional encounter notes" /></label><p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p><footer><button type="button" onClick={() => setStartingEncounter(false)}>Cancel</button><button className="member-portal-primary" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</button></footer></form></section></div>}
-      {addingService && encounter && <div className="encounter-modal-backdrop" role="presentation"><section className="encounter-modal" role="dialog" aria-modal="true" aria-labelledby="service-title"><header><div><h2 id="service-title">Add service</h2><p>Record a covered service delivered to {name}.</p></div><button aria-label="Close service form" onClick={() => setAddingService(false)}>×</button></header><form onSubmit={submitUtilization}>{utilizationError && <div className="encounter-form-error">{utilizationError}</div>}<label>Eligible service<span className="required-mark" aria-hidden="true">*</span><select name="policy_service_id" required value={chosenService} disabled={priceLoading} onChange={(event) => setChosenService(event.target.value)}><option value="">{priceLoading ? "Loading service costs…" : "Select service"}</option>{pricedServices.map((service) => <option key={service.policy_service_id} value={service.policy_service_id}>{service.service_name} · {service.service_code}</option>)}</select></label><div className="utilization-form-row"><label>Quantity<span className="required-mark" aria-hidden="true">*</span><QuantityInput /></label><label>Unit amount (UGX)<input aria-label="Unit amount (UGX)" readOnly value={selectedPricedService ? selectedPricedService.unit_amount.toLocaleString("en-UG", { minimumFractionDigits: 2 }) : ""} /></label></div><label>Authorization number<input name="authorization_number" placeholder="Required only for authorized services" /></label><label>Notes<textarea name="notes" rows={2} placeholder="Optional service notes" /></label><footer><button type="button" onClick={() => setAddingService(false)}>Cancel</button><button className="member-portal-primary" disabled={savingService || priceLoading || !selectedPricedService}>{savingService ? "Recording…" : "Record service"}</button></footer></form></section></div>}
+      {startingEncounter && <ComposedModal open size="sm" className="encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
+        <ModalHeader label="Service delivery" title="Start encounter" />
+        <ModalBody hasForm>
+          <Form id="start-encounter-form" className="encounter-dialog-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
+            <p>Create an in-progress encounter for {name}.</p>
+            {encounterError && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not start the encounter" subtitle={encounterError} />}
+            <Select id="encounter-policy" name="policy_id" labelText="Package" defaultValue={activePolicy?.id} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
+            <Select id="encounter-type" name="encounter_type" labelText="Encounter type" defaultValue="OUTPATIENT" required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+            <div className="encounter-dialog-row">
+              <FormattedNumberInput id="encounter-copayment" name="copayment_amount" labelText="Copayment received (UGX)" placeholder="Optional" minValue={0.01} maxValue={9999999999.99} />
+              <Select id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue=""><SelectItem value="" text="Select if paid" />{Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+            </div>
+            <TextInput id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} placeholder="Required if a copayment was received" />
+            <TextArea id="encounter-notes" name="notes" labelText="Notes" rows={3} placeholder="Optional encounter notes" />
+            <p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p>
+          </Form>
+        </ModalBody>
+        <ModalFooter><Button kind="secondary" disabled={savingEncounter} onClick={startForm.guard(() => setStartingEncounter(false))}>Cancel</Button><Button type="submit" form="start-encounter-form" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</Button></ModalFooter>
+      </ComposedModal>}
+      {addingService && encounter && <ComposedModal open size="sm" className="encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingService) return false; void serviceForm.guard(() => setAddingService(false))(); return false; }}>
+        <ModalHeader label="Service delivery" title="Add service" />
+        <ModalBody hasForm>
+          <Form id="add-service-form" className="encounter-dialog-form" onSubmit={submitUtilization} onInput={serviceForm.markDirty} onChange={serviceForm.markDirty}>
+            <p>Record a covered service delivered to {name}.</p>
+            {utilizationError && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not record the service" subtitle={utilizationError} />}
+            <Select id="service-choice" name="policy_service_id" labelText="Eligible service" required value={chosenService} disabled={priceLoading} onChange={(event) => setChosenService(event.target.value)}><SelectItem value="" text={priceLoading ? "Loading service costs…" : "Select service"} />{pricedServices.map((service) => <SelectItem key={service.policy_service_id} value={String(service.policy_service_id)} text={`${service.service_name} · ${service.service_code}`} />)}</Select>
+            <div className="encounter-dialog-row">
+              <FormattedNumberInput id="service-quantity" name="quantity" labelText="Quantity" defaultValue="1" minValue={0.01} required />
+              <TextInput id="service-unit-amount" labelText="Unit amount (UGX)" readOnly value={selectedPricedService ? selectedPricedService.unit_amount.toLocaleString("en-UG", { minimumFractionDigits: 2 }) : ""} />
+            </div>
+            <TextInput id="service-authorization" name="authorization_number" labelText="Authorization number" placeholder="Required only for authorized services" />
+            <TextArea id="service-notes" name="notes" labelText="Notes" rows={2} placeholder="Optional service notes" />
+          </Form>
+        </ModalBody>
+        <ModalFooter><Button kind="secondary" disabled={savingService} onClick={serviceForm.guard(() => setAddingService(false))}>Cancel</Button><Button type="submit" form="add-service-form" disabled={savingService || priceLoading || !selectedPricedService}>{savingService ? "Recording…" : "Record service"}</Button></ModalFooter>
+      </ComposedModal>}
       {activeTab === "Utilization" && encounter?.status === "COMPLETED" && <div className="invoice-download-bar"><div><strong>Encounter completed</strong><span>The invoice is ready for download.</span></div><button className="member-portal-primary" onClick={() => downloadEncounterInvoice(encounter.id, encounter.encounter_number).catch((cause: Error) => toast.error("Could not download the invoice", cause.message))}>Download invoice PDF</button></div>}
 
       {activeTab === "Coverage & eligibility" && <>
@@ -206,7 +242,3 @@ export function MemberDashboardPage({ memberNumber, createdBy, onBack, embedded 
 }
 
 /** Service quantity that shows commas as the user types and submits the plain number as "quantity". */
-function QuantityInput() {
-  const { raw, inputProps } = useFormattedNumber({ defaultValue: "1", minValue: 0.01 });
-  return <><input {...inputProps} required /><input type="hidden" name="quantity" value={raw} /></>;
-}

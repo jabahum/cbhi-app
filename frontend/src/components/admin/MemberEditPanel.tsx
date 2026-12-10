@@ -1,8 +1,10 @@
+import { SearchPicker } from "../layout/ListPage";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, RadioButton, RadioButtonGroup, Select, SelectItem, TextInput } from "@carbon/react";
 import { Location as LocationIcon, Phone, Save, Security, User } from "@carbon/icons-react";
-import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
-import { getMemberRegistrationDetails, listEnrollmentPolicies, listGroups, listMemberDependants, listMemberPolicyEnrollments, listPolicyPrincipals, listRelationshipTypes, updateMember } from "../../api/resources";
+import { FormActions, FormSection, RegistrationHeader, useGuardedClose } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
+import { enrollPolicyMember, getMemberRegistrationDetails, listEnrollmentPolicies, groupLabel, listGroupPage, searchActiveGroups, listMemberDependants, listMemberPolicyEnrollments, listPolicyPrincipals, listRelationshipTypes, updateMember, updatePolicyMember } from "../../api/resources";
 import { DependantsEditor, dependantPayload, type DependantDraft, type ExistingDependant } from "./DependantsEditor";
 import { EnrollmentPaymentFields, enrollmentPayment } from "./EnrollmentPaymentFields";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
@@ -19,11 +21,13 @@ type Level = typeof levels[number];
 const today = new Date().toISOString().slice(0, 10);
 
 export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { member: MemberRecord; updatedBy: string; onClose: () => void; onUpdated: () => void }) {
+  const guardClose = useGuardedClose();
+  const confirm = useConfirm();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [deceased, setDeceased] = useState(Boolean(member.deceased));
   const [locations, setLocations] = useState<Location[]>([]);
-  const [groups, setGroups] = useState<GroupRecord[]>([]);
+  const [group, setGroup] = useState<GroupRecord | null>(null);
   const [address, setAddress] = useState<Record<Level, string>>({ country: "Uganda", sub_region: "", district: "", county: "", subcounty: "", parish: "", village: "" });
   const [addressType, setAddressType] = useState("RESIDENTIAL");
   const [affiliation, setAffiliation] = useState("household");
@@ -75,13 +79,17 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
   const dependantChanges = newDependants.length + removedDependants.length;
 
   useEffect(() => {
-    Promise.all([listLocations(), listGroups(), getMemberRegistrationDetails(member.id)]).then(([locationItems, groupItems, details]) => {
-      setLocations(locationItems); setGroups(groupItems.filter((group) => group.is_current && group.status.toLowerCase() === "active"));
+    Promise.all([listLocations(), getMemberRegistrationDetails(member.id)]).then(([locationItems, details]) => {
+      setLocations(locationItems);
       if (details.address) {
         setAddress({ country: "Uganda", sub_region: details.address.sub_region ?? "", district: details.address.district ?? "", county: details.address.county ?? "", subcounty: details.address.subcounty ?? "", parish: details.address.parish ?? "", village: details.address.village ?? "" });
         setAddressType(details.address.address_type_code || "RESIDENTIAL");
       }
-      if (details.group_assignment?.group_number) { setAffiliation("group"); setGroupNumber(details.group_assignment.group_number); }
+      const number = details.group_assignment?.group_number;
+      if (number) {
+        setAffiliation("group"); setGroupNumber(number);
+        listGroupPage({ q: number, page_size: 20 }).then((result) => setGroup(result.items.find((item) => item.group_number === number) ?? null)).catch((cause: Error) => setError(cause.message));
+      }
     }).catch((cause: Error) => setError(cause.message)).finally(() => setLoadingDetails(false));
     Promise.all([listMemberPolicyEnrollments(member.id), listEnrollmentPolicies(), listRelationshipTypes()]).then(([enrollments, policyItems, typeItems]) => {
       setPackages(policyItems); setRelationshipTypes(typeItems);
@@ -127,12 +135,15 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
     if (value("date_of_birth") > today) validationErrors.date_of_birth = "Date of birth cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_death") > today) validationErrors.date_of_death = "Date of death cannot be in the future.";
     if (deceased && value("date_of_death") && value("date_of_birth") && value("date_of_death") < value("date_of_birth")) validationErrors.date_of_death = "Date of death cannot be before the date of birth.";
+    if (affiliation === "group" && !groupNumber) { setError("Select a group."); return; }
     if (enrollNow && !enrollmentLocked && expiryDate && expiryDate < effectiveDate) validationErrors.expiry_date = "End date cannot be before the start date.";
     if (enrollment?.is_principal && !enrollmentLocked && !coveredValid) validationErrors.dependants_covered = "Enter a whole number of dependants, 0 or more.";
     setFieldErrors(validationErrors);
     if (Object.keys(validationErrors).length > 0) return;
     const dependantsUsed = existingDependants.filter((item) => !removedDependants.includes(item.policyMemberID)).length + newDependants.length;
     if (capturesDependants && coveredPlaces !== undefined && dependantsUsed > coveredPlaces) { showEnrollmentError(`The premium covers ${coveredPlaces} dependant${coveredPlaces === 1 ? "" : "s"}, but ${dependantsUsed} are listed. Remove some dependants.`); return; }
+    // Recording a death is sensitive and hard to undo, so it is confirmed first.
+    if (deceased && !member.deceased && !(await confirm({ title: `Record ${member.first_name} ${member.last_name} as deceased?`, body: "Check the member and the date of death before saving. This is hard to undo.", confirmLabel: "Record as deceased", danger: true }))) return;
     setSaving(true);
     try {
       const addressPayload = { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: addressType };
@@ -174,9 +185,11 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
   }
 
   // Nothing is saved before "Save changes", so closing only needs to confirm losing dependant changes.
+  // Removing a dependant is a click, not typing, so the modal's unsaved-changes
+  // check does not see it; ask here when dependants were changed.
   function close() {
-    if ((dependantChanges || coveredChanged) && !window.confirm("Discard your changes, including the dependants you added or removed? Nothing has been saved.")) return;
-    onClose();
+    if (!dependantChanges && !coveredChanged) { guardClose(onClose)(); return; }
+    void confirm({ title: "Discard your changes?", body: "This includes the dependants you added or removed. Nothing has been saved.", confirmLabel: "Discard changes", danger: true }).then((discard) => { if (discard) onClose(); });
   }
 
   const ninWarning = (!nationalIDChanged && legacyFormatWarning("nin", storedNationalID, nationality));
@@ -196,7 +209,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated }: { mem
       <RadioButton id="edit-affiliation-group" labelText="Group" value="group" />
       <RadioButton id="edit-affiliation-household" labelText="Individual" value="household" />
     </RadioButtonGroup>
-    {affiliation === "group" && <Select className="member-group-selection" id="edit-member-group" labelText="Group" value={groupNumber} disabled={loadingDetails} onChange={(event) => setGroupNumber(event.target.value)} required><SelectItem value="" text={loadingDetails ? "Loading groups…" : groups.length ? "Select group" : "No active groups available"} />{groups.map((group) => <SelectItem key={group.id} value={group.group_number} text={`${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`} />)}</Select>}
+    {affiliation === "group" && <div className="member-group-selection"><SearchPicker<GroupRecord> id="edit-member-group" label="Group" placeholder="Search active groups by name or number" search={searchActiveGroups} itemToString={groupLabel} selected={group} onSelect={(item) => { setGroup(item); setGroupNumber(item?.group_number ?? ""); }} disabled={loadingDetails} /></div>}
     <NationalitySelect id="edit-member-nationality" value={nationality} onChange={(next) => { setNationality(next); clearFieldError("national_id_number"); }} />
     <TextInput id="edit-member-nin" name="national_id_number" labelText={nationalIDLabel(nationality)} placeholder={nationality === UGANDA ? "CM9001234567AB" : undefined} maxLength={20} value={nationalID} invalid={Boolean(fieldErrors.national_id_number)} invalidText={fieldErrors.national_id_number} warn={!fieldErrors.national_id_number && Boolean(ninWarning)} warnText={ninWarning} onChange={(event) => { setNationalID(event.target.value.toUpperCase()); clearFieldError("national_id_number"); }} onBlur={() => { const message = nationalIDChanged ? validateNationalID(nationalID, nationality) : undefined; if (message) setFieldErrors((current) => ({ ...current, national_id_number: message })); }} />
     <TextInput id="edit-member-first-name" name="first_name" labelText="First name" defaultValue={member.first_name} required />

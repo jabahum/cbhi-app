@@ -264,17 +264,15 @@ test('editing a package offers every scheme service with the package services ti
 });
 
 import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
-test('scheme form lists its packages with remove and confirm steps', () => {
+test('scheme form lists its packages, each with a remove button', () => {
  const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY' }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
  const noop = () => {};
- const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, onRemove: noop }));
  assert.match(html, /class="scheme-packages-list"/);
  assert.match(html, /B-1 · 50,000.00 \/ annually/);
  assert.match(html, /P-1 · Not configured/);
  assert.match(html, /Remove Basic/);
- const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(confirming, /Remove this package\?/);
- assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ assert.match(html, /Remove Plus/);
  const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
  assert.match(unsaved, /saved when you register the scheme/);
  assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
@@ -314,6 +312,13 @@ test('the Audit Logs section is for Scheme Administrators', () => {
  assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
 });
 
+import { listPath } from '../src/api/resources';
+
+test('list URLs leave out empty values and the "all" status', () => {
+ assert.equal(listPath('/api/v1/members', {page:2,page_size:30,q:'  jane ',status:'all',number:''}), '/api/v1/members?page=2&page_size=30&q=jane');
+ assert.equal(listPath('/api/v1/policies', {status:'active',scheme_id:5}), '/api/v1/policies?status=active&scheme_id=5');
+});
+
 import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
 
 test('toasts render in one live region, close on their own, and are dropped without a provider', () => {
@@ -324,4 +329,26 @@ test('toasts render in one live region, close on their own, and are dropped with
  const Probe = () => { api = useToast(); return null; };
  renderToStaticMarkup(h(Probe));
  assert.doesNotThrow(() => api!.success('saved'));
+});
+
+import { ConfirmProvider, useConfirm } from '../src/components/layout/AppLayout';
+
+test('the shared confirmation renders nothing until asked, and confirms nothing without a provider', async () => {
+ assert.equal(renderToStaticMarkup(h(ConfirmProvider, null, h('p', null, 'page'))), '<p>page</p>');
+ let ask: ReturnType<typeof useConfirm> | undefined;
+ const Probe = () => { ask = useConfirm(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.equal(await ask!({ title: 'Delete?' }), false);
+});
+
+test('a breadcrumb leads back from each page, using the menu name for the section', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const packages = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Policies'}));
+ assert.match(packages, /class="[^"]*admin-breadcrumb/);
+ assert.match(packages, /<a href="#"[^>]*>Dashboard<\/a>/);
+ assert.match(packages, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>Packages</);
+ const member = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Members',initialMemberNumber:'KISE-000023-A'}));
+ assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
+ assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
+ assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
 });

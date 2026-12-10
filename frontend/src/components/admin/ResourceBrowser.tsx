@@ -2,12 +2,13 @@ import { formatNumber } from "../../utils/numberFormat";
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
 import { useToast } from "../layout/AppLayout";
-import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, usePagination } from "../layout/ListPage";
+import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, useDebouncedValue } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
-import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "../layout/AppLayout";
+import { useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
-import { listGroups, listMembers, listMemberPolicyEnrollments, listOrganisationPage, listPolicies, listResourceLocations, listSchemes } from "../../api/resources";
+import { listGroupPage, listMemberPage, listMemberPolicyEnrollments, listOrganisationPage, listOrganisationTypes, listPolicyPage, listResourceLocations, listSchemePage } from "../../api/resources";
 import { listSchemeOrganisationUnits } from "../../api/users";
 import { GroupCreatePanel } from "./GroupCreatePanel";
 import { GroupEditPanel } from "./GroupEditPanel";
@@ -22,7 +23,7 @@ import { PolicyMemberEnrollPanel } from "./PolicyMemberEnrollPanel";
 import { PolicyMemberEditPanel } from "./PolicyMemberEditPanel";
 import { MemberDependantsPanel } from "./MemberDependantsPanel";
 import { GroupMemberAssignPanel } from "./GroupMemberAssignPanel";
-import type { GroupRecord, MemberRecord, SchemeRecord } from "../../api/resources";
+import type { GroupRecord, MemberRecord, ResourcePage, SchemeRecord } from "../../api/resources";
 
 type ResourceName = "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations";
 type Row = Record<string, unknown> & { id: number };
@@ -72,39 +73,46 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   // Only national-level users manage several schemes. Below national level the page
   // holds the user's one scheme, so it has no search, filter or add button.
   const [nationalSchemes, setNationalSchemes] = useState<boolean | null>(null);
+  const search = useDebouncedValue(searchQuery.trim());
+  const [organisationTypes, setOrganisationTypes] = useState<string[]>([]);
+
+  // Every list is paged, searched and filtered on the server.
   function load() {
     setLoading(true); setError("");
-    let request: Promise<Row[]>;
+    // Below national level the Schemes page has no search box or filter, so nothing narrows it.
+    const searchesHidden = resource === "Schemes" && nationalSchemes !== true;
+    const params = { page, page_size: pageSize, q: searchesHidden ? "" : search, status: searchesHidden ? "all" : statusFilter };
+    let request: Promise<ResourcePage<Row>>;
     if (resource === "Members") {
-      request = listMembers().then((records) => records.map((record) => ({ ...record, name: `${record.first_name} ${record.last_name}`, phone: record.primary_phone_number })));
+      request = listMemberPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({ ...record, name: `${record.first_name} ${record.last_name}`, phone: record.primary_phone_number })) }));
     } else if (resource === "Groups") {
-      request = listGroups().then((records) => records.map((record) => ({ ...record })));
+      request = listGroupPage(params);
     } else if (resource === "Organisations") {
-      request = listOrganisationPage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listOrganisationPage({ page, page_size: pageSize, q: search, type: statusFilter === "all" ? "" : statusFilter });
     } else if (resource === "Schemes") {
-      request = listSchemes().then((records) => records.map((record) => ({ ...record })));
+      request = listSchemePage(params);
       // A national unit (level 1) is only listed for users assigned at national level.
       listSchemeOrganisationUnits().then((units) => setNationalSchemes(units.some((unit) => unit.hierarchy_level === 1))).catch(() => setNationalSchemes(false));
     } else if (resource === "Policies") {
-      request = listPolicies().then((records) => records.map((record) => ({
+      request = listPolicyPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({
         ...record,
         premium_summary: record.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured",
-      })));
+      })) }));
     } else {
-      request = listResourceLocations(page, pageSize).then((result) => {
-        setTotal(result.total);
-        return result.items.map((record) => ({ ...record }));
-      });
+      request = listResourceLocations({ page, page_size: pageSize, q: search });
     }
-    request.then(setRows).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
+    request.then((result) => {
+      // A page past the end (rows removed meanwhile) comes back empty: go back to the first page.
+      if (!result.items.length && page > 1) { setPage(1); return; }
+      setTotal(result.total); setRows(result.items.map((record) => ({ ...record })));
+    }).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
   }
 
-  useEffect(() => { setPage(1); setSchemePackages(null); }, [resource]);
-  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); setStatusFilter("all"); load(); }, [resource, page, pageSize]);
-  // Without the search box and filter (schemes below national level), the list is not narrowed.
-  const searchesHidden = resource === "Schemes" && nationalSchemes !== true;
-  const visible = useMemo(() => rows.filter((row) => searchesHidden || (JSON.stringify(row).toLowerCase().includes(searchQuery.toLowerCase()) && (statusFilter === "all" || (resource === "Organisations" ? String(row.type_name ?? "").toLowerCase() === statusFilter : String(row.status ?? "").toLowerCase() === statusFilter)))), [rows, searchQuery, statusFilter, resource, searchesHidden]);
-  const organisationTypes = useMemo(() => [...new Set(rows.map((row) => String(row.type_name ?? "")).filter(Boolean))].sort(), [rows]);
+  useEffect(() => { setPage(1); setSchemePackages(null); setStatusFilter("all"); }, [resource]);
+  useEffect(() => { setPage(1); }, [search, statusFilter]);
+  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); load(); }, [resource, page, pageSize, search, statusFilter]);
+  useEffect(() => { if (resource === "Organisations") listOrganisationTypes().then((types) => setOrganisationTypes(types.map((type) => type.name).sort())).catch(() => setOrganisationTypes([])); }, [resource]);
+  const visible = rows;
   const managed = true;
   const displayResource = resource === "Policies" ? "Packages" : resource === "Organisations" ? "Facilities" : resource;
   const singular = resource === "Organisations" ? "facility" : resource === "Policies" ? "package" : resource.toLowerCase().replace(/s$/, "");
@@ -126,9 +134,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     return () => { cancelled = true; };
   }, [selectedMemberID, rows]);
 
-  const serverPaged = ["Locations", "Organisations"].includes(resource);
-  const clientPaging = usePagination(visible, `${resource}|${searchQuery}|${statusFilter}`);
-  const shownRows = serverPaged ? visible : clientPaging.pageItems;
+  const shownRows = visible;
   const allVisibleSelected = shownRows.length > 0 && shownRows.every((row) => selected.includes(row.id));
   const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes", "Policies"].includes(resource);
 
@@ -149,8 +155,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     if (openOperations) onOpenOperations();
   }
 
+  const confirm = useConfirm();
   async function deleteRows(records = selectedRows) {
-    if (deleting || !records.length || !window.confirm(`Delete ${records.length} selected ${singular}${records.length === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
+    if (deleting || !records.length || !(await confirm({ title: `Delete ${records.length} ${singular}${records.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
     setDeleting(true); setError("");
     try {
       const result = await deleteRecords(resource.toLowerCase() as DeletableResource, records.map((row) => row.id));
@@ -237,6 +244,6 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
         </> : <div className="context-empty"><div><Icon size={34} /></div><h2>{selected.length > 1 ? `${selected.length} ${displayResource.toLowerCase()} selected` : `No ${singular} selected`}</h2><p>{selected.length > 1 ? "Choose an action from the toolbar." : `Select a ${singular} to view details and available actions.`}</p></div>}
       </aside>}
     </div>
-    <ListPageFooter>{serverPaged ? <TablePagination page={page} pageSize={pageSize} totalItems={total} onChange={(next, size) => { setPage(next); setPageSize(size); }} /> : clientPaging.pager}</ListPageFooter>
+    <ListPageFooter><TablePagination page={page} pageSize={pageSize} totalItems={total} onChange={(next, size) => { setPage(next); setPageSize(size); }} /></ListPageFooter>
   </ListPage>;
 }

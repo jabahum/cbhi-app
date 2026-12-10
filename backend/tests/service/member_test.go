@@ -18,8 +18,8 @@ type memberRepositoryStub struct {
 func (*memberRepositoryStub) List(context.Context) ([]model.Member, error) {
 	return []model.Member{}, nil
 }
-func (*memberRepositoryStub) Search(context.Context, repository.MemberSearchFilters) ([]model.Member, error) {
-	return []model.Member{}, nil
+func (*memberRepositoryStub) Search(context.Context, repository.MemberSearchFilters) ([]model.Member, int64, error) {
+	return []model.Member{}, 0, nil
 }
 func (*memberRepositoryStub) FindByID(context.Context, int64) (*model.Member, error) { return nil, nil }
 
