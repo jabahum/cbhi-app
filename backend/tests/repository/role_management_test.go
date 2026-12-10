@@ -54,7 +54,10 @@ func TestRoleManagement(t *testing.T) {
 	if _, err := tx.Exec(ctx, `DELETE FROM role_privilege WHERE role_id = $1`, schemeUserRole); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(ctx, `DELETE FROM access_audit_log WHERE table_name = 'role_privilege' AND subject_role_id = $1`, schemeUserRole); err != nil {
+	// The audit log is append-only, so count only the entries this test adds.
+	const auditedQuery = `SELECT COUNT(*) FROM access_audit_log WHERE table_name = 'role_privilege' AND subject_role_id = $1 AND actor = 'auditor'`
+	var auditedBefore int
+	if err := tx.QueryRow(ctx, auditedQuery, schemeUserRole).Scan(&auditedBefore); err != nil {
 		t.Fatal(err)
 	}
 
@@ -81,8 +84,8 @@ func TestRoleManagement(t *testing.T) {
 		t.Fatalf("privileges after changes: %v %v", codes, err)
 	}
 	var audited int
-	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM access_audit_log WHERE table_name = 'role_privilege' AND subject_role_id = $1 AND actor = 'auditor'`, schemeUserRole).Scan(&audited); err != nil || audited != 3 {
-		t.Fatalf("audit rows = %d (%v), want 2 grants and 1 removal", audited, err)
+	if err := tx.QueryRow(ctx, auditedQuery, schemeUserRole).Scan(&audited); err != nil || audited-auditedBefore != 3 {
+		t.Fatalf("new audit rows = %d (%v), want 2 grants and 1 removal", audited-auditedBefore, err)
 	}
 
 	description := "  Day-to-day scheme work  "
