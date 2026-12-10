@@ -24,7 +24,7 @@ func TestGroupOrganisationScope(t *testing.T) {
 
 	_, err = db.Exec(ctx, `
 		CREATE TEMP TABLE organisation_unit_hierrachy (
-			id bigint, parent_id bigint, org_unit_name text,
+			id bigint, parent_id bigint, org_unit_name text, hierarchy_level int,
 			is_current boolean DEFAULT TRUE, status text DEFAULT 'ACTIVE'
 		);
 		CREATE TEMP TABLE user_organization (
@@ -40,9 +40,19 @@ func TestGroupOrganisationScope(t *testing.T) {
 			organisation_unit_id bigint, facility_group_sequence bigint
 		);
 		CREATE TEMP TABLE group_type (id bigint, type_name text, type_code text, is_current boolean, status text);
+		CREATE TEMP TABLE group_address (
+			id bigint, group_id bigint, country text, sub_region text, district text, county text,
+			subcounty text, parish text, village text, is_primary boolean, effective_start_date date
+		);
+		CREATE TEMP TABLE policy (id bigint, name text);
+		CREATE TEMP TABLE group_enrollment (id bigint, group_id bigint, policy_id bigint, start_date date, end_date date);
+		CREATE TEMP TABLE group_enrollment_copayment (group_enrollment_id bigint, service_type text, copayment_amount numeric);
+		CREATE TEMP TABLE group_premium_invoice (id bigint, group_enrollment_id bigint, total_premium_amount numeric);
+		CREATE TEMP TABLE group_premium_payment (id bigint, group_premium_invoice_id bigint, payment_date date);
+		CREATE TEMP TABLE group_premium_payment_allocation (group_premium_payment_id bigint, amount_applied numeric);
 		INSERT INTO group_type VALUES (1, 'Community', 'COMMUNITY', TRUE, 'ACTIVE');
-		INSERT INTO organisation_unit_hierrachy (id, parent_id, org_unit_name) VALUES
-			(1, NULL, 'Assigned'), (2, 1, 'Child facility'), (3, NULL, 'Other facility');
+		INSERT INTO organisation_unit_hierrachy (id, parent_id, org_unit_name, hierarchy_level) VALUES
+			(1, NULL, 'Assigned', 5), (2, 1, 'Child facility', 6), (3, NULL, 'Other facility', 6);
 		INSERT INTO user_organization (user_id, organisation_unit_id, effective_to) VALUES
 			(7, 1, NULL), (7, 3, CURRENT_DATE - 1), (8, 2, NULL);
 		INSERT INTO "group" (id, group_number, group_name, group_type_id, organisation_unit_id) VALUES
@@ -58,9 +68,9 @@ func TestGroupOrganisationScope(t *testing.T) {
 		userID int64
 		want   []int64
 	}{{7, []int64{1, 2}}, {8, []int64{2}}, {9, nil}} {
-		items, err := groups.List(ctx, tc.userID)
-		if err != nil || len(items) != len(tc.want) {
-			t.Fatalf("user %d: got groups %v, want IDs %v, error %v", tc.userID, items, tc.want, err)
+		items, total, err := groups.List(ctx, tc.userID, model.ListQuery{Page: 1, PageSize: 10})
+		if err != nil || len(items) != len(tc.want) || total != int64(len(tc.want)) {
+			t.Fatalf("user %d: got groups %v (total %d), want IDs %v, error %v", tc.userID, items, total, tc.want, err)
 		}
 		for i, item := range items {
 			if item.ID != tc.want[i] {
