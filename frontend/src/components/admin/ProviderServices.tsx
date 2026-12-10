@@ -111,7 +111,7 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
        {mode === "existing" ? <ComboBox<ServiceOption & { disabled: boolean }> size="sm" id="priced-service" titleText="Service name" placeholder="Search by service name or code" items={serviceChoices} itemToString={serviceLabel} helperText="Services already added for this provider are greyed out." selectedItem={serviceChoices.find((s) => s.id === serviceID) ?? null} onChange={({ selectedItem }) => setServiceID(selectedItem?.id ?? null)} shouldFilterItem={({ item, inputValue }) => serviceLabel(item).toLowerCase().includes((inputValue ?? "").trim().toLowerCase())} disabled={saving} /> : <>
         <TextInput size="sm" id="priced-name" name="service_name" labelText="Service name" required disabled={saving} />
         <TextInput size="sm" id="priced-code" name="service_code" labelText="Service code" required disabled={saving} />
-        <TextInput size="sm" id="priced-type" name="service_type" labelText="Service type" required disabled={saving} />
+        <Select size="sm" id="priced-type" name="service_type" labelText="Service type" defaultValue="" required disabled={saving}><SelectItem value="" text="Select service type" /><SelectItem value="OPD" text="OPD (Outpatient)" /><SelectItem value="IPD" text="IPD (Inpatient)" /></Select>
         <TextArea id="priced-description" name="description" labelText="Description (optional)" rows={3} disabled={saving} />
        </>}
       </div></FormSection>
