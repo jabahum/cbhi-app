@@ -3,6 +3,8 @@ package model
 import "time"
 
 type PolicyMember struct {
+	GroupEnrollmentID       *int64             `json:"group_enrollment_id,omitempty"`
+	EnrollmentUserID        int64              `json:"-"`
 	DependantsCovered       int                `json:"dependants_covered"`
 	Payment                 *EnrollmentPayment `json:"payment,omitempty"`
 	ID                      int64              `json:"id"`
@@ -22,10 +24,11 @@ type PolicyMember struct {
 }
 
 type PrincipalPolicyMember struct {
-	PolicyMemberID int64  `json:"policy_member_id"`
-	MemberID       int64  `json:"member_id"`
-	MemberNumber   string `json:"member_number"`
-	MemberName     string `json:"member_name"`
+	GroupEnrollmentID *int64 `json:"group_enrollment_id,omitempty"`
+	PolicyMemberID    int64  `json:"policy_member_id"`
+	MemberID          int64  `json:"member_id"`
+	MemberNumber      string `json:"member_number"`
+	MemberName        string `json:"member_name"`
 }
 
 type RelationshipType struct {

@@ -100,9 +100,10 @@ func (h *Handler) UpdateGroup(w http.ResponseWriter, r *http.Request) {
 }
 
 type registerGroupRequest struct {
-	TotalMembers  *int64 `json:"total_members"`
-	MaleMembers   *int64 `json:"male_members"`
-	FemaleMembers *int64 `json:"female_members"`
+	Enrollment    *model.GroupEnrollment `json:"enrollment"`
+	TotalMembers  *int64                 `json:"total_members"`
+	MaleMembers   *int64                 `json:"male_members"`
+	FemaleMembers *int64                 `json:"female_members"`
 
 	GroupNumber        string  `json:"group_number"`
 	GroupName          string  `json:"group_name"`
@@ -178,8 +179,9 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 
 	principal, _ := middleware.PrincipalFromContext(r.Context())
 	registration := &model.GroupRegistration{
-		UserID:    principal.UserID,
-		GroupType: request.GroupType,
+		Enrollment: request.Enrollment,
+		UserID:     principal.UserID,
+		GroupType:  request.GroupType,
 		Group: model.Group{
 			TotalMembers:  request.TotalMembers,
 			MaleMembers:   request.MaleMembers,
@@ -203,9 +205,23 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 		Members: members,
 	}
 
+	if request.Enrollment != nil {
+		if err := request.Enrollment.Validate(); err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+			return
+		}
+		if !h.requireEnrollmentPolicy(w, r, request.Enrollment.PolicyID) {
+			return
+		}
+	}
 	created, err := h.groups.Register(r.Context(), registration)
-	if errors.Is(err, service.ErrInvalidGroupRegistration) {
+	if errors.Is(err, service.ErrInvalidGroupRegistration) || errors.Is(err, repository.ErrGroupEnrollmentPeriod) ||
+		errors.Is(err, repository.ErrEnrollmentPremiumUnavailable) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	if errors.Is(err, repository.ErrGroupPremiumChanged) || errors.Is(err, repository.ErrGroupPremiumConflict) {
+		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 		return
 	}
 	if errors.Is(err, repository.ErrGroupFacilityRequired) {

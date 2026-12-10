@@ -42,7 +42,14 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   const [gender, setGender] = useState("");
   const [nationality, setNationality] = useState(UGANDA);
   const [nationalID, setNationalID] = useState("");
+  const [groupFunding, setGroupFunding] = useState(false);
+  const [dependentEnrollment, setDependentEnrollment] = useState<{ group_enrollment_id?: number; effective_date: string; expiry_date?: string }>();
   const [enrollNow, setEnrollNow] = useState(Boolean(dependentOf));
+  const groupTerm = affiliation === "group" ? group?.enrollment : undefined;
+  const fundingID = dependentOf ? dependentEnrollment?.group_enrollment_id : groupFunding ? groupTerm?.id : undefined;
+  const fundedStart = dependentOf ? dependentEnrollment?.effective_date.slice(0, 10) : groupTerm?.start_date;
+  const fundedEnd = dependentOf ? dependentEnrollment?.expiry_date?.slice(0, 10) : groupTerm?.end_date;
+  const availablePrincipals = principals.filter((item) => item.group_enrollment_id === fundingID);
   const controlPrefix = dependentOf ? `dependant-${dependentOf.id}` : "member-registration";
 
   useEffect(() => {
@@ -55,6 +62,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     listMemberPolicyEnrollments(dependentOf.id).then((items) => {
       const enrollment = items.find((item) => item.is_principal && item.status.toLowerCase() === "active");
       if (!enrollment) return;
+      setDependentEnrollment(enrollment);
       setSelectedPackage(String(enrollment.policy_id));
       setSelectedPrincipal(String(enrollment.id));
       setLoadingPrincipals(true);
@@ -114,6 +122,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
   // A member who joins a group takes the group's address as their location.
   function selectGroup(item: GroupRecord | null) {
     setGroup(item);
+    setGroupFunding(false);
     const location = item?.address;
     if (location) setAddress({ ...emptyAddress(), ...Object.fromEntries(levels.map((level) => [level, location[level] ?? ""])), country: location.country || "Uganda" } as Record<Level, string>);
   }
@@ -142,7 +151,7 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
     if (Object.keys(validationErrors).length > 0) return;
     setSubmitting(true);
     try {
-      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(value("policy_id")), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
+      await registerMember({ national_id_number: nin || null, first_name: value("first_name").toUpperCase(), last_name: value("last_name").toUpperCase(), gender: value("gender") || null, nationality, date_of_birth: value("date_of_birth"), primary_phone_number: contact.values.primary_phone_number, alternate_phone_number: contact.values.alternate_phone_number, email: contact.values.email, occupation: value("occupation") || null, level_of_education: value("education") || null, status: "active", is_current: true, created_by: createdBy, address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), address_type_code: value("address_type_code"), is_primary: true, status: "active", effective_start_date: new Date().toISOString() }, ...(affiliation === "group" ? { group_assignment: { group_number: value("group_number"), member_role: "member", join_date: today, is_current: true, created_by: createdBy } } : {}), ...(enrollNow ? { policy_enrollment: { ...(fundingID ? { group_enrollment_id: fundingID } : principal ? { payment: enrollmentPayment(data) } : {}), policy_id: Number(selectedPackage), relationship_type: principal ? null : Number(value("relationship_type")), principal_policy_member_id: principal ? null : Number(value("principal_policy_member_id")), is_principal: principal, effective_date: value("effective_date"), expiry_date: value("expiry_date") || null, status: "active", created_by: createdBy } } : {}) });
       onCreated();
     } catch (cause) { const message = cause instanceof Error ? cause.message : "Member registration failed."; const serverErrors = apiFieldErrors(apiErrorFields(cause)); if (Object.keys(serverErrors).length) setFieldErrors((current) => ({ ...current, ...serverErrors })); setError(message); }
     finally { setSubmitting(false); }
@@ -197,15 +206,20 @@ export function MemberCreatePanel({ createdBy, onClose, onCreated, dependentOf }
         {enrollNow && <Checkbox id={`${controlPrefix}-principal`} labelText="Principal member" checked={principal} onChange={(_, data) => setPrincipal(data.checked)} />}
       </div>}
       {enrollNow && <>
+      {!dependentOf && groupTerm && <Checkbox id="registration-group-funded" labelText="Use the group premium" checked={Boolean(fundingID)} onChange={(_, data) => {
+        setGroupFunding(data.checked);
+        choosePackage(data.checked ? String(groupTerm.policy_id) : "");
+      }} />}
+      {fundingID && <p>Uses the group premium schedule.</p>}
       <div className="member-section-grid enrollment-payment-grid">
-      <Select id="registration-package" name="policy_id" labelText="Package" value={selectedPackage} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
-      <TextInput id="registration-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={today} required />
-      <TextInput id="registration-expiry-date" name="expiry_date" type="date" labelText="End date" invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={() => setFieldErrors((current) => ({ ...current, expiry_date: "" }))} />
+      <Select id="registration-package" name="policy_id" labelText="Package" value={selectedPackage} disabled={Boolean(fundingID)} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
+      <TextInput id="registration-effective-date" name="effective_date" type="date" labelText="Start date" key={fundingID ?? "individual"} min={fundingID ? fundedStart : undefined} max={fundingID ? fundedEnd : undefined} defaultValue={fundingID && fundedStart && fundedStart > today ? fundedStart : today} required />
+      <TextInput id="registration-expiry-date" name="expiry_date" type="date" labelText="End date" key={fundingID ?? "individual-end"} min={fundingID ? fundedStart : undefined} max={fundingID ? fundedEnd : undefined} defaultValue={fundingID ? fundedEnd : undefined} required={Boolean(fundingID)} invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={() => setFieldErrors((current) => ({ ...current, expiry_date: "" }))} />
       </div>
-      {principal && <EnrollmentPaymentFields policyID={selectedPackage} />}
-      {!principal && <><Select id="registration-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : principals.length ? "Select principal member" : "No principal member enrolled in this package"} />{principals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="registration-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
+      {principal && !fundingID && <EnrollmentPaymentFields policyID={selectedPackage} />}
+      {!principal && <><Select id="registration-principal-member" name="principal_policy_member_id" labelText="Principal member to link" disabled={!selectedPackage || loadingPrincipals} value={selectedPrincipal} onChange={(event) => setSelectedPrincipal(event.target.value)} required><SelectItem value="" text={loadingPrincipals ? "Loading principal members…" : availablePrincipals.length ? "Select principal member" : "No principal member enrolled in this package"} />{availablePrincipals.map((item) => <SelectItem key={item.policy_member_id} value={String(item.policy_member_id)} text={`${item.member_name}${item.member_number ? ` (${item.member_number})` : ""}`} />)}</Select><Select id="registration-relationship" name="relationship_type" labelText="Relationship to principal" required><SelectItem value="" text="Select relationship type" />{relationshipTypes.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.code} — ${item.description}`} />)}</Select></>}
       </>}
     </div></FormSection></div>
-    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && !group) || (enrollNow && !principal && principals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
+    <FormActions id="review-confirm"><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingLocations || loadingResidence || (enrollNow && packages.length === 0) || (affiliation === "group" && !group) || (enrollNow && !principal && availablePrincipals.length === 0)}>{submitting ? "Registering…" : "Save member"}</Button></FormActions>
   </form></div>;
 }

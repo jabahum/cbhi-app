@@ -53,6 +53,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const startForm = useUnsavedChanges();
   const serviceForm = useUnsavedChanges();
   const [serviceQuery, setServiceQuery] = useState("");
+  const [encounterPolicyID, setEncounterPolicyID] = useState("");
+  const [encounterType, setEncounterType] = useState("OUTPATIENT");
   const [startingEncounter, setStartingEncounter] = useState(false);
   const [savingEncounter, setSavingEncounter] = useState(false);
   const [encounterError, setEncounterError] = useState("");
@@ -93,6 +95,9 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const name = member ? `${member.first_name} ${member.last_name}` : eligibility?.member_name ?? memberNumber;
   const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
   const activePolicy = policies[0];
+  const encounterPolicy = policies.find((policy) => String(policy.id) === encounterPolicyID) ?? activePolicy;
+  const serviceType = encounterType === "INPATIENT" ? "IPD" : encounterType === "OUTPATIENT" ? "OPD" : undefined;
+  const groupCopayment = encounterPolicy?.group_copayments?.find((item) => item.service_type === serviceType)?.copayment_amount;
 
   async function loadEncounter() {
     const [currentResult, historyResult] = await Promise.allSettled([
@@ -197,8 +202,9 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
           <Form id="start-encounter-form" className="encounter-dialog-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
             <p>Create an in-progress encounter for {name}.</p>
             {encounterError && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not start the encounter" subtitle={encounterError} />}
-            <Select id="encounter-policy" name="policy_id" labelText="Package" defaultValue={activePolicy?.id} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
-            <Select id="encounter-type" name="encounter_type" labelText="Encounter type" defaultValue="OUTPATIENT" required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+            <Select id="encounter-policy" name="policy_id" labelText="Package" value={encounterPolicy?.id ?? ""} onChange={(event) => setEncounterPolicyID(event.target.value)} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
+            <Select id="encounter-type" name="encounter_type" labelText="Encounter type" value={encounterType} onChange={(event) => setEncounterType(event.target.value)} required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+            {groupCopayment !== undefined && <p>Group copayment due · UGX {formatNumber(groupCopayment)}</p>}
             <div className="encounter-dialog-row">
               <FormattedNumberInput id="encounter-copayment" name="copayment_amount" labelText="Copayment received (UGX)" placeholder="Optional" minValue={0.01} maxValue={9999999999.99} />
               <Select id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue=""><SelectItem value="" text="Select if paid" />{Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>

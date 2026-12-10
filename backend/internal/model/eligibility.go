@@ -16,12 +16,13 @@ type MemberEligibility struct {
 }
 
 type EligiblePolicy struct {
-	ID            int64                   `json:"id"`
-	PolicyCode    string                  `json:"policy_code"`
-	Name          string                  `json:"name"`
-	EffectiveDate time.Time               `json:"effective_date"`
-	ExpiryDate    *time.Time              `json:"expiry_date,omitempty"`
-	Services      []EligiblePolicyService `json:"services"`
+	GroupCopayments []GroupCopayment        `json:"group_copayments,omitempty"`
+	ID              int64                   `json:"id"`
+	PolicyCode      string                  `json:"policy_code"`
+	Name            string                  `json:"name"`
+	EffectiveDate   time.Time               `json:"effective_date"`
+	ExpiryDate      *time.Time              `json:"expiry_date,omitempty"`
+	Services        []EligiblePolicyService `json:"services"`
 }
 
 type EligiblePolicyService struct {

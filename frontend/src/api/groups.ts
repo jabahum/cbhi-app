@@ -33,3 +33,20 @@ export function updateGroup(id: number, payload: GroupUpdatePayload) {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
   });
 }
+
+export type GroupPremiumSchedule = {
+  payment_frequency: "FULL" | "MONTHLY" | "QUARTERLY" | "SEMI_ANNUALLY" | "ANNUALLY";
+  initial_payment_type?: "FULL" | "PARTIAL";
+  total_premium_amount: number;
+  installments: { due_date: string; amount_due: number; amount_paid?: number }[];
+};
+
+export function getGroupPremium(enrollmentID: number) {
+  return getJSON<GroupPremiumSchedule | null>(`/api/v1/group-enrollments/${enrollmentID}/premium`);
+}
+
+export function recordGroupPayment(enrollmentID: number, payment: Record<string, unknown>) {
+  return getJSON<void>(`/api/v1/group-enrollments/${enrollmentID}/premium/payments`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payment),
+  });
+}
