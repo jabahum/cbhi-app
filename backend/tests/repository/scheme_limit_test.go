@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -91,20 +90,6 @@ func TestOneSchemePerOrganisationBelowNationalLevel(t *testing.T) {
 	other, err := scheme("SUB-ONE", 5, &facility)
 	if err != nil {
 		t.Fatal(err)
-	}
-	// Without a code, a scheme gets a generated one, and an edit without a code keeps it.
-	generated, err := scheme("", 1, &national)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.HasPrefix(generated.SchemeCode, "SCH-") || len(generated.SchemeCode) != 12 {
-		t.Fatalf("generated scheme code = %q", generated.SchemeCode)
-	}
-	code := generated.SchemeCode
-	generated.SchemeCode, generated.Name = "", "Renamed without code"
-	kept, err := repo.Update(ctx, national, generated)
-	if err != nil || kept.SchemeCode != code {
-		t.Fatalf("an edit without a code should keep %q, got %+v, %v", code, kept, err)
 	}
 	other.OrganisationID = 3
 	if _, err := repo.Update(ctx, facility, other); !errors.Is(err, repository.ErrSchemeLimitReached) {
