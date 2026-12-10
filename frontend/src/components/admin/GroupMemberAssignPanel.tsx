@@ -2,13 +2,14 @@ import { FormEvent, useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { SearchPicker } from "../layout/ListPage";
 import { Close, Group } from "@carbon/icons-react";
-import { FormActions } from "../layout/Registration";
+import { FormActions, useGuardedClose } from "../layout/Registration";
 import { assignGroupMember, groupLabel, searchActiveGroups } from "../../api/resources";
 import type { GroupRecord, MemberRecord } from "../../api/resources";
 
 const today = new Date().toISOString().slice(0, 10);
 
 export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned }: { member: MemberRecord; createdBy: string; onClose: () => void; onAssigned: () => void }) {
+  const guardClose = useGuardedClose();
   const [group, setGroup] = useState<GroupRecord | null>(null);
   const [saving, setSaving] = useState(false);
   const [current, setCurrent] = useState(true);
@@ -35,6 +36,6 @@ export function GroupMemberAssignPanel({ member, createdBy, onClose, onAssigned 
     <TextInput id="assignment-join-date" name="join_date" type="date" labelText="Join date" defaultValue={today} required />
     <TextInput id="assignment-exit-date" name="exit_date" type="date" labelText="Exit date" />
     <Checkbox id="assignment-current" labelText="Current group membership" checked={current} onChange={(_, data) => setCurrent(data.checked)} />
-    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={Group} disabled={saving || !group}>{saving ? "Assigning…" : "Assign to group"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={Group} disabled={saving || !group}>{saving ? "Assigning…" : "Assign to group"}</Button></FormActions>
   </form></div>;
 }

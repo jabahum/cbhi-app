@@ -1,6 +1,6 @@
 import { SearchPicker } from "../layout/ListPage";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
 import { FormEvent, useEffect, useState } from "react";
 import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
@@ -42,6 +42,7 @@ function currentLocalDate() {
 }
 
 export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, scheme }: { scheme?: Pick<SchemeRecord, "id" | "name">; initial?: PackageDetails; createdBy: string; onClose: () => void; onCreated: () => void }) {
+  const guardClose = useGuardedClose();
   // The edited package's own scheme stays selected even when it is not one of the user's own schemes.
   const [selectedScheme, setSelectedScheme] = useState<Pick<SchemeRecord, "id" | "name"> | null>(scheme ?? (initial ? { id: initial.scheme_id, name: initial.scheme_name } : null)); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<ServiceOption[]>([]);
@@ -92,6 +93,6 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <Select size="sm" id={`frequency`} name={`frequency`} labelText="Payment frequency" defaultValue={initial?.premiums?.[0]?.payment_frequency ?? "ANNUALLY"} required><SelectItem value="MONTHLY" text="Monthly" /><SelectItem value="QUARTERLY" text="Quarterly" /><SelectItem value="SEMI_ANNUALLY" text="Semi-annually" /><SelectItem value="ANNUALLY" text="Annually" /></Select>
         </div>
       </FormSection></div>
-    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingServices || !!servicesError || !schemeID || selectedServices.length === 0}>{saving ? "Saving…" : initial ? "Save changes" : "Create package"}</Button></FormActions>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loadingServices || !!servicesError || !schemeID || selectedServices.length === 0}>{saving ? "Saving…" : initial ? "Save changes" : "Create package"}</Button></FormActions>
   </RegistrationForm></div>;
 }

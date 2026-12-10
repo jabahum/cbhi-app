@@ -1,6 +1,6 @@
 import { financialLedgerCSV, ledgerLines } from "../src/components/admin/financialRecordsCSV";
 import { AdministrativeCosts, FinancialCostForm } from "../src/components/admin/AdministrativeCosts";
-import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
+import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
@@ -109,6 +109,24 @@ test('group counts are compact and accept total membership without gender data',
  assert.deepEqual(readGroupMembershipCounts(data),{total_members:19,male_members:8,female_members:12});
  data.set('male_members','-1');
  assert.throws(() => readGroupMembershipCounts(data),/whole number/);
+});
+
+test('group gender counts auto-fill from the total and vice versa', () => {
+ const base = { total_members: '20', male_members: '', female_members: '' };
+ // Entering male fills female so the pair sums to the total.
+ assert.deepEqual(autoFillGroupCounts({ ...base, male_members: '8' }, 'male_members'), { total_members: '20', male_members: '8', female_members: '12' });
+ // Entering female fills male (vice versa).
+ assert.deepEqual(autoFillGroupCounts({ ...base, female_members: '5' }, 'female_members'), { total_members: '20', male_members: '15', female_members: '5' });
+ // Editing the total fills the single gender count that is already present.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '30', male_members: '8', female_members: '' }, 'total_members'), { total_members: '30', male_members: '8', female_members: '22' });
+ // No total yet: nothing is derived.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '', male_members: '8', female_members: '' }, 'male_members'), { total_members: '', male_members: '8', female_members: '' });
+ // A count larger than the total leaves the counterpart untouched.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '20', male_members: '25', female_members: '' }, 'male_members'), { total_members: '20', male_members: '25', female_members: '' });
+ // A valid auto-filled pair passes form validation.
+ const data = new FormData();
+ data.set('total_members', '20'); data.set('male_members', '8'); data.set('female_members', '12');
+ assert.deepEqual(readGroupMembershipCounts(data), { total_members: 20, male_members: 8, female_members: 12 });
 });
 
 test('registration and edit forms include group membership fields', () => {
@@ -245,17 +263,15 @@ test('editing a package offers every scheme service with the package services ti
 });
 
 import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
-test('scheme form lists its packages with remove and confirm steps', () => {
+test('scheme form lists its packages, each with a remove button', () => {
  const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY' }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
  const noop = () => {};
- const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, onRemove: noop }));
  assert.match(html, /class="scheme-packages-list"/);
  assert.match(html, /B-1 · 50,000.00 \/ annually/);
  assert.match(html, /P-1 · Not configured/);
  assert.match(html, /Remove Basic/);
- const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(confirming, /Remove this package\?/);
- assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ assert.match(html, /Remove Plus/);
  const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
  assert.match(unsaved, /saved when you register the scheme/);
  assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
@@ -300,4 +316,38 @@ import { listPath } from '../src/api/resources';
 test('list URLs leave out empty values and the "all" status', () => {
  assert.equal(listPath('/api/v1/members', {page:2,page_size:30,q:'  jane ',status:'all',number:''}), '/api/v1/members?page=2&page_size=30&q=jane');
  assert.equal(listPath('/api/v1/policies', {status:'active',scheme_id:5}), '/api/v1/policies?status=active&scheme_id=5');
+});
+
+import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
+
+test('toasts render in one live region, close on their own, and are dropped without a provider', () => {
+ const html = renderToStaticMarkup(h(ToastProvider, null, h('p', null, 'page')));
+ assert.match(html, /<p>page<\/p><div class="toast-stack" aria-live="polite"><\/div>/);
+ assert.ok(TOAST_TIMEOUTS.success > 0 && TOAST_TIMEOUTS.error > TOAST_TIMEOUTS.success, 'errors stay longer than successes');
+ let api: ReturnType<typeof useToast> | undefined;
+ const Probe = () => { api = useToast(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.doesNotThrow(() => api!.success('saved'));
+});
+
+import { ConfirmProvider, useConfirm } from '../src/components/layout/AppLayout';
+
+test('the shared confirmation renders nothing until asked, and confirms nothing without a provider', async () => {
+ assert.equal(renderToStaticMarkup(h(ConfirmProvider, null, h('p', null, 'page'))), '<p>page</p>');
+ let ask: ReturnType<typeof useConfirm> | undefined;
+ const Probe = () => { ask = useConfirm(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.equal(await ask!({ title: 'Delete?' }), false);
+});
+
+test('a breadcrumb leads back from each page, using the menu name for the section', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const packages = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Policies'}));
+ assert.match(packages, /class="[^"]*admin-breadcrumb/);
+ assert.match(packages, /<a href="#"[^>]*>Dashboard<\/a>/);
+ assert.match(packages, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>Packages</);
+ const member = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Members',initialMemberNumber:'KISE-000023-A'}));
+ assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
+ assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
+ assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
 });
