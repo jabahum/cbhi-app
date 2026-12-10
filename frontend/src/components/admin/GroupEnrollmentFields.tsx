@@ -130,8 +130,6 @@ function GroupEnrollmentPaymentFields({ policyID, quote, frequency, setFrequency
       }}
       helperText={frequency && frequency !== "FULL" ? "Installments are scheduled from the enrollment start date." : undefined}>
       <SelectItem value="" text="No group payment" />
-      <SelectItem value="FULL" text="One-time" />
-      <SelectItem value="MONTHLY" text="Monthly" />
       <SelectItem value="QUARTERLY" text="Quarterly" />
       <SelectItem value="SEMI_ANNUALLY" text="Every six months" />
       <SelectItem value="ANNUALLY" text="Annually" />
