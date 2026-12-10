@@ -214,7 +214,7 @@ export function MemberEditPanel({ member, updatedBy, onClose, onUpdated, onAddDe
       {enrollNow && !enrollmentLocked && <>
       <div className="member-section-grid enrollment-payment-grid">
       <Select id="edit-enrollment-package" name="policy_id" labelText="Package" value={selectedPackage} onChange={(event) => choosePackage(event.target.value)} required><SelectItem value="" text={packages.length ? "Select package" : "No active packages available"} />{packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={`${item.policy_code} — ${item.name}`} />)}</Select>
-      <TextInput id="edit-enrollment-effective-date" name="effective_date" type="date" labelText="Start date" value={effectiveDate} readOnly={Boolean(enrollment)} onChange={(event) => { setEffectiveDate(event.target.value); clearFieldError("expiry_date"); }} required />
+      <TextInput id="edit-enrollment-effective-date" name="effective_date" type="date" labelText="Start date" value={effectiveDate} readOnly={Boolean(enrollment && !enrollment.group_enrollment_id)} onChange={(event) => { setEffectiveDate(event.target.value); clearFieldError("expiry_date"); }} required />
       <TextInput id="edit-enrollment-expiry-date" name="expiry_date" type="date" labelText="End date" value={expiryDate} invalid={Boolean(fieldErrors.expiry_date)} invalidText={fieldErrors.expiry_date} onChange={(event) => { setExpiryDate(event.target.value); clearFieldError("expiry_date"); }} />
       </div>
       {!enrollment && principal && <EnrollmentPaymentFields policyID={selectedPackage} payer={`${member.first_name} ${member.last_name}`} />}

@@ -145,6 +145,9 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 		got.Installments[0].AmountPaid != "25000.01" || got.Installments[1].DueDate != "2021-02-28" {
 		t.Fatalf("inline enrollment premium: %#v, %v", got, err)
 	}
+	if got.InitialPayment == nil || *got.InitialPayment != *inline.Premium.InitialPayment {
+		t.Fatalf("initial payment: got %#v, want %#v", got.InitialPayment, inline.Premium.InitialPayment)
+	}
 	var today string
 	if err := db.QueryRow(ctx, "SELECT CURRENT_DATE::text").Scan(&today); err != nil {
 		t.Fatal(err)

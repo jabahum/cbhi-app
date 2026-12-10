@@ -4,20 +4,12 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow, TextInput,
 } from "@carbon/react";
 import { Calendar, Close, Currency } from "@carbon/icons-react";
-import { getGroupPremium, recordGroupPayment, type GroupPremiumSchedule } from "../../api/groups";
+import { getGroupPremium, groupPaymentFrequencyLabels, recordGroupPayment, type GroupPremiumSchedule } from "../../api/groups";
 import type { GroupEnrollmentInput } from "../../types/api";
 import { formatNumber } from "../../utils/numberFormat";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { FormActions, FormSection, useGuardedClose, useResetRegistrationChanges } from "../layout/Registration";
 import "./GroupPremiumPanel.css";
-
-const frequencyLabels: Record<GroupPremiumSchedule["payment_frequency"], string> = {
-  FULL: "One-time",
-  MONTHLY: "Monthly",
-  QUARTERLY: "Quarterly",
-  SEMI_ANNUALLY: "Every six months",
-  ANNUALLY: "Annually",
-};
 
 export function GroupPremiumPanel({ enrollment, groupName, onPaymentRecorded, onClose }: {
   enrollment: GroupEnrollmentInput & { id: number };
@@ -89,7 +81,7 @@ export function GroupPremiumPanel({ enrollment, groupName, onPaymentRecorded, on
       {(schedule || enrollment.copayments.length > 0) && <FormSection id="group-payment-summary" title="Premium summary" icon={<Currency size={19} />}>
         <dl className="group-premium-summary" aria-label="Premium summary details" tabIndex={0}>
           {schedule && <>
-            <div><dt className="cds--label">Payment frequency</dt><dd>{frequencyLabels[schedule.payment_frequency]}</dd></div>
+            <div><dt className="cds--label">Payment frequency</dt><dd>{groupPaymentFrequencyLabels[schedule.payment_frequency]}</dd></div>
             <div><dt className="cds--label">Outstanding premium</dt><dd>UGX {formatNumber(balance / 100)}</dd></div>
             {schedule.initial_payment_type && <div>
               <dt className="cds--label">Payment at enrollment</dt>

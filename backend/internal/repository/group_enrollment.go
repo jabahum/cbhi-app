@@ -95,6 +95,13 @@ func (r *GroupRepository) GroupPremium(ctx context.Context, userID, enrollmentID
 	err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT
 		(SELECT json_build_object('payment_frequency', invoice.payment_frequency,
 			'initial_payment_type', invoice.initial_payment_type,
+			'initial_payment', (SELECT json_build_object(
+				'amount_received', payment.amount_received, 'payment_date', payment.payment_date,
+				'payment_method', payment.payment_method, 'receipt_number', payment.receipt_number,
+				'payment_reference', COALESCE(payment.payment_reference, ''))
+				FROM group_premium_payment payment
+				WHERE payment.group_premium_invoice_id = invoice.id AND invoice.initial_payment_type IN ('FULL', 'PARTIAL')
+				ORDER BY payment.id LIMIT 1),
 			'total_premium_amount', invoice.total_premium_amount,
 			'installments', (SELECT json_agg(json_build_object('due_date', installment.due_date,
 				'amount_due', installment.amount_due, 'amount_paid', COALESCE((

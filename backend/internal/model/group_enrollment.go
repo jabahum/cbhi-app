@@ -136,6 +136,7 @@ func (p GroupEnrollmentPremium) Schedule(start, end time.Time) (GroupPremiumSche
 type GroupPremiumSchedule struct {
 	PaymentFrequency   string                    `json:"payment_frequency"`
 	InitialPaymentType string                    `json:"initial_payment_type,omitempty"`
+	InitialPayment     *GroupPremiumPayment      `json:"initial_payment,omitempty"`
 	TotalPremium       json.Number               `json:"total_premium_amount"`
 	Installments       []GroupPremiumInstallment `json:"installments"`
 }

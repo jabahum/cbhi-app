@@ -37,8 +37,23 @@ export function updateGroup(id: number, payload: GroupUpdatePayload) {
 export type GroupPremiumSchedule = {
   payment_frequency: "FULL" | "MONTHLY" | "QUARTERLY" | "SEMI_ANNUALLY" | "ANNUALLY";
   initial_payment_type?: "FULL" | "PARTIAL";
+  initial_payment?: {
+    amount_received: number;
+    payment_date: string;
+    payment_method: string;
+    receipt_number: string;
+    payment_reference: string;
+  };
   total_premium_amount: number;
   installments: { due_date: string; amount_due: number; amount_paid?: number }[];
+};
+
+export const groupPaymentFrequencyLabels: Record<GroupPremiumSchedule["payment_frequency"], string> = {
+  FULL: "One-time",
+  MONTHLY: "Monthly",
+  QUARTERLY: "Quarterly",
+  SEMI_ANNUALLY: "Every six months",
+  ANNUALLY: "Annually",
 };
 
 export function getGroupPremium(enrollmentID: number) {
