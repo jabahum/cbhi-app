@@ -9,6 +9,7 @@ import type { GroupEnrollmentInput } from "../../types/api";
 import { formatNumber } from "../../utils/numberFormat";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { FormActions, FormSection, useGuardedClose, useResetRegistrationChanges } from "../layout/Registration";
+import "./GroupPremiumPanel.css";
 
 const frequencyLabels: Record<GroupPremiumSchedule["payment_frequency"], string> = {
   FULL: "One-time",
@@ -86,7 +87,7 @@ export function GroupPremiumPanel({ enrollment, groupName, onPaymentRecorded, on
       {schedule === undefined && !error && <InlineLoading description="Loading group premium…" />}
       {schedule === null && <InlineNotification kind="info" title="This enrollment has no group premium schedule." lowContrast hideCloseButton />}
       {(schedule || enrollment.copayments.length > 0) && <FormSection id="group-payment-summary" title="Premium summary" icon={<Currency size={19} />}>
-        <dl className="member-section-grid">
+        <dl className="group-premium-summary" aria-label="Premium summary details" tabIndex={0}>
           {schedule && <>
             <div><dt className="cds--label">Payment frequency</dt><dd>{frequencyLabels[schedule.payment_frequency]}</dd></div>
             <div><dt className="cds--label">Outstanding premium</dt><dd>UGX {formatNumber(balance / 100)}</dd></div>
