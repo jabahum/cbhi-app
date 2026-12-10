@@ -2,8 +2,18 @@ package model
 
 // Role is a selectable system access role.
 type Role struct {
-	ID       int64  `json:"id"`
-	RoleName string `json:"role_name"`
+	ID          int64   `json:"id"`
+	RoleCode    string  `json:"role_code"`
+	RoleName    string  `json:"role_name"`
+	Description *string `json:"description,omitempty"`
+}
+
+// Privilege is a permission that roles grant.
+type Privilege struct {
+	ID          int64   `json:"id"`
+	Code        string  `json:"privilege_code"`
+	Name        string  `json:"privilege_name"`
+	Description *string `json:"description,omitempty"`
 }
 
 // Role codes identify the two system roles in authorization checks.
