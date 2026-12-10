@@ -26,7 +26,7 @@ func TestServiceUtilizationScopeAndCosts(t *testing.T) {
 	}
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `
- CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,org_unit_name text,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,org_unit_name text,status text,is_current boolean DEFAULT TRUE,hierarchy_level int DEFAULT 6);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE member(id bigint,number text,gender text,date_of_birth date);
  CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint);
