@@ -7,10 +7,12 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
 var ErrGroupEnrollmentPeriod = errors.New("group enrollment dates must fall within an active and accessible package's validity period")
+var ErrGroupEnrollmentFutureStart = errors.New("group package start date cannot be in the future")
 
 func insertGroupEnrollment(ctx context.Context, tx pgx.Tx, groupID, userID int64, actor string, enrollment *model.GroupEnrollment) (*model.GroupEnrollment, error) {
 	created := *enrollment
@@ -24,6 +26,10 @@ func insertGroupEnrollment(ctx context.Context, tx pgx.Tx, groupID, userID int64
 		return nil, ErrGroupEnrollmentPeriod
 	}
 	if err != nil {
+		var constraintError *pgconn.PgError
+		if errors.As(err, &constraintError) && constraintError.Code == "23514" && constraintError.ConstraintName == "group_enrollment_start_date_not_future" {
+			return nil, ErrGroupEnrollmentFutureStart
+		}
 		return nil, fmt.Errorf("create group enrollment: %w", err)
 	}
 	for _, copayment := range enrollment.Copayments {

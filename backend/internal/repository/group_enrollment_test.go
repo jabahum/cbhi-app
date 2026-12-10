@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
@@ -70,6 +71,11 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 		t.Fatal(err)
 	}
 	exec(string(frequencies))
+	startDateLimit, err := os.ReadFile("../../migrations/20261210000003_group_enrollment_start_date.up.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	exec(string(startDateLimit))
 	tx, err := db.Begin(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +89,28 @@ func TestGroupPremiumPartialPayments(t *testing.T) {
 		t.Fatal(err)
 	}
 	if err := tx.Commit(ctx); err != nil {
+		t.Fatal(err)
+	}
+	_, err = db.Exec(ctx, `UPDATE group_enrollment
+		SET start_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Kampala')::date + 1,
+			end_date = (CURRENT_TIMESTAMP AT TIME ZONE 'Africa/Kampala')::date + 2
+		WHERE id = $1`, enrollment.ID)
+	var constraintError *pgconn.PgError
+	if !errors.As(err, &constraintError) || constraintError.ConstraintName != "group_enrollment_start_date_not_future" {
+		t.Fatalf("expected the database to reject a future start date: %v", err)
+	}
+	futureTx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer futureTx.Rollback(ctx)
+	_, err = insertGroupEnrollment(ctx, futureTx, 1, 1, "test", &model.GroupEnrollment{
+		PolicyID: 1, StartDate: "2099-01-01", EndDate: "2099-12-31",
+	})
+	if !errors.Is(err, ErrGroupEnrollmentFutureStart) {
+		t.Fatalf("expected the API error for a future start date: %v", err)
+	}
+	if err := futureTx.Rollback(ctx); err != nil {
 		t.Fatal(err)
 	}
 	repo := NewGroupRepository(db)

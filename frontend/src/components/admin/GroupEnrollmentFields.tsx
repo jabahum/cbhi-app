@@ -62,6 +62,8 @@ export function GroupEnrollmentFields() {
   const policy = packages.find((item) => String(item.id) === selected);
   const earliest = policy?.effective_date?.slice(0, 10);
   const latest = policy?.expiry_date?.slice(0, 10);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format();
+  const latestStart = latest && latest < today ? latest : today;
 
   return <div className="member-section-grid">
     {error && <InlineNotification className="member-section-notification" kind="error" title="Could not load packages" subtitle={error} lowContrast hideCloseButton />}
@@ -74,7 +76,7 @@ export function GroupEnrollmentFields() {
         {packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}
       </Select>
     </div>
-    <TextInput size="sm" id={`${id}-start`} name="group_enrollment_start" labelText="Start date" type="date" min={earliest} max={latest} value={startDate} onChange={(event) => setStartDate(event.target.value)} disabled={!selected} required={Boolean(selected)} />
+    <TextInput size="sm" id={`${id}-start`} name="group_enrollment_start" labelText="Start date" type="date" min={earliest} max={latestStart} value={startDate} onChange={(event) => setStartDate(event.target.value)} disabled={!selected} required={Boolean(selected)} />
     <TextInput key={`${selected}-end`} size="sm" id={`${id}-end`} name="group_enrollment_end" labelText="End date" type="date" min={earliest} max={latest} disabled={!selected} required={Boolean(selected)} />
     {serviceTypes.map((type) => (
       <FormattedNumberInput key={`${selected}-${type}`} size="sm" id={`${id}-${type}`} name={`group_copayment_${type}`}

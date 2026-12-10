@@ -216,7 +216,7 @@ func (h *Handler) RegisterGroup(w http.ResponseWriter, r *http.Request) {
 	}
 	created, err := h.groups.Register(r.Context(), registration)
 	if errors.Is(err, service.ErrInvalidGroupRegistration) || errors.Is(err, repository.ErrGroupEnrollmentPeriod) ||
-		errors.Is(err, repository.ErrEnrollmentPremiumUnavailable) {
+		errors.Is(err, repository.ErrGroupEnrollmentFutureStart) || errors.Is(err, repository.ErrEnrollmentPremiumUnavailable) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
