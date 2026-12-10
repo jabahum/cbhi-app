@@ -168,10 +168,10 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Schemes" && schemePackages && <PolicyCreatePanel key={schemePackages.id} scheme={schemePackages} createdBy={createdBy} onClose={() => setSchemePackages(null)} onCreated={() => { setSchemePackages(null); setPackagesRevision((value) => value + 1); setNotice("Package created successfully."); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && creating} onClose={() => setCreating(false)} size="lg">
-      <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully."); load(); }} />
+      {resource === "Members" && creating && <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && creating} onClose={() => setCreating(false)} size="md">
-      <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />
+      {resource === "Groups" && creating && <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && creating} onClose={() => setCreating(false)} size="md">
       {resource === "Schemes" && creating && <SchemeCreatePanel createdBy={createdByID} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Scheme registered successfully."); load(); }} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} />}
@@ -180,7 +180,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Policies" && creating && <PolicyCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Package created successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="organisation" open={resource === "Organisations" && creating} onClose={() => setCreating(false)} size="md">
-      <OrganisationCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Facility registered successfully."); load(); }} />
+      {resource === "Organisations" && creating && <OrganisationCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Facility registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
       {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
@@ -189,22 +189,22 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); setPackagesRevision((value) => value + 1); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
-      {selectedRow && <GroupEditPanel group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
+      {resource === "Groups" && editing && selectedRow && <GroupEditPanel key={selectedRow.id} group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="member" open={resource === "Members" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="lg">
-      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
+      {resource === "Members" && editing && selectedRow && <MemberEditPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && enrolling && Boolean(selectedRow)} onClose={() => setEnrolling(false)} size="md" aria-label="Enroll member in package">
       {resource === "Members" && enrolling && selectedRow && <PolicyMemberEnrollPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setEnrolling(false)} onEnrolled={() => { setEnrolling(false); setNotice("Member enrolled in package successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && editingEnrollment && hasEnrollment} onClose={() => setEditingEnrollment(false)} size="md">
-      {selectedRow && <PolicyMemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
+      {resource === "Members" && editingEnrollment && selectedRow && <PolicyMemberEditPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && addingDependant && Boolean(selectedRow)} onClose={() => setAddingDependant(false)} size="lg">
-      {selectedRow && <MemberCreatePanel dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
+      {resource === "Members" && addingDependant && selectedRow && <MemberCreatePanel key={selectedRow.id} dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
-      {selectedRow && <GroupMemberAssignPanel member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
+      {resource === "Members" && assigningGroup && selectedRow && <GroupMemberAssignPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
     </RegistrationModal>
     {managed && selected.length > 0 && <div className={`selection-toolbar resource-selection-toolbar${usesPersistentActions ? " resource-actions-bar" : ""}`}><strong>{selected.length} {singular}{selected.length > 1 ? "s" : ""} selected</strong>
       {selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Members", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow?.name ?? selectedRow?.group_name)}.`)}>Edit</Button>}
