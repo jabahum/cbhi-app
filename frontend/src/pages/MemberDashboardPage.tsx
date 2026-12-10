@@ -1,13 +1,14 @@
 import { FormattedNumberInput } from "../components/layout/FormattedNumberInput";
 import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Renew, Search as SearchIcon } from "@carbon/icons-react";
+import { Currency, Locked, Renew, Search as SearchIcon, User } from "@carbon/icons-react";
+import { FormSection } from "../components/layout/Registration";
 import { MemberActions } from "../components/admin/MemberActions";
 import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
 import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, findMemberByNumber, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
-const encounterTypes = [["OUTPATIENT", "Outpatient"], ["INPATIENT", "Inpatient"], ["EMERGENCY", "Emergency"], ["MATERNITY", "Maternity"], ["DIAGNOSTIC", "Diagnostic"], ["PHARMACY", "Pharmacy"]] as const;
+const encounterTypes = [["OUTPATIENT", "OPD (Outpatient)"], ["INPATIENT", "IPD (Inpatient)"]] as const;
 const copaymentMethods = {
   CASH: "Cash",
   MOBILE_MONEY: "Mobile money",
@@ -96,7 +97,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
   const activePolicy = policies[0];
   const encounterPolicy = policies.find((policy) => String(policy.id) === encounterPolicyID) ?? activePolicy;
-  const serviceType = encounterType === "INPATIENT" ? "IPD" : encounterType === "OUTPATIENT" ? "OPD" : undefined;
+  const serviceType = encounterType === "INPATIENT" ? "IPD" : "OPD";
   const groupCopayment = encounterPolicy?.group_copayments?.find((item) => item.service_type === serviceType)?.copayment_amount;
 
   async function loadEncounter() {
@@ -124,15 +125,19 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
     const data = new FormData(event.currentTarget);
     setSavingEncounter(true); setEncounterError("");
     try {
-      const amount = String(data.get("copayment_amount") || "");
       const method = String(data.get("copayment_method") || "");
+      const enteredAmount = String(data.get("copayment_amount") || "");
+      let copaymentAmount = enteredAmount ? Number(enteredAmount) : undefined;
+      if (groupCopayment !== undefined) {
+        copaymentAmount = method && groupCopayment > 0 ? groupCopayment : undefined;
+      }
       const encounter = await startEncounter({
         member_number: memberNumber,
         policy_id: Number(data.get("policy_id")),
         encounter_type: String(data.get("encounter_type")),
-        notes: String(data.get("notes") || "").trim() || null,
+        notes: null,
         created_by: createdBy,
-        copayment_amount: amount ? Number(amount) : undefined,
+        copayment_amount: copaymentAmount,
         copayment_method: method || undefined,
         copayment_receipt_number: String(data.get("copayment_receipt_number") || "").trim() || undefined,
       });
@@ -196,22 +201,32 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
       <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
-      {startingEncounter && <ComposedModal open size="sm" className="encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
+      {startingEncounter && <ComposedModal open size="md" className="encounter-dialog start-encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
         <ModalHeader label="Service delivery" title="Start encounter" />
         <ModalBody hasForm>
-          <Form id="start-encounter-form" className="encounter-dialog-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
-            <p>Create an in-progress encounter for {name}.</p>
+          <Form id="start-encounter-form" className="start-encounter-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
+            <p className="start-encounter-member">{name}</p>
             {encounterError && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not start the encounter" subtitle={encounterError} />}
-            <Select id="encounter-policy" name="policy_id" labelText="Package" value={encounterPolicy?.id ?? ""} onChange={(event) => setEncounterPolicyID(event.target.value)} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
-            <Select id="encounter-type" name="encounter_type" labelText="Encounter type" value={encounterType} onChange={(event) => setEncounterType(event.target.value)} required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
-            {groupCopayment !== undefined && <p>Group copayment due · UGX {formatNumber(groupCopayment)}</p>}
-            <div className="encounter-dialog-row">
-              <FormattedNumberInput id="encounter-copayment" name="copayment_amount" labelText="Copayment received (UGX)" placeholder="Optional" minValue={0.01} maxValue={9999999999.99} />
-              <Select id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue=""><SelectItem value="" text="Select if paid" />{Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
-            </div>
-            <TextInput id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} placeholder="Required if a copayment was received" />
-            <TextArea id="encounter-notes" name="notes" labelText="Notes" rows={3} placeholder="Optional encounter notes" />
-            <p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p>
+            <FormSection id="start-encounter-details" title="Encounter details" icon={<User size={19} />}>
+              <div className="member-section-grid">
+                <Select size="sm" id="encounter-policy" name="policy_id" labelText="Package" helperText="The selected package determines the provider." value={encounterPolicy?.id ?? ""} onChange={(event) => setEncounterPolicyID(event.target.value)} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
+                <Select size="sm" id="encounter-type" name="encounter_type" labelText="Encounter type" value={encounterType} onChange={(event) => setEncounterType(event.target.value)} required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+              </div>
+            </FormSection>
+            <FormSection id="start-encounter-copayment" title="Copayment" icon={<Currency size={19} />} key={JSON.stringify([encounterPolicy?.id, serviceType])}>
+              <div className="member-section-grid">
+                {groupCopayment === undefined
+                  ? <FormattedNumberInput size="sm" id="encounter-copayment" name="copayment_amount" labelText="Amount received (UGX)" minValue={0.01} maxValue={9999999999.99} />
+                  : <TextInput size="sm" id="encounter-copayment" className="start-encounter-fixed-amount"
+                      labelText={<span className="start-encounter-locked-label"><Locked size={12} aria-hidden="true" /> Group copayment (UGX) · Read-only</span>}
+                      value={formatNumber(groupCopayment)} readOnly />}
+                <Select size="sm" id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue="" disabled={groupCopayment === 0}>
+                  <SelectItem value="" text="Select if paid" />
+                  {Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}
+                </Select>
+                <TextInput size="sm" id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} disabled={groupCopayment === 0} helperText={groupCopayment === 0 ? undefined : "Required if a copayment was received."} />
+              </div>
+            </FormSection>
           </Form>
         </ModalBody>
         <ModalFooter><Button kind="secondary" disabled={savingEncounter} onClick={startForm.guard(() => setStartingEncounter(false))}>Cancel</Button><Button type="submit" form="start-encounter-form" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</Button></ModalFooter>

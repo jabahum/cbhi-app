@@ -5,7 +5,7 @@ import type { GroupEnrollmentInput } from "../../types/api";
 import { formatNumber } from "../../utils/numberFormat";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 
-const serviceTypes = ["IPD", "OPD"] as const;
+const serviceTypes = ["OPD", "IPD"] as const;
 
 export function readGroupEnrollment(data: FormData): GroupEnrollmentInput | undefined {
   const value = (name: string) => String(data.get(name) ?? "").trim();
@@ -49,6 +49,9 @@ export function GroupEnrollmentFields() {
   const [error, setError] = useState("");
   const [selected, setSelected] = useState("");
   const [startDate, setStartDate] = useState("");
+  const [frequency, setFrequency] = useState("");
+  const [premiumResult, setPremiumResult] = useState<{ policy: string; premiums?: PackageDetails["premiums"]; error?: string }>();
+
 
   useEffect(() => {
     let active = true;
@@ -59,64 +62,64 @@ export function GroupEnrollmentFields() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    if (!selected) return;
+    let active = true;
+    getEnrollmentPremium(Number(selected))
+      .then(({ premiums }) => { if (active) setPremiumResult({ policy: selected, premiums }); })
+      .catch((cause: Error) => { if (active) setPremiumResult({ policy: selected, error: cause.message }); });
+    return () => { active = false; };
+  }, [selected]);
+
+  const currentPremium = premiumResult?.policy === selected ? premiumResult : undefined;
+  const premiums = currentPremium?.premiums;
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format();
+  const premiumDate = startDate || today;
+  const amount = premiums?.find((rate) => rate.effective_date <= premiumDate && (!rate.expiry_date || rate.expiry_date >= premiumDate))?.premium_amount;
+  const quote = typeof amount === "number" && amount > 0 ? amount.toFixed(2) : "";
+  const missingQuote = Boolean(frequency && startDate && premiums && !quote);
   const policy = packages.find((item) => String(item.id) === selected);
   const earliest = policy?.effective_date?.slice(0, 10);
   const latest = policy?.expiry_date?.slice(0, 10);
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" }).format();
   const latestStart = latest && latest < today ? latest : today;
 
   return <div className="member-section-grid">
     {error && <InlineNotification className="member-section-notification" kind="error" title="Could not load packages" subtitle={error} lowContrast hideCloseButton />}
-    <div className="member-enrollment-choice">
-      <Select size="sm" id={`${id}-package`} name="group_policy_id" labelText="Package (optional)" value={selected} onChange={(event) => {
-        setSelected(event.target.value);
-        if (!event.target.value) setStartDate("");
-      }} disabled={loading}>
-        <SelectItem value="" text={loading ? "Loading packages…" : "Select package"} />
-        {packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}
-      </Select>
-    </div>
+    <Select size="sm" id={`${id}-package`} name="group_policy_id" labelText="Package" value={selected} onChange={(event) => {
+      setSelected(event.target.value);
+      setFrequency("");
+      setPremiumResult(undefined);
+      if (!event.target.value) setStartDate("");
+    }} disabled={loading}>
+      <SelectItem value="" text={loading ? "Loading packages…" : "Select package"} />
+      {packages.map((item) => <SelectItem key={item.id} value={String(item.id)} text={item.name} />)}
+    </Select>
+    <input type="hidden" name="group_premium_quote" value={quote} />
+    <TextInput size="sm" id={`${id}-premium`} labelText="Premium (UGX)" value={quote ? formatNumber(Number(quote)) : ""} readOnly
+      invalid={missingQuote} invalidText="This package has no positive premium for the selected start date."
+      placeholder={!selected ? "Select a package" : !currentPremium ? "Loading premium…" : "No premium available"} />
     <TextInput size="sm" id={`${id}-start`} name="group_enrollment_start" labelText="Start date" type="date" min={earliest} max={latestStart} value={startDate} onChange={(event) => setStartDate(event.target.value)} disabled={!selected} required={Boolean(selected)} />
     <TextInput key={`${selected}-end`} size="sm" id={`${id}-end`} name="group_enrollment_end" labelText="End date" type="date" min={earliest} max={latest} disabled={!selected} required={Boolean(selected)} />
     {serviceTypes.map((type) => (
       <FormattedNumberInput key={`${selected}-${type}`} size="sm" id={`${id}-${type}`} name={`group_copayment_${type}`}
         labelText={`${type} copayment (UGX)`} maxDigits={10} disabled={!selected} />
     ))}
-    <GroupEnrollmentPaymentFields key={selected} policyID={selected} startDate={startDate} />
+    {currentPremium?.error && <InlineNotification className="member-section-notification" kind="error" title="Could not load package premium" subtitle={currentPremium.error} lowContrast hideCloseButton />}
+    <GroupEnrollmentPaymentFields key={selected} policyID={selected} quote={quote} frequency={frequency} setFrequency={setFrequency} />
   </div>;
 }
 
-function GroupEnrollmentPaymentFields({ policyID, startDate }: { policyID: string; startDate: string }) {
+function GroupEnrollmentPaymentFields({ policyID, quote, frequency, setFrequency }: {
+  policyID: string; quote: string; frequency: string; setFrequency: (value: string) => void;
+}) {
   const id = useId();
-  const [premiums, setPremiums] = useState<PackageDetails["premiums"]>();
-  const [error, setError] = useState("");
   const [paid, setPaid] = useState("");
-  const [frequency, setFrequency] = useState("");
   const [paymentType, setPaymentType] = useState("");
-
-  useEffect(() => {
-    if (!policyID) return;
-    let active = true;
-    getEnrollmentPremium(Number(policyID))
-      .then(({ premiums }) => { if (active) setPremiums(premiums); })
-      .catch((cause: Error) => { if (active) setError(cause.message); });
-    return () => { active = false; };
-  }, [policyID]);
-
-  const amount = premiums?.find((rate) => rate.effective_date <= startDate && (!rate.expiry_date || rate.expiry_date >= startDate))?.premium_amount;
-  const quote = typeof amount === "number" && amount > 0 ? amount.toFixed(2) : "";
-  const value = quote ? formatNumber(Number(quote)) : "";
   const today = new Date();
   const paymentDate = new Date(today.getTime() - today.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
-  const missingQuote = Boolean(frequency && startDate && premiums && !quote);
   const partialLimit = quote ? (Math.round(Number(quote) * 100) - 1) / 100 : undefined;
 
   return <>
-    {error && <InlineNotification className="member-section-notification" kind="error" title="Could not load package premium" subtitle={error} lowContrast hideCloseButton />}
-    <input type="hidden" name="group_premium_quote" value={quote} />
-    <TextInput size="sm" id={`${id}-premium`} labelText="Amount to pay (UGX)" value={value} readOnly
-      invalid={missingQuote} invalidText="This package has no positive premium for the selected start date."
-      placeholder={policyID && !premiums && !error ? "Loading premium…" : "Select a package and start date"} />
     <Select size="sm" id={`${id}-frequency`} name="group_payment_frequency" labelText="Group payment frequency (optional)" value={frequency} disabled={!policyID}
       onChange={(event) => {
         setFrequency(event.target.value);

@@ -47,6 +47,10 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_number, policy_id and encounter_type are required"})
 		return
 	}
+	if request.EncounterType != "OUTPATIENT" && request.EncounterType != "INPATIENT" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "encounter_type must be OUTPATIENT (OPD) or INPATIENT (IPD)"})
+		return
+	}
 	request.CopaymentMethod = trimNullable(request.CopaymentMethod)
 	if !validEncounterCopayment(request.CopaymentAmount, request.CopaymentMethod) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "copayment requires a positive UGX amount with up to two decimal places and a valid payment method"})

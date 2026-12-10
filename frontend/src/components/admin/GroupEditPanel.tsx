@@ -43,7 +43,7 @@ function GroupEnrollmentDetails({ enrollment }: { enrollment: NonNullable<GroupR
   ];
   if (premium) {
     fields.push(
-      ["Amount to pay (UGX)", formatNumber(premium.total_premium_amount)],
+      ["Premium (UGX)", formatNumber(premium.total_premium_amount)],
       ["Group payment frequency", groupPaymentFrequencyLabels[premium.payment_frequency]],
       ["Payment type at enrollment", premium.initial_payment_type === "FULL" ? "Full payment" : premium.initial_payment_type === "PARTIAL" ? "Partial payment" : "No payment at enrollment"],
     );
