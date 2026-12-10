@@ -23,12 +23,14 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, onPackagesCha
     setLoading(true);
     setUnitsError("");
     try {
-      const units = await listSchemeOrganisationUnits();
+      // Below national level a unit holds one scheme, so units that have one come back
+      // unselectable. A scheme being edited can always stay where it is.
+      const units = (await listSchemeOrganisationUnits()).map((unit) => unit.id === initial?.organisation_id ? { ...unit, selectable: true } : unit);
       setOrganisations(units);
       const ids = new Set(units.map((unit) => unit.id));
       const roots = units.filter((unit) => unit.parent_id == null || !ids.has(unit.parent_id));
-      const defaultUnit = roots.length === 1 && roots[0].hierarchy_level === 6 ? roots[0].id : null;
-      setSelectedUnit((selected) => units.some((unit) => unit.id === selected) ? selected : defaultUnit);
+      const defaultUnit = roots.length === 1 && roots[0].hierarchy_level === 6 && roots[0].selectable !== false ? roots[0].id : null;
+      setSelectedUnit((selected) => units.some((unit) => unit.id === selected && unit.selectable !== false) ? selected : defaultUnit);
     } catch (cause) {
       setOrganisations([]);
       setSelectedUnit(null);
@@ -36,12 +38,12 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, onPackagesCha
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initial?.organisation_id]);
   useEffect(() => { void loadUnits(); }, [loadUnits]);
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (saving) return; setError(""); if (packageCardOpen) { setError("Finish the package you are adding first: save it or cancel it."); document.getElementById("scheme-packages")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; } if (loading || unitsError || selectedUnit == null || !organisations.some((unit) => unit.id === selectedUnit)) { setError("Select an available facility before saving the scheme."); return; } setSaving(true); const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); try { await (initial ? (payload: Record<string, unknown>) => updateScheme(initial.id, payload) : registerScheme)({ organisation_unit_id: selectedUnit, scheme_code: value("scheme_code"), name: value("name"), scheme_type: value("scheme_type"), description: value("description") || null, registration_number: value("registration_number") || null, ...(initial ? { start_date: initial.start_date?.slice(0, 10) ?? null, end_date: initial.end_date?.slice(0, 10) ?? null } : {}), status: initial ? value("status") : "ACTIVE", is_active: isActive, created_by: createdBy, ...(initial || drafts.length === 0 ? {} : { packages: drafts.map(draftToPackagePayload) }) }); if (!initial && drafts.length) onPackagesChanged?.(); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save scheme."); } finally { setSaving(false); } }
   const unitIDs = new Set(organisations.map((unit) => unit.id));
   const roots = organisations.filter((unit) => unit.parent_id == null || !unitIDs.has(unit.parent_id));
-  const assignedFacility = !loading && !unitsError && roots.length === 1 && roots[0].hierarchy_level === 6 && selectedUnit === roots[0].id ? roots[0] : null;
+  const assignedFacility = !loading && !unitsError && roots.length === 1 && roots[0].hierarchy_level === 6 && roots[0].selectable !== false && selectedUnit === roots[0].id ? roots[0] : null;
   const showFacilityPicker = !loading && !unitsError && !assignedFacility;
   return <div className="member-create-panel entity-registration-panel"><RegistrationHeader eyebrow={<> Scheme management </>} title={initial ? "Edit scheme" : "Register scheme"} description={assignedFacility ? "Capture scheme information." : "Capture facility and scheme information."} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not save scheme" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" entity-registration-form" onSubmit={submit}>
     <div className="member-form-sections">
