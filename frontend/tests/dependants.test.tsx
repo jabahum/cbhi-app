@@ -23,9 +23,9 @@ test('dependants section lists saved, removed and new dependants against the cov
  assert.doesNotMatch(html, /name="first_name"/);
 });
 
-test('dependants section warns when the list exceeds the covered places', () => {
+test('dependants section shows no covered-places warning', () => {
  const html = renderToStaticMarkup(h(DependantsEditor, { idPrefix: 'new', drafts: [draft, { ...draft, key: 2 }], onDraftsChange: noop, relationshipTypes, covered: 1 }));
- assert.match(html, /More dependants than the premium covers/);
+ assert.doesNotMatch(html, /More dependants than the premium covers|Remove 1 or increase/);
  const empty = renderToStaticMarkup(h(DependantsEditor, { idPrefix: 'none', drafts: [], onDraftsChange: noop, relationshipTypes, covered: 0 }));
  assert.match(empty, /No dependants added/);
  assert.doesNotMatch(empty, /The premium covers no dependants/);
