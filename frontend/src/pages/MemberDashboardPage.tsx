@@ -1,13 +1,14 @@
 import { FormattedNumberInput } from "../components/layout/FormattedNumberInput";
 import { formatNumber } from "../utils/numberFormat";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
-import { Renew, Search as SearchIcon } from "@carbon/icons-react";
+import { Currency, Locked, Renew, Search as SearchIcon, User } from "@carbon/icons-react";
+import { FormSection } from "../components/layout/Registration";
 import { MemberActions } from "../components/admin/MemberActions";
 import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
 import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, findMemberByNumber, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
-const encounterTypes = [["OUTPATIENT", "Outpatient"], ["INPATIENT", "Inpatient"], ["EMERGENCY", "Emergency"], ["MATERNITY", "Maternity"], ["DIAGNOSTIC", "Diagnostic"], ["PHARMACY", "Pharmacy"]] as const;
+const encounterTypes = [["OUTPATIENT", "OPD (Outpatient)"], ["INPATIENT", "IPD (Inpatient)"]] as const;
 const copaymentMethods = {
   CASH: "Cash",
   MOBILE_MONEY: "Mobile money",
@@ -53,6 +54,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const startForm = useUnsavedChanges();
   const serviceForm = useUnsavedChanges();
   const [serviceQuery, setServiceQuery] = useState("");
+  const [encounterPolicyID, setEncounterPolicyID] = useState("");
+  const [encounterType, setEncounterType] = useState("OUTPATIENT");
   const [startingEncounter, setStartingEncounter] = useState(false);
   const [savingEncounter, setSavingEncounter] = useState(false);
   const [encounterError, setEncounterError] = useState("");
@@ -93,6 +96,9 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const name = member ? `${member.first_name} ${member.last_name}` : eligibility?.member_name ?? memberNumber;
   const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
   const activePolicy = policies[0];
+  const encounterPolicy = policies.find((policy) => String(policy.id) === encounterPolicyID) ?? activePolicy;
+  const serviceType = encounterType === "INPATIENT" ? "IPD" : "OPD";
+  const groupCopayment = encounterPolicy?.group_copayments?.find((item) => item.service_type === serviceType)?.copayment_amount;
 
   async function loadEncounter() {
     const [currentResult, historyResult] = await Promise.allSettled([
@@ -119,15 +125,19 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
     const data = new FormData(event.currentTarget);
     setSavingEncounter(true); setEncounterError("");
     try {
-      const amount = String(data.get("copayment_amount") || "");
       const method = String(data.get("copayment_method") || "");
+      const enteredAmount = String(data.get("copayment_amount") || "");
+      let copaymentAmount = enteredAmount ? Number(enteredAmount) : undefined;
+      if (groupCopayment !== undefined) {
+        copaymentAmount = method && groupCopayment > 0 ? groupCopayment : undefined;
+      }
       const encounter = await startEncounter({
         member_number: memberNumber,
         policy_id: Number(data.get("policy_id")),
         encounter_type: String(data.get("encounter_type")),
-        notes: String(data.get("notes") || "").trim() || null,
+        notes: null,
         created_by: createdBy,
-        copayment_amount: amount ? Number(amount) : undefined,
+        copayment_amount: copaymentAmount,
         copayment_method: method || undefined,
         copayment_receipt_number: String(data.get("copayment_receipt_number") || "").trim() || undefined,
       });
@@ -191,21 +201,32 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
       <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>
       </section>
-      {startingEncounter && <ComposedModal open size="sm" className="encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
+      {startingEncounter && <ComposedModal open size="md" className="encounter-dialog start-encounter-dialog" preventCloseOnClickOutside onClose={() => { if (savingEncounter) return false; void startForm.guard(() => setStartingEncounter(false))(); return false; }}>
         <ModalHeader label="Service delivery" title="Start encounter" />
         <ModalBody hasForm>
-          <Form id="start-encounter-form" className="encounter-dialog-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
-            <p>Create an in-progress encounter for {name}.</p>
+          <Form id="start-encounter-form" className="start-encounter-form" onSubmit={submitEncounter} onInput={startForm.markDirty} onChange={startForm.markDirty}>
+            <p className="start-encounter-member">{name}</p>
             {encounterError && <InlineNotification kind="error" lowContrast hideCloseButton title="Could not start the encounter" subtitle={encounterError} />}
-            <Select id="encounter-policy" name="policy_id" labelText="Package" defaultValue={activePolicy?.id} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
-            <Select id="encounter-type" name="encounter_type" labelText="Encounter type" defaultValue="OUTPATIENT" required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
-            <div className="encounter-dialog-row">
-              <FormattedNumberInput id="encounter-copayment" name="copayment_amount" labelText="Copayment received (UGX)" placeholder="Optional" minValue={0.01} maxValue={9999999999.99} />
-              <Select id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue=""><SelectItem value="" text="Select if paid" />{Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
-            </div>
-            <TextInput id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} placeholder="Required if a copayment was received" />
-            <TextArea id="encounter-notes" name="notes" labelText="Notes" rows={3} placeholder="Optional encounter notes" />
-            <p className="encounter-provider-note">The provider is assigned automatically from the selected package&apos;s organisation.</p>
+            <FormSection id="start-encounter-details" title="Encounter details" icon={<User size={19} />}>
+              <div className="member-section-grid">
+                <Select size="sm" id="encounter-policy" name="policy_id" labelText="Package" helperText="The selected package determines the provider." value={encounterPolicy?.id ?? ""} onChange={(event) => setEncounterPolicyID(event.target.value)} required>{policies.map((policy) => <SelectItem key={policy.id} value={String(policy.id)} text={`${policy.name} · ${policy.policy_code}`} />)}</Select>
+                <Select size="sm" id="encounter-type" name="encounter_type" labelText="Encounter type" value={encounterType} onChange={(event) => setEncounterType(event.target.value)} required>{encounterTypes.map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}</Select>
+              </div>
+            </FormSection>
+            <FormSection id="start-encounter-copayment" title="Copayment" icon={<Currency size={19} />} key={JSON.stringify([encounterPolicy?.id, serviceType])}>
+              <div className="member-section-grid">
+                {groupCopayment === undefined
+                  ? <FormattedNumberInput size="sm" id="encounter-copayment" name="copayment_amount" labelText="Amount received (UGX)" minValue={0.01} maxValue={9999999999.99} />
+                  : <TextInput size="sm" id="encounter-copayment" className="start-encounter-fixed-amount"
+                      labelText={<span className="start-encounter-locked-label"><Locked size={12} aria-hidden="true" /> Group copayment (UGX) · Read-only</span>}
+                      value={formatNumber(groupCopayment)} readOnly />}
+                <Select size="sm" id="encounter-copayment-method" name="copayment_method" labelText="Payment method" defaultValue="" disabled={groupCopayment === 0}>
+                  <SelectItem value="" text="Select if paid" />
+                  {Object.entries(copaymentMethods).map(([value, label]) => <SelectItem key={value} value={value} text={label} />)}
+                </Select>
+                <TextInput size="sm" id="encounter-receipt" name="copayment_receipt_number" labelText="Receipt number" maxLength={64} disabled={groupCopayment === 0} helperText={groupCopayment === 0 ? undefined : "Required if a copayment was received."} />
+              </div>
+            </FormSection>
           </Form>
         </ModalBody>
         <ModalFooter><Button kind="secondary" disabled={savingEncounter} onClick={startForm.guard(() => setStartingEncounter(false))}>Cancel</Button><Button type="submit" form="start-encounter-form" disabled={savingEncounter}>{savingEncounter ? "Starting…" : "Start encounter"}</Button></ModalFooter>
@@ -231,7 +252,11 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
 
       {activeTab === "Coverage & eligibility" && <>
         {/*<section className="member-portal-card eligibility-card"><small>Current eligibility</small><h2>{eligibility.eligible ? "Eligible" : "Not eligible"}</h2><p>{eligibility.eligible ? <>Member has an active enrollment under the <strong>{activePolicy?.name}</strong>.</> : eligibility.reason === "MEMBER_INACTIVE" ? "This member is inactive and cannot receive covered services." : "No active policy enrollment was found for this member."}</p><div className="eligibility-rules"><div><span>Enrollment</span><strong>{eligibility.eligible ? "Active" : "Inactive"}</strong></div><div><span>Policy</span><strong>{activePolicy ? "Active" : "Not active"}</strong></div><div><span>Waiting period</span><strong>{services.length ? "Satisfied" : eligibility.eligible ? "Pending or no services" : "—"}</strong></div></div></section>*/}
-        <section className="member-portal-card eligible-services-card"><div className="eligible-services-heading"><div><h2>Eligible services</h2><p>All services available under this member&apos;s active package.</p></div><span>{serviceQuery ? `${visibleServices.length} of ${services.length}` : services.length} service{services.length === 1 ? "" : "s"}</span></div>{services.length ? <><label className="eligible-services-search"><SearchIcon size={18} /><input type="search" value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Search by service name, code or type" aria-label="Search eligible services" />{serviceQuery && <button aria-label="Clear service search" onClick={() => setServiceQuery("")}>×</button>}</label>{visibleServices.length ? <><div className="eligible-services-columns" aria-hidden="true"><span>Service</span><span>Coverage</span><span>Top-up</span><span>Quantity limit</span><span>Amount limit</span><span>Authorization</span></div><div className="eligible-services-scroll" tabIndex={0} aria-label="Eligible services list"><div className="eligible-services-list">{visibleServices.map((service) => <article key={service.policy_service_id}><div className="eligible-service-main"><div><h3>{service.service_name}</h3><span>{service.service_code}</span></div><p>{service.description || service.service_type}</p></div><dl><div><dt>Coverage</dt><dd>{service.coverage_percentage}%</dd></div><div><dt>Top-up</dt><dd>{service.copayment_amount.toLocaleString("en-UG")}</dd></div><div><dt>Quantity limit</dt><dd>{service.quantity_limit != null ? formatNumber(service.quantity_limit) : "Unlimited"}</dd></div><div><dt>Amount limit</dt><dd>{service.amount_limit != null ? service.amount_limit.toLocaleString("en-UG") : "Unlimited"}</dd></div><div><dt>Authorization</dt><dd>{service.requires_authorization ? "Required" : "Not required"}</dd></div></dl></article>)}</div></div></> : <div className="eligible-services-empty"><p>No eligible services match “{serviceQuery}”.</p></div>}</> : <div className="eligible-services-empty"><p>No services are currently available. A waiting period may still apply, or the active package has no configured services.</p></div>}</section>
+        <section className="member-portal-card eligible-services-card"><div className="eligible-services-heading"><div><h2>Eligible services</h2><p>All services available under this member&apos;s active package.</p></div><span>{serviceQuery ? `${visibleServices.length} of ${services.length}` : services.length} service{services.length === 1 ? "" : "s"}</span></div>{services.length ? <><label className="eligible-services-search"><SearchIcon size={18} /><input type="search" value={serviceQuery} onChange={(event) => setServiceQuery(event.target.value)} placeholder="Search by service name, code or type" aria-label="Search eligible services" />{serviceQuery && <button aria-label="Clear service search" onClick={() => setServiceQuery("")}>×</button>}</label>{visibleServices.length ? <><div className="eligible-services-columns" aria-hidden="true"><span>Service</span><span>Coverage</span><span>Top-up</span><span>Quantity limit</span><span>Amount limit</span><span>Authorization</span></div><div className="eligible-services-scroll" tabIndex={0} aria-label="Eligible services list"><div className="eligible-services-list">{visibleServices.map((service) => <article key={service.policy_service_id}><div className="eligible-service-main"><div><h3>{service.service_name}</h3><span>{service.service_code}</span></div><p>{service.description || service.service_type}</p></div><dl><div><dt>Coverage</dt><dd>{service.coverage_percentage}%</dd></div><div><dt>Top-up</dt><dd>{service.copayment_amount.toLocaleString("en-UG")}</dd></div><div><dt>Quantity limit</dt><dd>{service.quantity_limit != null ? formatNumber(service.quantity_limit) : "Unlimited"}</dd></div><div><dt>Amount limit</dt><dd>{service.amount_limit != null ? service.amount_limit.toLocaleString("en-UG") : "Unlimited"}</dd></div><div><dt>Authorization</dt><dd>{service.requires_authorization ? "Required" : "Not required"}</dd></div></dl></article>)}</div></div></> : <div className="eligible-services-empty"><p>No eligible services match “{serviceQuery}”.</p></div>}</> : <div className="eligible-services-empty"><p>{eligibility.reason === "NO_ACTIVE_POLICY"
+          ? "This member has no active package coverage today. Check the enrollment dates and premium payments."
+          : eligibility.reason === "MEMBER_INACTIVE"
+            ? "This member is inactive and cannot receive covered services."
+            : "No services are currently available. A waiting period may still apply, or the active package has no configured services."}</p></div>}</section>
       </>}
       {/*{activeTab === "Overview" && <section className="member-portal-card overview-grid"><h2>Member overview</h2><dl><div><dt>Member number</dt><dd>{member.number}</dd></div><div><dt>Phone</dt><dd>{member.primary_phone_number || "—"}</dd></div><div><dt>Email</dt><dd>{member.email || "—"}</dd></div><div><dt>Date of birth</dt><dd>{new Date(member.date_of_birth).toLocaleDateString("en-UG", { dateStyle: "long" })}</dd></div><div><dt>Group</dt><dd>{member.group_name || "—"}</dd></div><div><dt>Scheme</dt><dd>{member.scheme_name || activePolicy?.name || "—"}</dd></div></dl></section>}*/}
       {activeTab === "Utilization" && <div className="utilization-workspace">{encounter ? <><section className="member-portal-card utilization-encounter-card"><div><h2>Encounter details</h2><span className={`utilization-status ${encounter.status.toLowerCase()}`}>{encounter.status.replace("_", " ")}</span><p>{new Date(encounter.encounter_date).toLocaleDateString("en-UG", { dateStyle: "medium" })} · {encounter.encounter_type.toLowerCase().replace(/^./, (value) => value.toUpperCase())} · {encounter.provider_name}</p><EncounterCopayment encounter={encounter} /></div></section><section className="member-portal-card utilization-services-card"><header><div><h2>Services provided</h2><p>Record each service delivered during this encounter.</p></div>{encounter.status === "IN_PROGRESS" && <button className="member-portal-primary" onClick={() => { setUtilizationError(""); setAddingService(true); }}>+ Add service</button>}</header><div className="utilization-table-scroll"><table><thead><tr><th>Service</th><th>Qty</th><th>Eligibility</th><th>Unit amount</th><th>Covered</th><th>Top-up</th></tr></thead><tbody>{utilizations.map((item) => <tr key={item.id}><td><strong>{item.service_name}</strong><small>{item.service_code} · {item.service_type}</small></td><td>{formatNumber(item.quantity)}</td><td><span>Eligible</span></td><td>UGX {item.unit_amount.toLocaleString("en-UG")}</td><td>UGX {item.covered_amount.toLocaleString("en-UG")}</td><td>UGX {item.member_amount.toLocaleString("en-UG")}</td></tr>)}</tbody></table>{!utilizations.length && <div className="utilization-empty">No services recorded yet.</div>}</div><footer><div><small>Services</small><strong>{utilizations.length}</strong></div><div><small>Total amount</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.total_amount, 0).toLocaleString("en-UG")}</strong></div><div><small>Scheme covers</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.covered_amount, 0).toLocaleString("en-UG")}</strong></div><div><small>Top-up</small><strong>UGX {utilizations.reduce((sum, item) => sum + item.member_amount, 0).toLocaleString("en-UG")}</strong></div></footer></section>{encounter.status === "IN_PROGRESS" && <section className="member-portal-card utilization-actions"><div><h2>Encounter in progress</h2><p>Add all services delivered before completing this encounter.</p></div><button onClick={() => changeEncounterStatus("CANCELLED")}>Cancel encounter</button><button className="member-portal-primary" onClick={() => changeEncounterStatus("COMPLETED")}>Complete encounter</button></section>}</> : <section className="member-portal-card member-empty-panel"><h2>No encounter today</h2><p>This member&apos;s previous encounters are still available below.</p></section>}<section className="member-portal-card encounter-history-card"><header><div><h2>Encounter history</h2><p>Services received and total cost for each visit.</p></div><span>{encounterHistory.length}</span></header>{encounterHistory.length ? <><div className="encounter-history-columns"><span>Encounter date</span><span>Services received</span><span>Total cost</span></div><div className="encounter-history-list">{encounterHistory.map(({ encounter: item, services: receivedServices }) => <article key={item.id}><strong>{new Date(item.encounter_date).toLocaleDateString("en-UG", { dateStyle: "medium" })}</strong><div>{receivedServices.length ? receivedServices.map((service) => <span key={service.id}>{service.service_name}{service.quantity !== 1 ? ` × ${formatNumber(service.quantity)}` : ""}</span>) : <span>No services recorded</span>}<EncounterCopayment encounter={item} /></div><strong>UGX {receivedServices.reduce((sum, service) => sum + service.total_amount, 0).toLocaleString("en-UG")}</strong></article>)}</div></> : <div className="utilization-empty">No encounters have been recorded for this member.</div>}</section></div>}

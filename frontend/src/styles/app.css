@@ -394,7 +394,6 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .dependant-list { margin-top: 20px; }.dependant-list > div { padding: 15px 0; display: grid; grid-template-columns: 42px 1fr auto; align-items: center; gap: 14px; border-top: 1px solid #e0e0e0; }.dependant-list > div > span { width: 42px; height: 42px; display: grid; place-items: center; color: #a93900; background: #fff0e5; border-radius: 50%; font-weight: 600; }.dependant-list small { display: block; margin-top: 4px; color: #6f6f6f; }.dependant-list b { color: #198038; font-size: 12px; text-transform: uppercase; }
 .member-empty-copy, .member-empty-panel p { margin: 16px 0 0; color: #6f6f6f; }
 .member-portal-state { min-height: calc(100vh - 54px); display: grid; place-content: center; justify-items: center; gap: 10px; color: #525252; }.member-portal-state.error button { padding: 10px 18px; color: #fff; background: #f4510b; border: 0; }.member-portal-spinner { color: #f4510b; animation: member-spin 1s linear infinite; } @keyframes member-spin { to { transform: rotate(360deg); } }
-.encounter-provider-note { margin: 0; padding: 10px 12px; color: #6f6f6f; background: #fff7f2; border-left: 3px solid #f4510b; font-size: 11px; }
 .utilization-encounter-card > div:first-child { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }.utilization-encounter-card > div:first-child p { flex-basis: 100%; margin: 0; color: #6f6f6f; font-size: 12px; }.utilization-status { padding: 4px 8px; color: #8a2f00; background: #fff0e5; font-size: 10px; font-weight: 600; text-transform: uppercase; }.utilization-status.completed { color: #198038; background: #defbe6; }.utilization-encounter-card > dl { margin: 14px 0 0; padding-top: 12px; display: grid; grid-template-columns: repeat(3, 1fr); border-top: 1px solid #e0e0e0; }.utilization-encounter-card dt { color: #6f6f6f; font-size: 10px; }.utilization-encounter-card dd { margin: 5px 0 0; font-size: 13px; font-weight: 600; }.utilization-encounter-card dd small { display: block; margin-top: 3px; color: #6f6f6f; font-weight: 400; }.utilization-encounter-card dd span { padding: 4px 8px; color: #198038; background: #defbe6; text-transform: uppercase; }
 .utilization-services-card { padding: 0 !important; overflow: hidden; }.utilization-services-card > header { padding: 15px 18px; display: flex; align-items: center; justify-content: space-between; gap: 18px; }.utilization-services-card > header p { margin: 4px 0 0; color: #6f6f6f; font-size: 12px; }.utilization-services-card > header button { min-height: 36px; padding: 0 18px; border: 0; cursor: pointer; }.utilization-table-scroll { max-height: 340px; overflow: auto; border-top: 1px solid #e0e0e0; }.utilization-table-scroll table { width: 100%; min-width: 720px; border-collapse: collapse; }.utilization-table-scroll th { position: sticky; top: 0; z-index: 1; padding: 10px 14px; text-align: left; background: #fff0e5; font-size: 10px; }.utilization-table-scroll td { padding: 13px 14px; border-bottom: 1px solid #e0e0e0; font-size: 12px; }.utilization-table-scroll td strong, .utilization-table-scroll td small { display: block; }.utilization-table-scroll td small { margin-top: 4px; color: #6f6f6f; }.utilization-table-scroll td span { padding: 4px 7px; color: #198038; background: #defbe6; font-size: 10px; text-transform: uppercase; }.utilization-empty { padding: 24px; text-align: center; color: #6f6f6f; font-size: 12px; }.utilization-services-card > footer { padding: 12px 18px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 20px; background: #fafafa; border-top: 1px solid #e0e0e0; }.utilization-services-card > footer div { display: flex; flex-direction: column; gap: 5px; }.utilization-services-card > footer small { color: #6f6f6f; }.utilization-services-card > footer strong { font-size: 15px; }
 .utilization-actions { display: grid; grid-template-columns: 1fr 140px 160px; align-items: center; gap: 12px; }.utilization-actions p { margin: 5px 0 0; color: #6f6f6f; font-size: 12px; }.utilization-actions > button { min-height: 42px; padding: 0 14px; background: #fff; border: 1px solid #c6c6c6; cursor: pointer; }
@@ -538,7 +537,7 @@ input::placeholder { color: #a6b2ad; } input:focus, select:focus { border-color:
 .resource-browser > .resource-page-note { margin: 14px 0 0; padding: 8px 12px; color: #6f6963; background: #fff; border: 1px solid #ece4dd; border-left: 3px solid #ed6508; font-size: 11px; line-height: 1.5; }
 .resource-browser > .resource-page-note + .selection-toolbar { margin-top: 10px; }
 /* Every form uses the member registration field style. Smaller pop-up forms get a white surface so the grey fields read clearly. */
-.member-edit-modal .cds--modal-container, .member-registration-modal .cds--modal-container { background: #fff; }
+.member-edit-modal .cds--modal-container, .member-registration-modal .cds--modal-container, .start-encounter-dialog .cds--modal-container { background: #fff; }
 .member-edit-modal .group-create-panel { background: #fff; }
 .member-edit-modal .group-create-panel .member-section-grid.enrollment-payment-grid { padding: 0; }
 /* Utilization tab cards use the same heading, subtext, badge and table styles as Coverage & eligibility. */
@@ -818,6 +817,14 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .encounter-dialog-form { display: grid; gap: 16px; }
 .encounter-dialog-form > p:first-child { margin: 0; color: #525252; font-size: 13px; }
 .encounter-dialog-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.start-encounter-member { margin-block: 0 10px; }
+.start-encounter-form :is(.cds--select-input__wrapper, .cds--select-input) { inline-size: 100%; }
+.start-encounter-form .cds--select-input { text-overflow: ellipsis; }
+.start-encounter-dialog .start-encounter-form :is(.cds--text-input, .cds--select-input) {
+  background-color: transparent;
+}
+.start-encounter-form .start-encounter-fixed-amount { font-weight: 600; }
+.start-encounter-locked-label { display: inline-flex; align-items: center; gap: 4px; }
 /* Wraps a modal form to notice edits without changing its layout. */
 .registration-modal-content { display: contents; }
 /* Breadcrumb above each page, with links in the app's orange. */

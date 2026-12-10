@@ -12,7 +12,7 @@ import (
 // returned by the report, so household payments are never multiplied by family size.
 func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
 	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, invoices AS (
- SELECT i.*, s.name AS scheme_name,s.scheme_code,s.organisation_unit_id AS unit_id,
+ SELECT i.*, s.name AS scheme_name,s.organisation_unit_id AS unit_id,
  pp.payment_frequency,
  COALESCE((SELECT SUM(pay.payment_amount) FROM premium_payment pay
  WHERE pay.premium_invoice_id=i.id AND pay.payment_status='COMPLETED'
@@ -42,7 +42,7 @@ func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, star
  SELECT i.id AS invoice_id,r.payment_id,m.id AS member_id,jsonb_build_object(
  'invoice_id',i.id,'payment_id',r.payment_id,'member_id',m.id,'member_number',m.number,
  'age',CASE WHEN m.date_of_birth<=$3::date THEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth))::int END,
- 'sex',m.gender,'household_id',i.scheme_code||'-'||lpad(i.principal_policy_member_id::text,6,'0'),
+ 'sex',m.gender,'household_id',regexp_replace(COALESCE(m.number,''), '-[^-]+$', ''),
  'household_size',c.household_size,'household_payment',r.amount,
  'premium_paid',r.amount/NULLIF(c.household_size,0),
  'balance',CASE WHEN UPPER(i.status)<>'WAIVED' AND i.paid_to_date>0 AND i.paid_to_date<i.total_amount_payable

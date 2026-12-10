@@ -47,8 +47,10 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 		return result, nil
 	}
 
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT policy.id, policy.policy_code,
-		policy.name, policy.effective_date, policy.expiry_date
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT ON (policy.effective_date, policy.id) policy.id, policy.policy_code,
+		policy.name, policy.effective_date, policy.expiry_date,
+		(SELECT json_agg(json_build_object('service_type', copayment.service_type, 'copayment_amount', copayment.copayment_amount))
+			FROM group_enrollment_copayment copayment WHERE copayment.group_enrollment_id = policy_member.group_enrollment_id)
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
  JOIN scheme ON scheme.id=policy.scheme_id AND scheme.is_current=TRUE
@@ -56,10 +58,11 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= $2
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= $2)
+			AND (policy_member.group_enrollment_id IS NULL OR group_premium_covers(policy_member.group_enrollment_id, $2::date))
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active'
 			AND policy.effective_date <= $2
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= $2)
-		ORDER BY policy.effective_date DESC, policy.id DESC`, result.MemberID, asOf)
+		ORDER BY policy.effective_date DESC, policy.id DESC, policy_member.effective_date DESC, policy_member.id DESC`, result.MemberID, asOf)
 	if err != nil {
 		return nil, fmt.Errorf("find active policies: %w", err)
 	}
@@ -67,7 +70,7 @@ func (r *EligibilityRepository) Determine(ctx context.Context, memberNumber stri
 	for rows.Next() {
 		var policy model.EligiblePolicy
 		policy.Services = make([]model.EligiblePolicyService, 0)
-		if err := rows.Scan(&policy.ID, &policy.PolicyCode, &policy.Name, &policy.EffectiveDate, &policy.ExpiryDate); err != nil {
+		if err := rows.Scan(&policy.ID, &policy.PolicyCode, &policy.Name, &policy.EffectiveDate, &policy.ExpiryDate, &policy.GroupCopayments); err != nil {
 			return nil, fmt.Errorf("scan active policy: %w", err)
 		}
 		result.Policies = append(result.Policies, policy)
@@ -109,6 +112,7 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= $3
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= $3)
+			AND (policy_member.group_enrollment_id IS NULL OR group_premium_covers(policy_member.group_enrollment_id, $3::date))
 			AND policy_member.effective_date + policy_service.waiting_period_days <= $3
 		ORDER BY service.service_name, service.id`, memberID, policyID, asOf)
 	if err != nil {

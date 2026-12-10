@@ -328,6 +328,10 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 	}
 
 	if enrollment := registration.PolicyEnrollment; enrollment != nil {
+		enrollment.MemberID = created.ID
+		if err := validateGroupCoverage(ctx, tx, enrollment, true); err != nil {
+			return nil, err
+		}
 		var schemeID int64
 		if err := tx.QueryRow(ctx, `SELECT scheme.id
 			FROM policy JOIN scheme ON scheme.id = policy.scheme_id
@@ -339,7 +343,9 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			if enrollment.PrincipalPolicyMemberID != nil {
 				err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
 					WHERE id = $1 AND policy_id = $2 AND is_principal = TRUE
-					AND LOWER(status) = 'active')`, *enrollment.PrincipalPolicyMemberID, enrollment.PolicyID).Scan(&valid)
+					AND LOWER(status) = 'active' AND group_enrollment_id IS NOT DISTINCT FROM $3::bigint
+					AND ($3::bigint IS NULL OR (is_current AND effective_date <= $4 AND expiry_date >= $5)))`,
+					*enrollment.PrincipalPolicyMemberID, enrollment.PolicyID, enrollment.GroupEnrollmentID, enrollment.EffectiveDate, enrollment.ExpiryDate).Scan(&valid)
 			}
 			if err != nil {
 				return nil, fmt.Errorf("validate principal package member: %w", err)
@@ -347,7 +353,7 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 			if !valid {
 				return nil, ErrInvalidPrincipalPolicyMember
 			}
-			if isActiveStatus(enrollment.Status) {
+			if enrollment.GroupEnrollmentID == nil && isActiveStatus(enrollment.Status) {
 				if err := reserveDependantPlace(ctx, tx, *enrollment.PrincipalPolicyMemberID, 0); err != nil {
 					return nil, err
 				}
@@ -356,11 +362,11 @@ func (r *MemberRepository) Register(ctx context.Context, registration *model.Mem
 		var policyMemberID int64
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
 			member_id, relationship_type, principal_policy_member_id, is_principal,
-			effective_date, expiry_date, status, policy_id, created_by
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			effective_date, expiry_date, status, policy_id, created_by, group_enrollment_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 			created.ID, enrollment.RelationshipType, enrollment.PrincipalPolicyMemberID,
 			enrollment.IsPrincipal, enrollment.EffectiveDate, enrollment.ExpiryDate,
-			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy).Scan(&policyMemberID); err != nil {
+			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy, enrollment.GroupEnrollmentID).Scan(&policyMemberID); err != nil {
 			return nil, fmt.Errorf("enroll registered member in package: %w", err)
 		}
 		if err := recordEnrollmentPayment(ctx, tx, enrollment, policyMemberID); err != nil {

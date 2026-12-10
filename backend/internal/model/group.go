@@ -7,8 +7,9 @@ import (
 )
 
 type Group struct {
-	MaleMembersSubmitted   bool `json:"-"`
-	FemaleMembersSubmitted bool `json:"-"`
+	Enrollment             *GroupEnrollment `json:"enrollment,omitempty"`
+	MaleMembersSubmitted   bool             `json:"-"`
+	FemaleMembersSubmitted bool             `json:"-"`
 
 	TotalMembers  *int64 `json:"total_members"`
 	MaleMembers   *int64 `json:"male_members"`
@@ -65,9 +66,10 @@ type GroupAddress struct {
 }
 
 type GroupRegistration struct {
-	UserID    int64
-	Group     Group
-	GroupType string
-	Address   GroupAddress
-	Members   []GroupMemberAssignment
+	Enrollment *GroupEnrollment
+	UserID     int64
+	Group      Group
+	GroupType  string
+	Address    GroupAddress
+	Members    []GroupMemberAssignment
 }

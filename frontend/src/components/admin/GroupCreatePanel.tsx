@@ -1,3 +1,4 @@
+import { GroupEnrollmentFields, readGroupEnrollment } from "./GroupEnrollmentFields";
 import { GroupMembershipFields, readGroupMembershipCounts } from "./GroupMembershipFields";
 import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
@@ -61,7 +62,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
         phone_number: contact.values.phone_number, email: contact.values.email, status: "active",
         created_by: createdBy, is_current: true,
         address: { ...Object.fromEntries(levels.map((level) => [level, address[level] || null])), is_primary: true, status: "active", effective_start_date: new Date().toISOString() },
-        members: [],
+        members: [], enrollment: readGroupEnrollment(data),
       });
       onCreated();
     } catch (cause) {
@@ -70,7 +71,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
     } finally { setSubmitting(false); }
   }
 
-  const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"]];
+  const steps = [["group-information", "Group information", "Registration and classification"], ["new-group-membership", "Group membership", "Total members and gender counts"], ["group-contact", "Contact information", "Phone and email details"], ["group-location", "Location details", "Group's primary location"], ["group-enrollment", "Package enrollment", "Coverage dates and copayments"]];
 
   return <div className="member-create-panel group-registration-panel">
     <RegistrationHeader eyebrow={<> Group management </>} title={<> Register community group </>} description={<> The group will be registered under your assigned facility. </>} onClose={onClose} />
@@ -89,6 +90,7 @@ export function GroupCreatePanel({ createdBy, onClose, onCreated }: { createdBy:
           <TextInput size="sm" id="panel-group-email" name="email" type="email" labelText="Email address" maxLength={254} {...fieldProps("email", "email")} />
         </div></FormSection>
         <section className="member-form-section" id="group-location"><header><span><LocationIcon size={19} /></span><div><h3>Primary location</h3><small>Uganda</small></div></header><FormGroup className="member-section-grid" legendText="">{levels.slice(1).map((level, index) => { const options = optionsFor(level); const label = level === "sub_region" ? "Sub-region" : level === "subcounty" ? "Subcounty" : level[0].toUpperCase() + level.slice(1); return <Select size="sm" key={level} id={`panel-${level}`} labelText={label} value={address[level]} disabled={loadingLocations || !address[levels[index]]} onChange={(event) => updateAddress(level, event.target.value)} required={level === "sub_region"}><SelectItem value="" text={loadingLocations ? "Loading locations…" : `Select ${label.toLowerCase()}`} />{options.map((option) => <SelectItem key={option} value={option} text={option} />)}</Select>; })}</FormGroup></section>
+        <FormSection id="group-enrollment" title={<>Package enrollment</>} icon={<Group size={19} />}><GroupEnrollmentFields /></FormSection>
       </div>
       <FormActions id="group-review"><Button type="button" kind="secondary" onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={submitting || loadingTypes || loadingLocations}>{submitting ? "Registering…" : "Save and continue"}</Button></FormActions>
     </RegistrationForm>
