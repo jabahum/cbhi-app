@@ -1,4 +1,5 @@
 import { getJSON } from "./client";
+import { listPath, type ListParams, type ResourcePage } from "./resources";
 
 export type APIUser = {
  organisation_unit_id?: number;
@@ -21,8 +22,8 @@ export type APIUser = {
   roles: string[];
 };
 
-export function listUsers() {
-  return getJSON<APIUser[]>("/api/v1/users");
+export function listUserPage(params: ListParams = {}) {
+  return getJSON<ResourcePage<APIUser>>(listPath("/api/v1/users", params));
 }
 
 export type APIRole = { id: number; role_name: string };

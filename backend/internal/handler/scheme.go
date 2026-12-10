@@ -41,15 +41,14 @@ func (h *Handler) ListSchemes(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	page := positiveQueryInt(r, "page", 1, 1_000_000)
-	pageSize := positiveQueryInt(r, "page_size", 25, 100)
-	items, total, err := h.schemes.ListPage(r.Context(), principal.UserID, page, pageSize)
+	query := listQuery(r)
+	items, total, err := h.schemes.ListPage(r.Context(), principal.UserID, query)
 	if err != nil {
 		slog.Error("list schemes", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list schemes"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "page_size": pageSize, "total": total})
+	writePage(w, items, total, query)
 }
 
 func (h *Handler) CreateScheme(w http.ResponseWriter, r *http.Request) { h.saveScheme(w, r, 0) }

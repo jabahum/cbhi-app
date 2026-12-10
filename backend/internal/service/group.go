@@ -17,23 +17,23 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context, int64) ([]model.Group, error)
+	List(context.Context, int64, model.ListQuery) ([]model.Group, int64, error)
 }
 
 type GroupUpdater interface {
 	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
 }
 
-func (s *GroupService) List(ctx context.Context, userID int64) ([]model.Group, error) {
+func (s *GroupService) List(ctx context.Context, userID int64, query model.ListQuery) ([]model.Group, int64, error) {
 	lister, ok := s.groups.(GroupLister)
 	if !ok {
-		return nil, errors.New("list groups: repository does not support listing")
+		return nil, 0, errors.New("list groups: repository does not support listing")
 	}
-	groups, err := lister.List(ctx, userID)
+	groups, total, err := lister.List(ctx, userID, query)
 	if err != nil {
-		return nil, fmt.Errorf("list groups: %w", err)
+		return nil, 0, fmt.Errorf("list groups: %w", err)
 	}
-	return groups, nil
+	return groups, total, nil
 }
 
 func (s *GroupService) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {

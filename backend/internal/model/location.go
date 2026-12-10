@@ -23,3 +23,12 @@ type Location struct {
 	UpdatedBy *string     `json:"updated_by,omitempty"`
 	UpdatedAt time.Time   `json:"updated_at"`
 }
+
+// ListQuery asks for one page of a list, with an optional free-text search and status filter.
+type ListQuery struct {
+	Page, PageSize int
+	Search, Status string
+}
+
+// Offset is the number of rows before the requested page.
+func (q ListQuery) Offset() int { return (q.Page - 1) * q.PageSize }
