@@ -16,31 +16,33 @@ func NewOrganisationRepository(db DBTX) *OrganisationRepository {
 }
 
 func (r *OrganisationRepository) List(ctx context.Context) ([]model.Organisation, error) {
-	items, _, err := r.ListPage(ctx, 1, 1_000_000)
+	items, _, err := r.ListPage(ctx, model.ListQuery{Page: 1, PageSize: 1_000_000}, "")
 	return items, err
 }
 
-func (r *OrganisationRepository) ListPage(ctx context.Context, page, pageSize int) ([]model.Organisation, int64, error) {
-	var total int64
-	if err := r.db.QueryRow(ctx, `SELECT COUNT(*) FROM organization WHERE is_current=TRUE`).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count organisations: %w", err)
-	}
+// ListPage returns one page of organisations by name, and how many match. Search matches the
+// name, code or registration number; typeName (empty for any) matches the organisation type.
+func (r *OrganisationRepository) ListPage(ctx context.Context, query model.ListQuery, typeName string) ([]model.Organisation, int64, error) {
 	rows, err := r.db.Query(ctx, `SELECT organization.id, organization.code, organization.name,
 		organization.type_id, organisation_type.name, organization.parent, organization.location,
 		organization.registration_number, organization.tax_identificationo_number,
 		organization.phone_number, organization.email, organization.registration_date,
-		organization.created_by, organization.created_at
+		organization.created_by, organization.created_at`+pageColumns+`
 		FROM organization JOIN organisation_type ON organisation_type.id = organization.type_id
 		WHERE organization.is_current=TRUE
-		ORDER BY organization.name, organization.id LIMIT $1 OFFSET $2`, pageSize, (page-1)*pageSize)
+		AND ($1 = '' OR organization.name ILIKE '%' || $1 || '%' OR organization.code ILIKE '%' || $1 || '%'
+			OR COALESCE(organization.registration_number, '') ILIKE '%' || $1 || '%')
+		AND ($2 = '' OR LOWER(organisation_type.name) = LOWER($2))
+		ORDER BY organization.name, organization.id LIMIT $3 OFFSET $4`, query.Search, typeName, query.PageSize, query.Offset())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list organisations: %w", err)
 	}
 	defer rows.Close()
 	items := make([]model.Organisation, 0)
+	var total int64
 	for rows.Next() {
 		var item model.Organisation
-		if err := scanOrganisation(rows, &item); err != nil {
+		if err := scanOrganisation(countingScanner{rows, &total}, &item); err != nil {
 			return nil, 0, fmt.Errorf("scan organisation: %w", err)
 		}
 		items = append(items, item)

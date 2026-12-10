@@ -20,7 +20,7 @@ type UserCreator interface {
 }
 
 type UserLister interface {
-	List(context.Context, int64) ([]model.User, error)
+	List(context.Context, int64, model.ListQuery) ([]model.User, int64, error)
 }
 
 type UserUpdater interface {
@@ -44,7 +44,7 @@ type RoleManager interface {
 type MemberRegistrar interface {
 	Register(context.Context, *model.MemberRegistration) (*model.Member, error)
 	List(context.Context) ([]model.Member, error)
-	Search(context.Context, service.MemberSearchFilters) ([]model.Member, error)
+	Search(context.Context, service.MemberSearchFilters) ([]model.Member, int64, error)
 	GetByID(context.Context, int64) (*model.Member, error)
 }
 
@@ -66,7 +66,7 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context, int64) ([]model.Group, error)
+	List(context.Context, int64, model.ListQuery) ([]model.Group, int64, error)
 }
 
 type GroupUpdater interface {
@@ -75,7 +75,7 @@ type GroupUpdater interface {
 
 type OrganisationLister interface {
 	List(context.Context) ([]model.Organisation, error)
-	ListPage(context.Context, int, int) ([]model.Organisation, int64, error)
+	ListPage(context.Context, model.ListQuery, string) ([]model.Organisation, int64, error)
 	Create(context.Context, *model.Organisation) (*model.Organisation, error)
 	ListTypes(context.Context) ([]model.OrganisationType, error)
 }
@@ -85,7 +85,7 @@ type SchemeManager interface {
 	ListOrganisationUnits(context.Context, int64) ([]repository.OrganisationUnit, error)
 	CanAccessOrganisation(context.Context, int64, int64) (bool, error)
 	List(context.Context, int64) ([]model.Scheme, error)
-	ListPage(context.Context, int64, int, int) ([]model.Scheme, int64, error)
+	ListPage(context.Context, int64, model.ListQuery) ([]model.Scheme, int64, error)
 	Create(context.Context, *model.Scheme) (*model.Scheme, error)
 }
 
@@ -93,7 +93,7 @@ type PolicyManager interface {
 	Update(context.Context, *model.Policy) (*model.Policy, error)
 	ListEnrollmentPolicies(context.Context, int64) ([]model.Policy, error)
 	CanEnrollPolicy(context.Context, int64, int64) (bool, error)
-	List(context.Context, int64) ([]model.Policy, error)
+	List(context.Context, int64, model.ListQuery, int64) ([]model.Policy, int64, error)
 	FindByID(context.Context, int64) (*model.Policy, error)
 	FindVisibleByID(context.Context, int64, int64) (*model.Policy, error)
 	Create(context.Context, *model.Policy) (*model.Policy, error)

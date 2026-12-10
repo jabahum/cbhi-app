@@ -24,8 +24,18 @@ export type ServiceEncounter = { id: number; encounter_number: string; policy_me
 export type EncounterDetails = ServiceEncounter & { member_id: number; member_number: string; member_name: string; policy_id: number; policy_code: string; policy_name: string };
 export type ServiceUtilization = { id: number; encounter_id: number; service_id: number; policy_service_id?: number; service_code: string; service_type: string; service_name: string; service_date: string; quantity: number; unit_amount: number; total_amount: number; coverage_percentage: number; covered_amount: number; member_amount: number; authorization_number?: string; status: string; notes?: string };
 export type ResourcePage<T> = { items: T[]; page: number; page_size: number; total: number };
+/** One page of a list: page, page_size (at most 100), q (search), status, plus list-specific filters. */
+export type ListParams = { page?: number; page_size?: number; q?: string; status?: string; [filter: string]: string | number | undefined };
+/** Builds a list URL, leaving out empty values and the "all" status. */
+export function listPath(path: string, params: ListParams = {}) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== "" && !(key === "status" && value === "all")) query.set(key, String(value).trim());
+  return `${path}?${query}`;
+}
 
-export function listMembers() { return getJSON<MemberRecord[]>("/api/v1/members"); }
+export function listMemberPage(params: ListParams = {}) { return getJSON<ResourcePage<MemberRecord>>(listPath("/api/v1/members", params)); }
+/** The member with this exact number, or undefined. */
+export async function findMemberByNumber(number: string) { return (await listMemberPage({ number, page_size: 1 })).items[0]; }
 export function getMemberEligibility(memberNumber: string) { return getJSON<MemberEligibility>(`/api/v1/eligibility/members/${encodeURIComponent(memberNumber)}`); }
 export function startEncounter(payload: { member_number: string; policy_id: number; encounter_type: string; notes?: string | null; created_by: string; copayment_amount?: number; copayment_method?: string; copayment_receipt_number?: string }) { return getJSON<ServiceEncounter>("/api/v1/encounters", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 export function getCurrentMemberEncounter(memberNumber: string) { return getJSON<EncounterDetails>(`/api/v1/encounters/members/${encodeURIComponent(memberNumber)}/current`); }
@@ -39,16 +49,20 @@ export function updateMember(id: number, payload: Record<string, unknown>) { ret
 export function softDeleteMember(member: MemberRecord, _updatedBy: string) { return deleteRecord("members", member.id); }
 export function getMemberRegistrationDetails(id: number) { return getJSON<MemberRegistrationDetails>(`/api/v1/members/${id}/registration-details`); }
 export function listMemberDependants(id: number) { return getJSON<MemberRecord[]>(`/api/v1/members/${id}/dependants`); }
-export function listGroups() { return getJSON<GroupRecord[]>("/api/v1/groups"); }
+export function listGroupPage(params: ListParams = {}) { return getJSON<ResourcePage<GroupRecord>>(listPath("/api/v1/groups", params)); }
+/** The first active groups matching the text, for pickers. */
+export async function searchActiveGroups(text: string) { return (await listGroupPage({ q: text, status: "active", page_size: 20 })).items; }
+/** How a group reads in pickers. */
+export const groupLabel = (group: GroupRecord) => `${group.group_name} (${group.facility_group_number})${group.facility_name ? ` · ${group.facility_name}` : ""}`;
 export function assignGroupMember(payload: Record<string, unknown>) { return getJSON<Record<string, unknown>>("/api/v1/group-members", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
-export function listOrganisationPage(page = 1, pageSize = 25) { return getJSON<ResourcePage<OrganisationRecord>>(`/api/v1/organisations?page=${page}&page_size=${pageSize}`); }
-export async function listOrganisations() { const first = await listOrganisationPage(1, 100); const rest = await Promise.all(Array.from({ length: Math.ceil(first.total / first.page_size) - 1 }, (_, index) => listOrganisationPage(index + 2, 100))); return [first, ...rest].flatMap((result) => result.items); }
+export function listOrganisationPage(params: ListParams = {}) { return getJSON<ResourcePage<OrganisationRecord>>(listPath("/api/v1/organisations", params)); }
 export function listOrganisationTypes() { return getJSON<OrganisationType[]>("/api/v1/organisation-types"); }
 export function registerOrganisation(payload: Record<string, unknown>) { return getJSON<OrganisationRecord>("/api/v1/organisations", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
-export function listSchemePage(page = 1, pageSize = 25) { return getJSON<ResourcePage<SchemeRecord>>(`/api/v1/schemes?page=${page}&page_size=${pageSize}`); }
-export async function listSchemes() { const first = await listSchemePage(1, 100); const rest = await Promise.all(Array.from({ length: Math.ceil(first.total / first.page_size) - 1 }, (_, index) => listSchemePage(index + 2, 100))); return [first, ...rest].flatMap((result) => result.items); }
+export function listSchemePage(params: ListParams = {}) { return getJSON<ResourcePage<SchemeRecord>>(listPath("/api/v1/schemes", params)); }
 export function registerScheme(payload: Record<string, unknown>) { return getJSON<SchemeRecord>("/api/v1/schemes", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
-export function listPolicies() { return getJSON<PolicyRecord[]>("/api/v1/policies"); }
+export function listPolicyPage(params: ListParams = {}) { return getJSON<ResourcePage<PolicyRecord>>(listPath("/api/v1/policies", params)); }
+/** A scheme's packages; a scheme has few, so the first 100 are all of them. */
+export async function listSchemePolicies(schemeID: number) { return (await listPolicyPage({ scheme_id: schemeID, page_size: 100 })).items; }
 export function getPolicy(id: number) { return getJSON<PolicyRecord>(`/api/v1/policies/${id}`); }
 export function registerPolicy(payload: Record<string, unknown>) { return getJSON<PolicyRecord>("/api/v1/policies", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 export function listRelationshipTypes() { return getJSON<RelationshipTypeRecord[]>("/api/v1/relationship-types"); }
@@ -56,7 +70,7 @@ export function enrollPolicyMember(payload: Record<string, unknown>) { return ge
 export function listPolicyPrincipals(policyID: number) { return getJSON<PrincipalPolicyMember[]>(`/api/v1/policies/${policyID}/principal-members`); }
 export function listMemberPolicyEnrollments(memberID: number) { return getJSON<PolicyEnrollmentRecord[]>(`/api/v1/members/${memberID}/policy-enrollments`); }
 export function updatePolicyMember(id: number, payload: Record<string, unknown>) { return getJSON<PolicyEnrollmentRecord>(`/api/v1/policy-members/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
-export function listResourceLocations(page = 1, pageSize = 25) { return listLocationPage(page, pageSize); }
+export function listResourceLocations(params: ListParams = {}) { return listLocationPage(params.page, params.page_size, params.q); }
 
 export type ServiceOption = { id: number; service_code: string; service_name: string };
 export function listServices() { return getJSON<ServiceOption[]>("/api/v1/services"); }

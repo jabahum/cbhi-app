@@ -4,10 +4,12 @@ import (
 	"context"
 	"fmt"
 	"github.com/jackc/pgx/v5"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"os"
 	"reflect"
 	"sort"
+	"strings"
 	"testing"
 )
 
@@ -63,7 +65,7 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 		{"country", 101, []int64{1, 2, 4, 5}}, {"region", 102, []int64{1, 4}}, {"facility", 103, []int64{1, 4}}, {"overlapping assignments", 104, []int64{1, 4}}, {"expired assignment", 105, []int64{}}, {"no assignment", 106, []int64{}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			members, err := repo.Search(ctx, repository.MemberSearchFilters{UserID: tc.user})
+			members, _, err := repo.Search(ctx, repository.MemberSearchFilters{UserID: tc.user})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -100,8 +102,113 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 		})
 	}
 	name := "Bob"
-	members, err := repo.Search(ctx, repository.MemberSearchFilters{UserID: 102, Name: &name})
+	members, _, err := repo.Search(ctx, repository.MemberSearchFilters{UserID: 102, Name: &name})
 	if err != nil || len(members) != 0 {
 		t.Fatalf("search must not escape region: %v", err)
+	}
+}
+
+// Every paged list keeps its total and order across page sizes, and its search narrows the rows.
+func TestListsPageAndSearch(t *testing.T) {
+	if os.Getenv("CBHI_INTEGRATION_TESTS") != "1" {
+		t.Skip("set CBHI_INTEGRATION_TESTS=1 and DATABASE_URL")
+	}
+	ctx := context.Background()
+	db, err := pgx.Connect(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close(ctx)
+	tx, err := db.Begin(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tx.Rollback(ctx)
+	// A viewer at the national unit sees every unit.
+	var viewer int64
+	if err := tx.QueryRow(ctx, `WITH viewer AS (INSERT INTO "user"(username,password_hash,email,status,created_by)
+ VALUES('paging-viewer','x','paging-viewer@example.com','active','test') RETURNING id)
+ INSERT INTO user_organization(user_id,organisation_unit_id,created_by)
+ SELECT viewer.id, unit.id, 'test' FROM viewer, organisation_unit_hierrachy unit WHERE unit.parent_id IS NULL ORDER BY unit.id LIMIT 1
+ RETURNING user_id`).Scan(&viewer); err != nil {
+		t.Fatal(err)
+	}
+	// The loaded data has no groups with a unit, so add a few under the national unit.
+	if _, err := tx.Exec(ctx, `INSERT INTO "group"(group_number,group_name,group_type_id,status,created_by,organisation_unit_id)
+ SELECT 'PG-' || n, 'Paging Group ' || n, (SELECT id FROM group_type ORDER BY id LIMIT 1), 'active', 'test',
+  (SELECT id FROM organisation_unit_hierrachy WHERE parent_id IS NULL ORDER BY id LIMIT 1)
+ FROM generate_series(1, 5) n`); err != nil {
+		t.Fatal(err)
+	}
+	type lister func(model.ListQuery) ([]string, int64, error)
+	names := func(n int, name func(int) string) []string {
+		out := make([]string, n)
+		for i := range out {
+			out[i] = name(i)
+		}
+		return out
+	}
+	lists := map[string]lister{
+		"members": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewMemberRepository(tx).Search(ctx, repository.MemberSearchFilters{ListQuery: q, UserID: viewer})
+			return names(len(items), func(i int) string { return items[i].FirstName + " " + items[i].LastName }), total, err
+		},
+		"groups": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewGroupRepository(tx).List(ctx, viewer, q)
+			return names(len(items), func(i int) string { return items[i].GroupName }), total, err
+		},
+		"packages": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewPolicyRepository(tx).List(ctx, viewer, q, 0)
+			return names(len(items), func(i int) string { return items[i].Name }), total, err
+		},
+		"users": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewUserRepository(tx).List(ctx, viewer, q)
+			return names(len(items), func(i int) string { return items[i].Username }), total, err
+		},
+		"schemes": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewSchemeRepository(tx).ListPage(ctx, viewer, q)
+			return names(len(items), func(i int) string { return items[i].Name }), total, err
+		},
+		"organisations": func(q model.ListQuery) ([]string, int64, error) {
+			items, total, err := repository.NewOrganisationRepository(tx).ListPage(ctx, q, "")
+			return names(len(items), func(i int) string { return items[i].Name }), total, err
+		},
+	}
+	for name, list := range lists {
+		t.Run(name, func(t *testing.T) {
+			all, total, err := list(model.ListQuery{Page: 1, PageSize: 100})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if total == 0 {
+				t.Skip("no rows in the loaded data")
+			}
+			first, firstTotal, err := list(model.ListQuery{Page: 1, PageSize: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			second, _, err := list(model.ListQuery{Page: 2, PageSize: 2})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if firstTotal != total || len(first) > 2 || len(second) > 2 {
+				t.Fatalf("totals %d/%d, page sizes %d/%d", firstTotal, total, len(first), len(second))
+			}
+			if !reflect.DeepEqual(append(first, second...), all[:min(len(all), len(first)+len(second))]) {
+				t.Fatalf("pages %v + %v do not follow the full order %v", first, second, all[:min(len(all), 4)])
+			}
+			// Searching for a word of the first row's name returns only matching rows.
+			word := strings.Fields(all[0])[0]
+			found, foundTotal, err := list(model.ListQuery{Page: 1, PageSize: 100, Search: strings.ToUpper(word)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if foundTotal == 0 || foundTotal > total || int64(len(found)) > foundTotal {
+				t.Fatalf("search %q: %d of %d", word, foundTotal, total)
+			}
+			if _, none, err := list(model.ListQuery{Page: 1, PageSize: 100, Search: "no-such-row-zz"}); err != nil || none != 0 {
+				t.Fatalf("search for nothing: %d %v", none, err)
+			}
+		})
 	}
 }

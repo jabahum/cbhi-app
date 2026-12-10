@@ -29,28 +29,29 @@ const schemeOrganisationUnits = `WITH accessible(id) AS (
 ) `
 
 func (r *SchemeRepository) List(ctx context.Context, userID int64) ([]model.Scheme, error) {
-	items, _, err := r.ListPage(ctx, userID, 1, 1_000_000)
+	items, _, err := r.ListPage(ctx, userID, model.ListQuery{Page: 1, PageSize: 1_000_000})
 	return items, err
 }
 
-func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, page, pageSize int) ([]model.Scheme, int64, error) {
-	var total int64
-	if err := r.db.QueryRow(ctx, AssignedOrganisationHierarchy+`SELECT COUNT(*) FROM scheme
- JOIN accessible ON accessible.id = scheme.organisation_unit_id WHERE scheme.is_current=TRUE`, userID).Scan(&total); err != nil {
-		return nil, 0, fmt.Errorf("count schemes: %w", err)
-	}
-	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+schemeColumns+` FROM scheme
+// ListPage returns one page of the schemes in the user's units, by name, and how many match.
+// Search matches the scheme name or code or its unit's name; Status matches exactly.
+func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, query model.ListQuery) ([]model.Scheme, int64, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+schemeColumns+pageColumns+` FROM scheme
         JOIN accessible ON accessible.id = scheme.organisation_unit_id
 		JOIN organisation_unit_hierrachy ON organisation_unit_hierrachy.id = scheme.organisation_unit_id
 		WHERE scheme.is_current=TRUE
-		ORDER BY scheme.name, scheme.id LIMIT $2 OFFSET $3`, userID, pageSize, (page-1)*pageSize)
+		AND ($2 = '' OR scheme.name ILIKE '%' || $2 || '%' OR scheme.scheme_code ILIKE '%' || $2 || '%'
+			OR organisation_unit_hierrachy.org_unit_name ILIKE '%' || $2 || '%')
+		AND ($3 = '' OR LOWER(scheme.status) = LOWER($3))
+		ORDER BY scheme.name, scheme.id LIMIT $4 OFFSET $5`, userID, query.Search, query.Status, query.PageSize, query.Offset())
 	if err != nil {
 		return nil, 0, fmt.Errorf("list schemes: %w", err)
 	}
 	defer rows.Close()
 	items := make([]model.Scheme, 0)
+	var total int64
 	for rows.Next() {
-		item, err := scanScheme(rows)
+		item, err := scanScheme(countingScanner{rows, &total})
 		if err != nil {
 			return nil, 0, fmt.Errorf("scan scheme: %w", err)
 		}

@@ -19,7 +19,7 @@ type MemberRegistrar interface {
 	Register(context.Context, *model.MemberRegistration) (*model.Member, error)
 	List(context.Context) ([]model.Member, error)
 	FindByID(context.Context, int64) (*model.Member, error)
-	Search(context.Context, repository.MemberSearchFilters) ([]model.Member, error)
+	Search(context.Context, repository.MemberSearchFilters) ([]model.Member, int64, error)
 }
 
 type MemberUpdater interface {
@@ -27,25 +27,28 @@ type MemberUpdater interface {
 }
 
 type MemberSearchFilters struct {
+	model.ListQuery
 	UserID      int64
 	Name        *string
 	PhoneNumber *string
 	NIN         *string
+	Number      string
 }
 
 func (s *MemberService) List(ctx context.Context) ([]model.Member, error) {
-	return s.Search(ctx, MemberSearchFilters{})
-
+	members, _, err := s.Search(ctx, MemberSearchFilters{ListQuery: model.ListQuery{Page: 1, PageSize: 100}})
+	return members, err
 }
 
-func (s *MemberService) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, error) {
-	members, err := s.members.Search(ctx, repository.MemberSearchFilters{
-		UserID: filters.UserID, Name: filters.Name, PhoneNumber: filters.PhoneNumber, NIN: filters.NIN,
+func (s *MemberService) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, int64, error) {
+	members, total, err := s.members.Search(ctx, repository.MemberSearchFilters{
+		ListQuery: filters.ListQuery, UserID: filters.UserID, Name: filters.Name, PhoneNumber: filters.PhoneNumber,
+		NIN: filters.NIN, Number: filters.Number,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list members: %w", err)
+		return nil, 0, fmt.Errorf("list members: %w", err)
 	}
-	return members, nil
+	return members, total, nil
 }
 
 func (s *MemberService) GetByID(ctx context.Context, id int64) (*model.Member, error) {

@@ -30,26 +30,32 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 	return &GroupRepository{db: db}
 }
 
-func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
-	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+groupColumns+` FROM "group"
+// List returns one page of the groups in the user's units, by name, and how many match.
+// Search matches the group name, group number or registration number; Status matches exactly.
+func (r *GroupRepository) List(ctx context.Context, userID int64, query model.ListQuery) ([]model.Group, int64, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+groupColumns+pageColumns+` FROM "group"
 		WHERE is_current=TRUE AND organisation_unit_id IN (SELECT id FROM accessible)
-		ORDER BY group_name, id`, userID)
+		AND ($2 = '' OR group_name ILIKE '%' || $2 || '%' OR group_number ILIKE '%' || $2 || '%'
+			OR COALESCE(registration_number, '') ILIKE '%' || $2 || '%')
+		AND ($3 = '' OR LOWER(status) = LOWER($3))
+		ORDER BY group_name, id LIMIT $4 OFFSET $5`, userID, query.Search, query.Status, query.PageSize, query.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("list groups: %w", err)
+		return nil, 0, fmt.Errorf("list groups: %w", err)
 	}
 	defer rows.Close()
 	groups := make([]model.Group, 0)
+	var total int64
 	for rows.Next() {
-		group, err := scanGroup(rows)
+		group, err := scanGroup(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan group: %w", err)
+			return nil, 0, fmt.Errorf("scan group: %w", err)
 		}
 		groups = append(groups, *group)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate groups: %w", err)
+		return nil, 0, fmt.Errorf("iterate groups: %w", err)
 	}
-	return groups, nil
+	return groups, total, nil
 }
 
 func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {

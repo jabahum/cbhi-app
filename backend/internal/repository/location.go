@@ -296,3 +296,13 @@ func normalizeSearchFilter(value *string) *string {
 	return &normalized
 }
 
+// pageColumns ends a paged SELECT list with the number of rows that matched before LIMIT.
+const pageColumns = `, COUNT(*) OVER ()`
+
+// countingScanner scans a row selected with pageColumns, reading the total into total.
+type countingScanner struct {
+	rows  pgx.Rows
+	total *int64
+}
+
+func (s countingScanner) Scan(dest ...any) error { return s.rows.Scan(append(dest, s.total)...) }

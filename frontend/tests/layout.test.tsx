@@ -311,6 +311,13 @@ test('the Audit Logs section is for Scheme Administrators', () => {
  assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
 });
 
+import { listPath } from '../src/api/resources';
+
+test('list URLs leave out empty values and the "all" status', () => {
+ assert.equal(listPath('/api/v1/members', {page:2,page_size:30,q:'  jane ',status:'all',number:''}), '/api/v1/members?page=2&page_size=30&q=jane');
+ assert.equal(listPath('/api/v1/policies', {status:'active',scheme_id:5}), '/api/v1/policies?status=active&scheme_id=5');
+});
+
 import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
 
 test('toasts render in one live region, close on their own, and are dropped without a provider', () => {

@@ -5,7 +5,7 @@ import { Renew, Search as SearchIcon } from "@carbon/icons-react";
 import { MemberActions } from "../components/admin/MemberActions";
 import { useConfirm, useToast, useUnsavedChanges } from "../components/layout/AppLayout";
 import { Button, ComposedModal, Form, InlineNotification, ModalBody, ModalFooter, ModalHeader, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
-import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, listMembers, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
+import { downloadInsuranceCard, listEncounterServices, type EncounterServiceOption, downloadEncounterInvoice, getCurrentMemberEncounter, getMemberEligibility, listMemberDependants, listMemberEncounters, listMemberPolicyEnrollments, findMemberByNumber, listServiceUtilization, recordServiceUtilization, startEncounter, updateEncounterStatus, type EncounterDetails, type MemberEligibility, type MemberRecord, type ServiceUtilization } from "../api/resources";
 
 const encounterTypes = [["OUTPATIENT", "Outpatient"], ["INPATIENT", "Inpatient"], ["EMERGENCY", "Emergency"], ["MATERNITY", "Maternity"], ["DIAGNOSTIC", "Diagnostic"], ["PHARMACY", "Pharmacy"]] as const;
 const copaymentMethods = {
@@ -68,9 +68,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
 
   function load() {
     setLoading(true); setError("");
-    Promise.all([listMembers(), getMemberEligibility(memberNumber)])
-      .then(async ([members, cover]) => {
-        const record = members.find((item) => item.number === memberNumber);
+    Promise.all([findMemberByNumber(memberNumber), getMemberEligibility(memberNumber)])
+      .then(async ([record, cover]) => {
         if (!record) throw new Error("Member record was not found.");
         setMember(record); setEligibility(cover); setEncounterStartedToday(cover.has_encounter_today);
         void loadEncounter();
