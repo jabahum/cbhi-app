@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -62,6 +63,20 @@ func TestRoleManagement(t *testing.T) {
 	}
 
 	roles := repository.NewRoleRepository(tx)
+	// Since #82 folded IMIS Administrators into it, Scheme Administrator also grants their privileges.
+	var adminRole int64
+	if err := tx.QueryRow(ctx, `SELECT id FROM role WHERE role_code = 'SCHEME_ADMINISTRATOR'`).Scan(&adminRole); err != nil {
+		t.Fatal(err)
+	}
+	adminCodes, err := roles.RolePrivileges(ctx, adminRole)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, code := range []string{"USER_VIEW", "USER_ROLE_ASSIGN", "ROLE_UPDATE", "PRIVILEGE_ASSIGN", "AUDIT_LOG_VIEW", "MEMBER_VIEW"} {
+		if !slices.Contains(adminCodes, code) {
+			t.Fatalf("Scheme Administrator should grant %s: %v", code, adminCodes)
+		}
+	}
 	ctxAs := authenticatedContext(t)
 	for _, tc := range []struct {
 		name  string
@@ -70,7 +85,7 @@ func TestRoleManagement(t *testing.T) {
 		want  error
 	}{
 		{"an administrator grants privileges their role grants", admin, []string{"MEMBER_VIEW", "POLICY_VIEW"}, nil},
-		{"but not ones no role of theirs grants", admin, []string{"MEMBER_VIEW", "POLICY_VIEW", "USER_VIEW"}, repository.ErrPrivilegeNotHeld},
+		{"but not ones no role of theirs grants", admin, []string{"MEMBER_VIEW", "POLICY_VIEW", "CLAIM_APPROVE"}, repository.ErrPrivilegeNotHeld},
 		{"an ended assignment grants nothing", former, []string{"MEMBER_VIEW", "POLICY_VIEW", "PRODUCT_VIEW"}, repository.ErrPrivilegeNotHeld},
 		{"unknown privilege", admin, []string{"NOT_A_PRIVILEGE"}, repository.ErrPrivilegeNotFound},
 		{"a scheme user cannot add what they lack", user, []string{"MEMBER_VIEW", "POLICY_VIEW", "PRODUCT_VIEW"}, repository.ErrPrivilegeNotHeld},

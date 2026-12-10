@@ -56,7 +56,7 @@ func TestRoleManagementEndpoints(t *testing.T) {
 			func(h *handler.Handler) http.HandlerFunc { return h.UpdateRole }, http.StatusBadRequest, "one JSON object"},
 		{"inactive or unknown role", http.MethodPut, "/api/v1/roles/3", `{"role_name":"Clerk"}`, &roleManagerStub{err: repository.ErrRoleNotFound},
 			func(h *handler.Handler) http.HandlerFunc { return h.UpdateRole }, http.StatusNotFound, "role not found"},
-		{"privileges not held", http.MethodPut, "/api/v1/roles/3/privileges", `{"privilege_codes":["USER_VIEW"]}`, &roleManagerStub{err: repository.ErrPrivilegeNotHeld},
+		{"privileges not held", http.MethodPut, "/api/v1/roles/3/privileges", `{"privilege_codes":["CLAIM_APPROVE"]}`, &roleManagerStub{err: repository.ErrPrivilegeNotHeld},
 			func(h *handler.Handler) http.HandlerFunc { return h.ReplaceRolePrivileges }, http.StatusForbidden, "privileges that one of your roles grants"},
 		{"unknown privilege", http.MethodPut, "/api/v1/roles/3/privileges", `{"privilege_codes":["NOPE"]}`, &roleManagerStub{err: repository.ErrPrivilegeNotFound},
 			func(h *handler.Handler) http.HandlerFunc { return h.ReplaceRolePrivileges }, http.StatusBadRequest, "not found"},
