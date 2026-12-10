@@ -11,7 +11,9 @@ import (
 
 var ErrNoActivePolicyEnrollment = errors.New("member has no active enrollment in the selected policy")
 var ErrEncounterProviderNotFound = errors.New("no active provider is configured for the policy organisation")
-var ErrEncounterAlreadyExists = errors.New("member already has an encounter for today")
+// ErrEncounterInProgress: a member can have any number of encounters a day, but
+// only one in progress at a time, so services are recorded against the right visit.
+var ErrEncounterInProgress = errors.New("member already has an encounter in progress; complete or cancel it before starting another")
 
 type EncounterRepository struct{ db DBTX }
 
@@ -38,16 +40,17 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	if err != nil {
 		return nil, fmt.Errorf("lock encounter member: %w", err)
 	}
-	var duplicate bool
+	var inProgress bool
 	if err := tx.QueryRow(ctx, `SELECT EXISTS (
 		SELECT 1 FROM service_encounter
 		JOIN policy_member ON policy_member.id = service_encounter.policy_member_id
-		WHERE service_encounter.is_current=TRUE AND policy_member.member_id = $1 AND service_encounter.encounter_date = CURRENT_DATE
-	)`, memberID).Scan(&duplicate); err != nil {
-		return nil, fmt.Errorf("check existing encounter: %w", err)
+		WHERE service_encounter.is_current=TRUE AND policy_member.member_id = $1
+			AND service_encounter.encounter_date = CURRENT_DATE AND service_encounter.status = 'IN_PROGRESS'
+	)`, memberID).Scan(&inProgress); err != nil {
+		return nil, fmt.Errorf("check encounter in progress: %w", err)
 	}
-	if duplicate {
-		return nil, ErrEncounterAlreadyExists
+	if inProgress {
+		return nil, ErrEncounterInProgress
 	}
 
 	var policyMemberID, organisationID int64
