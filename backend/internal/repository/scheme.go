@@ -149,7 +149,9 @@ func createSchemeIn(ctx context.Context, db DBTX, item *model.Scheme) (*model.Sc
 		INSERT INTO scheme (scheme_code, name, scheme_type, description,
 			registration_number, start_date, end_date, status, is_active,
 			created_by, organisation_unit_id)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+		-- Without a code the scheme gets a random one such as SCH-3F9A21C4.
+		VALUES (COALESCE(NULLIF($1, ''), 'SCH-' || UPPER(SUBSTR(MD5(RANDOM()::text || CLOCK_TIMESTAMP()::text), 1, 8))),
+			$2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 		RETURNING id, scheme_code, name, scheme_type, description,
 			registration_number, start_date, end_date, status, is_active,
 			created_at, created_by, organisation_unit_id
@@ -248,7 +250,7 @@ func (r *SchemeRepository) Update(ctx context.Context, userID int64, item *model
 		}
 	}
 	updated, err := scanScheme(tx.QueryRow(ctx, schemeOrganisationUnits+`, changed AS (
- UPDATE scheme SET scheme_code=$3, name=$4, scheme_type=$5, description=$6,
+ UPDATE scheme SET scheme_code=COALESCE(NULLIF($3, ''), scheme_code), name=$4, scheme_type=$5, description=$6,
  registration_number=$7, start_date=$8, end_date=$9, status=$10, is_active=$11,
  organisation_unit_id=$12
  WHERE is_current=TRUE AND id=$2 AND organisation_unit_id IN (SELECT id FROM accessible)

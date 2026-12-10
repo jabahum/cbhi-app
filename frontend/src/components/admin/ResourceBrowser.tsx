@@ -69,9 +69,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const config = configs[resource];
   const Icon = config.icon;
 
-  // Below national level each organisation unit holds one scheme. When every unit in
-  // the user's area already has one, registering another is not possible.
-  const [canAddScheme, setCanAddScheme] = useState(true);
+  // Only national-level users manage several schemes. Below national level the page
+  // holds the user's one scheme, so it has no search, filter or add button.
+  const [nationalSchemes, setNationalSchemes] = useState<boolean | null>(null);
   function load() {
     setLoading(true); setError("");
     let request: Promise<Row[]>;
@@ -83,8 +83,8 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       request = listOrganisationPage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
     } else if (resource === "Schemes") {
       request = listSchemes().then((records) => records.map((record) => ({ ...record })));
-      // If this check fails the button stays enabled; the server still enforces the rule.
-      listSchemeOrganisationUnits().then((units) => setCanAddScheme(units.some((unit) => unit.selectable !== false))).catch(() => setCanAddScheme(true));
+      // A national unit (level 1) is only listed for users assigned at national level.
+      listSchemeOrganisationUnits().then((units) => setNationalSchemes(units.some((unit) => unit.hierarchy_level === 1))).catch(() => setNationalSchemes(false));
     } else if (resource === "Policies") {
       request = listPolicies().then((records) => records.map((record) => ({
         ...record,
@@ -101,7 +101,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
 
   useEffect(() => { setPage(1); setSchemePackages(null); }, [resource]);
   useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); setStatusFilter("all"); load(); }, [resource, page, pageSize]);
-  const visible = useMemo(() => rows.filter((row) => JSON.stringify(row).toLowerCase().includes(searchQuery.toLowerCase()) && (statusFilter === "all" || (resource === "Organisations" ? String(row.type_name ?? "").toLowerCase() === statusFilter : String(row.status ?? "").toLowerCase() === statusFilter))), [rows, searchQuery, statusFilter, resource]);
+  // Without the search box and filter (schemes below national level), the list is not narrowed.
+  const searchesHidden = resource === "Schemes" && nationalSchemes !== true;
+  const visible = useMemo(() => rows.filter((row) => searchesHidden || (JSON.stringify(row).toLowerCase().includes(searchQuery.toLowerCase()) && (statusFilter === "all" || (resource === "Organisations" ? String(row.type_name ?? "").toLowerCase() === statusFilter : String(row.status ?? "").toLowerCase() === statusFilter)))), [rows, searchQuery, statusFilter, resource, searchesHidden]);
   const organisationTypes = useMemo(() => [...new Set(rows.map((row) => String(row.type_name ?? "")).filter(Boolean))].sort(), [rows]);
   const managed = true;
   const displayResource = resource === "Policies" ? "Packages" : resource === "Organisations" ? "Facilities" : resource;
@@ -160,7 +162,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   }
 
   return <ListPage className={`resource-${resource.toLowerCase()}${usesPersistentActions ? " actions-table-page" : ""}`}>
-    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => toast.info(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} disabled={resource === "Schemes" && !canAddScheme} title={resource === "Schemes" && !canAddScheme ? "Your organisation already has a scheme. Only national-level users can add more." : undefined} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div></PageHeading>
+    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div>{(resource !== "Schemes" || nationalSchemes === true) && <div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => toast.info(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div>}</PageHeading>
     {error && <InlineNotification kind="error" lowContrast title={`Could not load ${displayResource.toLowerCase()}`} subtitle={error} onClose={() => setError("")} />}
     <RegistrationModal layout="entity" open={resource === "Schemes" && !!schemePackages} onClose={() => setSchemePackages(null)} size="lg">
       {resource === "Schemes" && schemePackages && <PolicyCreatePanel key={schemePackages.id} scheme={schemePackages} createdBy={createdBy} onClose={() => setSchemePackages(null)} onCreated={() => { setSchemePackages(null); setPackagesRevision((value) => value + 1); setNotice("Package created successfully."); }} />}

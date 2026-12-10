@@ -93,8 +93,10 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 	if request.Status == "" {
 		request.Status = "ACTIVE"
 	}
-	if request.SchemeCode == "" || request.Name == "" || request.SchemeType == "" || request.OrganisationID <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheme_code, name, scheme_type and organisation_unit_id are required"})
+	// scheme_code is optional: a new scheme without one gets a generated code, and an
+	// edit without one keeps the scheme's current code.
+	if request.Name == "" || request.SchemeType == "" || request.OrganisationID <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name, scheme_type and organisation_unit_id are required"})
 		return
 	}
 	if id == 0 {
