@@ -10,6 +10,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
@@ -58,6 +59,10 @@ func TestSoftDeletePostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+	}
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE group_address(id bigint, group_id bigint, country text, sub_region text, district text, county text, subcounty text, parish text, village text, is_primary boolean, effective_start_date timestamp)`)
+	if err != nil {
+		t.Fatal(err)
 	}
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
@@ -143,15 +148,15 @@ func TestSoftDeletePostgres(t *testing.T) {
 	if err != nil || total != 0 || len(locations) != 0 {
 		t.Fatalf("location search: %d %v %v", total, locations, err)
 	}
-	groups, err := repository.NewGroupRepository(tx).List(ctx, 7)
+	groups, _, err := repository.NewGroupRepository(tx).List(ctx, 7, model.ListQuery{Page: 1, PageSize: 25})
 	if err != nil || len(groups) != 0 {
 		t.Fatalf("group list: %v %v", groups, err)
 	}
-	policies, err := repository.NewPolicyRepository(tx).List(ctx, 7)
+	policies, _, err := repository.NewPolicyRepository(tx).List(ctx, 7, model.ListQuery{Page: 1, PageSize: 25}, 0)
 	if err != nil || len(policies) != 0 {
 		t.Fatalf("policy list: %v %v", policies, err)
 	}
-	schemes, total, err := repository.NewSchemeRepository(tx).ListPage(ctx, 7, 1, 25)
+	schemes, total, err := repository.NewSchemeRepository(tx).ListPage(ctx, 7, model.ListQuery{Page: 1, PageSize: 25})
 	if err != nil || total != 0 || len(schemes) != 0 {
 		t.Fatalf("scheme list: %d %v %v", total, schemes, err)
 	}

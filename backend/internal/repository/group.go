@@ -16,7 +16,11 @@ var ErrGroupFacilityRequired = errors.New("an active facility assignment is requ
 const groupColumns = `id, uuid, group_number, group_name, group_type_id,
 	registration_date, registration_number, phone_number, email, status,
 	created_at, created_by, updated_at, updated_by, is_current, total_members, male_members, female_members,
-	organisation_unit_id, (SELECT unit.org_unit_name FROM organisation_unit_hierrachy unit WHERE unit.id = "group".organisation_unit_id), facility_group_sequence`
+	organisation_unit_id, (SELECT unit.org_unit_name FROM organisation_unit_hierrachy unit WHERE unit.id = "group".organisation_unit_id), facility_group_sequence,
+	(SELECT json_build_object('country', address.country, 'sub_region', address.sub_region, 'district', address.district,
+		'county', address.county, 'subcounty', address.subcounty, 'parish', address.parish, 'village', address.village)
+		FROM group_address address WHERE address.group_id = "group".id
+		ORDER BY address.is_primary DESC, address.effective_start_date DESC, address.id DESC LIMIT 1)`
 
 type GroupRepository struct {
 	db DBTX
@@ -26,26 +30,32 @@ func NewGroupRepository(db DBTX) *GroupRepository {
 	return &GroupRepository{db: db}
 }
 
-func (r *GroupRepository) List(ctx context.Context, userID int64) ([]model.Group, error) {
-	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+groupColumns+` FROM "group"
+// List returns one page of the groups in the user's units, by name, and how many match.
+// Search matches the group name, group number or registration number; Status matches exactly.
+func (r *GroupRepository) List(ctx context.Context, userID int64, query model.ListQuery) ([]model.Group, int64, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+groupColumns+pageColumns+` FROM "group"
 		WHERE is_current=TRUE AND organisation_unit_id IN (SELECT id FROM accessible)
-		ORDER BY group_name, id`, userID)
+		AND ($2 = '' OR group_name ILIKE '%' || $2 || '%' OR group_number ILIKE '%' || $2 || '%'
+			OR COALESCE(registration_number, '') ILIKE '%' || $2 || '%')
+		AND ($3 = '' OR LOWER(status) = LOWER($3))
+		ORDER BY group_name, id LIMIT $4 OFFSET $5`, userID, query.Search, query.Status, query.PageSize, query.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("list groups: %w", err)
+		return nil, 0, fmt.Errorf("list groups: %w", err)
 	}
 	defer rows.Close()
 	groups := make([]model.Group, 0)
+	var total int64
 	for rows.Next() {
-		group, err := scanGroup(rows)
+		group, err := scanGroup(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan group: %w", err)
+			return nil, 0, fmt.Errorf("scan group: %w", err)
 		}
 		groups = append(groups, *group)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate groups: %w", err)
+		return nil, 0, fmt.Errorf("iterate groups: %w", err)
 	}
-	return groups, nil
+	return groups, total, nil
 }
 
 func (r *GroupRepository) Update(ctx context.Context, userID int64, group *model.Group, groupType string) (*model.Group, error) {
@@ -176,7 +186,7 @@ func scanGroup(row rowScanner) (*model.Group, error) {
 		&group.GroupTypeID, &group.RegistrationDate, &group.RegistrationNumber,
 		&group.PhoneNumber, &group.Email, &group.Status, &group.CreatedAt,
 		&group.CreatedBy, &group.UpdatedAt, &group.UpdatedBy, &group.IsCurrent, &group.TotalMembers, &group.MaleMembers, &group.FemaleMembers,
-		&group.OrganisationUnitID, &group.FacilityName, &sequence,
+		&group.OrganisationUnitID, &group.FacilityName, &sequence, &group.Address,
 	); err != nil {
 		return nil, err
 	}

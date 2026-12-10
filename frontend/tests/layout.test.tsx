@@ -1,6 +1,6 @@
 import { financialLedgerCSV, ledgerLines } from "../src/components/admin/financialRecordsCSV";
 import { AdministrativeCosts, FinancialCostForm } from "../src/components/admin/AdministrativeCosts";
-import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
+import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
@@ -51,7 +51,8 @@ test('list pages share existing CSS hooks', () => {
 
 test('dashboard overview renders remaining panels without removed sections or sample totals', () => {
  const html = renderToStaticMarkup(h(DashboardPage, { accountName: 'reporter', onNavigate: () => {} }));
- assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 7);
+ assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 6);
+ assert.doesNotMatch(html, /Implementing facilities/, "wait for account scope before showing the scope-specific card");
  assert.match(html, /Utilization ratio/);
  for (const title of ['Enrollment trend', 'Member demographics', 'Financial performance']) assert.ok(html.includes(title), title);
  assert.match(html, /Loading demographics/);
@@ -111,6 +112,24 @@ test('group counts are compact and accept total membership without gender data',
  assert.throws(() => readGroupMembershipCounts(data),/whole number/);
 });
 
+test('group gender counts auto-fill from the total and vice versa', () => {
+ const base = { total_members: '20', male_members: '', female_members: '' };
+ // Entering male fills female so the pair sums to the total.
+ assert.deepEqual(autoFillGroupCounts({ ...base, male_members: '8' }, 'male_members'), { total_members: '20', male_members: '8', female_members: '12' });
+ // Entering female fills male (vice versa).
+ assert.deepEqual(autoFillGroupCounts({ ...base, female_members: '5' }, 'female_members'), { total_members: '20', male_members: '15', female_members: '5' });
+ // Editing the total fills the single gender count that is already present.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '30', male_members: '8', female_members: '' }, 'total_members'), { total_members: '30', male_members: '8', female_members: '22' });
+ // No total yet: nothing is derived.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '', male_members: '8', female_members: '' }, 'male_members'), { total_members: '', male_members: '8', female_members: '' });
+ // A count larger than the total leaves the counterpart untouched.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '20', male_members: '25', female_members: '' }, 'male_members'), { total_members: '20', male_members: '25', female_members: '' });
+ // A valid auto-filled pair passes form validation.
+ const data = new FormData();
+ data.set('total_members', '20'); data.set('male_members', '8'); data.set('female_members', '12');
+ assert.deepEqual(readGroupMembershipCounts(data), { total_members: 20, male_members: 8, female_members: 12 });
+});
+
 test('registration and edit forms include group membership fields', () => {
  const create = renderToStaticMarkup(h(GroupCreatePanel,{createdBy:'admin',onClose:()=>{},onCreated:()=>{}}));
  const edit = renderToStaticMarkup(h(GroupEditPanel,{group:{id:1,group_number:'G1',group_name:'Group',group_type_id:1,status:'active',is_current:true,total_members:20},updatedBy:'admin',onClose:()=>{},onUpdated:()=>{}}));
@@ -120,7 +139,7 @@ test('registration and edit forms include group membership fields', () => {
 
 test('administrative cost popup uses Carbon controls and shared form sections', () => {
  const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
- for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save report','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
  for (const name of ['type-0','category-0','source-0','revenue-amount-0']) assert.ok(!html.includes(`name="${name}"`));
  assert.ok(!html.includes('utilisation_cost'));
  assert.ok(!html.includes('name="period_date"'));
@@ -138,8 +157,8 @@ test('administrative costs are reachable from the application navigation', () =>
  const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'clerk',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
  assert.match(html,/Scheme Monthly Report/);
  assert.match(html,/Financial ledger/);
- assert.match(html,/Select all/);
- assert.match(html,/Add costs/);
+ assert.ok(!html.includes('Select all'));
+ assert.match(html,/Generate Report/);
  assert.ok(!html.includes('name="month"'));
 });
 
@@ -163,11 +182,11 @@ test('legacy financial records appear without inventing HR costs or revenues', (
  assert.deepEqual(ledgerLines(cost).map(line=>[line.costCategory,line.type,line.scheme,line.amount]),[['Administrative cost','Not recorded','Legacy record',0]]);
 });
 test('financial CSV has the same columns and rows as the ledger table', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',created_at:'2026-01-31T12:00:00Z',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
  const csv=financialLedgerCSV(ledgerLines(record));
- assert.ok(csv.startsWith('\uFEFF"Month","Facility","Scheme","Health facility","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
+ assert.ok(csv.startsWith('\uFEFF"Month","Created at","Facility","Scheme","Health facility","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
  assert.equal(csv.split('\r\n').length,5);
- assert.ok(csv.includes('"January 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
+ assert.ok(csv.includes('"January 2026","31 Jan 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
  assert.ok(csv.includes('"HR cost","HR costs","—","—","GoV","0.00"'));
  assert.ok(csv.includes('"Revenue","Grants","In kind","Other: Partner","GoV","500.00"'));
  assert.ok(csv.includes('"Revenue","Premiums","Financial","Clients","GoV","1000.00"'));
@@ -245,17 +264,15 @@ test('editing a package offers every scheme service with the package services ti
 });
 
 import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
-test('scheme form lists its packages with remove and confirm steps', () => {
+test('scheme form lists its packages, each with a remove button', () => {
  const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY' }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
  const noop = () => {};
- const html = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: null, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, onRemove: noop }));
  assert.match(html, /class="scheme-packages-list"/);
  assert.match(html, /B-1 · 50,000.00 \/ annually/);
  assert.match(html, /P-1 · Not configured/);
  assert.match(html, /Remove Basic/);
- const confirming = renderToStaticMarkup(h(SchemePackageList, { packages, confirmingID: 2, removingID: null, onAskRemove: noop, onCancelRemove: noop, onRemove: noop }));
- assert.match(confirming, /Remove this package\?/);
- assert.equal((confirming.match(/Remove this package\?/g) ?? []).length, 1);
+ assert.match(html, /Remove Plus/);
  const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
  assert.match(unsaved, /saved when you register the scheme/);
  assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
@@ -295,4 +312,62 @@ test("logging out clears the stored session and ends it on the server", async ()
   }
   assert.deepEqual(sent, [{ path: "/api/v1/auth/logout", auth: "Bearer tok" }]);
   assert.equal(store.size, 0, "a network failure must not keep the user signed in locally");
+});
+
+import { changedFields } from '../src/components/admin/AuditLogs';
+
+test('the audit log shows only fields that changed', () => {
+ const changed = changedFields({id:1,occurred_at:'2026-12-07T10:00:00Z',table_name:'member',operation:'UPDATE',actor:'mutoni',before:{first_name:'Audit',last_name:'Member',updated_at:'a',updated_by:'x'},after:{first_name:'Audited',last_name:'Member',updated_at:'b',updated_by:'y'}});
+ assert.deepEqual(changed, [{key:'first_name',before:'Audit',after:'Audited'}]);
+ const added = changedFields({id:2,occurred_at:'2026-12-07T10:00:00Z',table_name:'role',operation:'INSERT',actor:'solema',after:{role_code:'FIELD_AGENT',min_level:5}});
+ assert.deepEqual(added.map((f) => [f.key, f.before, f.after]), [['role_code','—','FIELD_AGENT'],['min_level','—','5']]);
+});
+
+test('the Audit Logs section is for Scheme Administrators', () => {
+ const admin = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']},initialSection:'Audit Logs'}));
+ assert.ok(admin.includes('Who changed what and when'), 'audit page');
+ assert.ok(admin.includes('aria-label="Audit Logs"'), 'navigation entry');
+ const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Dashboard'}));
+ assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
+});
+
+import { listPath } from '../src/api/resources';
+
+test('list URLs leave out empty values and the "all" status', () => {
+ assert.equal(listPath('/api/v1/members', {page:2,page_size:30,q:'  jane ',status:'all',number:''}), '/api/v1/members?page=2&page_size=30&q=jane');
+ assert.equal(listPath('/api/v1/policies', {status:'active',scheme_id:5}), '/api/v1/policies?status=active&scheme_id=5');
+});
+
+import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
+
+test('toasts render in one live region, close on their own, and are dropped without a provider', () => {
+ const html = renderToStaticMarkup(h(ToastProvider, null, h('p', null, 'page')));
+ assert.match(html, /<p>page<\/p><div class="toast-stack" aria-live="polite"><\/div>/);
+ assert.ok(TOAST_TIMEOUTS.success > 0 && TOAST_TIMEOUTS.error > TOAST_TIMEOUTS.success, 'errors stay longer than successes');
+ let api: ReturnType<typeof useToast> | undefined;
+ const Probe = () => { api = useToast(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.doesNotThrow(() => api!.success('saved'));
+});
+
+import { ConfirmProvider, useConfirm } from '../src/components/layout/AppLayout';
+
+test('the shared confirmation renders nothing until asked, and confirms nothing without a provider', async () => {
+ assert.equal(renderToStaticMarkup(h(ConfirmProvider, null, h('p', null, 'page'))), '<p>page</p>');
+ let ask: ReturnType<typeof useConfirm> | undefined;
+ const Probe = () => { ask = useConfirm(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.equal(await ask!({ title: 'Delete?' }), false);
+});
+
+test('a breadcrumb leads back from each page, using the menu name for the section', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const packages = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Policies'}));
+ assert.match(packages, /class="[^"]*admin-breadcrumb/);
+ assert.match(packages, /<a href="#"[^>]*>Dashboard<\/a>/);
+ assert.match(packages, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>Packages</);
+ const member = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Members',initialMemberNumber:'KISE-000023-A'}));
+ assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
+ assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
+ assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
 });

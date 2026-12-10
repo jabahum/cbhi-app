@@ -14,15 +14,14 @@ import (
 )
 
 func (h *Handler) ListOrganisations(w http.ResponseWriter, r *http.Request) {
-	page := positiveQueryInt(r, "page", 1, 1_000_000)
-	pageSize := positiveQueryInt(r, "page_size", 25, 100)
-	items, total, err := h.organisations.ListPage(r.Context(), page, pageSize)
+	query := listQuery(r)
+	items, total, err := h.organisations.ListPage(r.Context(), query, strings.TrimSpace(r.URL.Query().Get("type")))
 	if err != nil {
 		slog.Error("list organisations", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list organisations"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "page": page, "page_size": pageSize, "total": total})
+	writePage(w, items, total, query)
 }
 
 type createOrganisationRequest struct {

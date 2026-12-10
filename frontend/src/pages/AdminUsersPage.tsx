@@ -3,12 +3,12 @@ import ministryLogo from "../assets/logo.png";
 import { AdministrativeCosts } from "../components/admin/AdministrativeCosts";
 import { deleteRecords } from "../api/delete";
 import { canAccessSection, isSchemeAdministrator, roleLabel } from "../utils/permissions";
-import { PageHeading, TableSearch, usePagination } from "../components/layout/ListPage";
-import { AppLayout } from "../components/layout/AppLayout";
+import { DEFAULT_TABLE_PAGE_SIZE, PageHeading, TablePagination, TableSearch, useDebouncedValue } from "../components/layout/ListPage";
+import { AppLayout, useConfirm, useToast } from "../components/layout/AppLayout";
 import { RegistrationModal } from "../components/layout/Registration";
 import { ProviderServices } from "../components/admin/ProviderServices";
-import { useEffect, useMemo, useState } from "react";
-import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
+import { useEffect, useState } from "react";
+import { Breadcrumb, BreadcrumbItem, Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import {
   Add, ChevronDown, Code, Dashboard, Edit, Filter, Folder, Group, Hospital, Location,
   Locked, Logout, Menu, Password, Security,
@@ -17,9 +17,10 @@ import {
 import { logout, type AuthUser } from "../api/auth";
 import { OperationsConsole } from "../components/admin/OperationsConsole";
 import { ResourceBrowser } from "../components/admin/ResourceBrowser";
-import { listUsers } from "../api/users";
+import { listUserPage, updateUser } from "../api/users";
 import { UserCreatePanel } from "../components/admin/UserCreatePanel";
 import { UserEditPanel } from "../components/admin/UserEditPanel";
+import { AuditLogs } from "../components/admin/AuditLogs";
 import { DashboardPage } from "../components/reports/DashboardPage";
 import { MemberDashboardPage } from "./MemberDashboardPage";
 
@@ -71,9 +72,9 @@ const systems = [
 const administrationNavigation: NavigationItem[] = [
   { label: "Users", icon: UserMultiple },
   { label: "Roles & Privileges", icon: UserRole },
+  { label: "Audit Logs", icon: Edit },
   { label: "System Config", icon: Settings, systemParent: true },
   { label: "Operations", icon: Code, systemChild: true },
-  { label: "Audit Logs", icon: Edit, systemChild: true },
   { label: "Locations", icon: Location, systemChild: true },
   { label: "Security", icon: Security, systemChild: true },
   { label: "Integrations", icon: Dashboard, systemChild: true },
@@ -102,7 +103,12 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   const [selected, setSelected] = useState<number[]>([]);
   const [sectionQuery, setSectionQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
-  const [notice, setNotice] = useState("");
+  const [usersPage, setUsersPage] = useState(1);
+  const [usersPageSize, setUsersPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
+  const [usersTotal, setUsersTotal] = useState(0);
+  const usersSearch = useDebouncedValue(sectionQuery.trim());
+  const toast = useToast();
+  const setNotice = (message: string) => toast.success(message);
   const [creatingUser, setCreatingUser] = useState(false);
   const [editingUser, setEditingUser] = useState(false);
   const [detailTab, setDetailTab] = useState("Overview");
@@ -146,8 +152,11 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
   function loadUsers() {
     if (!canViewUsers) return;
     setLoadingUsers(true);
-    listUsers()
-      .then((records) => setUsers(records.map((user) => {
+    listUserPage({ page: usersPage, page_size: usersPageSize, q: usersSearch, status: statusFilter })
+      .then((result) => {
+        if (!result.items.length && usersPage > 1) { setUsersPage(1); return; }
+        setUsersTotal(result.total);
+        setUsers(result.items.map((user) => {
         const name = [user.first_name, user.middle_name, user.last_name].filter(Boolean).join(" ") || user.username;
         const initials = name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
         return {
@@ -172,34 +181,34 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
           rawStatus: user.status,
           isActive: user.is_active,
         };
-      })))
+      }));
+      })
       .catch((cause: Error) => setUsersError(cause.message))
       .finally(() => setLoadingUsers(false));
   }
 
+  // Users are paged, searched and filtered on the server.
+  useEffect(() => { setUsersPage(1); }, [usersSearch, statusFilter]);
   useEffect(() => {
     if (canViewUsers) loadUsers();
     else { setUsers([]); setSelected([]); setCreatingUser(false); setEditingUser(false); setLoadingUsers(false); }
-  }, [canViewUsers]);
-
-  const visibleUsers = useMemo(() => users.filter((user) => {
-    const haystack = `${user.name} ${user.username} ${user.email} ${user.role}`.toLowerCase();
-    return haystack.includes(sectionQuery.toLowerCase()) && (statusFilter === "all" || user.status.toLowerCase() === statusFilter);
-  }), [users, sectionQuery, statusFilter]);
+  }, [canViewUsers, usersPage, usersPageSize, usersSearch, statusFilter]);
 
   const selectedUsers = users.filter((user) => selected.includes(user.id));
   const selectedUser = selectedUsers.length === 1 ? selectedUsers[0] : null;
-  const { pageItems: pageUsers, pager: usersPager } = usePagination(visibleUsers, `${sectionQuery}|${statusFilter}`);
+  const pageUsers = users;
+  const usersPager = <TablePagination page={usersPage} pageSize={usersPageSize} totalItems={usersTotal} onChange={(next, size) => { setUsersPage(next); setUsersPageSize(size); }} />;
   const allVisibleSelected = pageUsers.length > 0 && pageUsers.every((user) => selected.includes(user.id));
 
+  const confirm = useConfirm();
   async function deleteSelectedUsers() {
-    if (deletingUsers || !selectedUsers.length || !window.confirm(`Delete ${selectedUsers.length} selected user(s)? Records will be retained in the database.`)) return;
-    setDeletingUsers(true); setUsersError(""); setNotice("");
+    if (deletingUsers || !selectedUsers.length || !(await confirm({ title: `Delete ${selectedUsers.length} user${selectedUsers.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
+    setDeletingUsers(true); setUsersError("");
     try {
       const result = await deleteRecords("users", selectedUsers.map((user) => user.uuid));
       setSelected([]); setEditingUser(false); loadUsers();
       if (result.deleted) setNotice(`${result.deleted} user(s) deleted.`);
-      if (result.errors.length) setUsersError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+      if (result.errors.length) toast.error(`${result.errors.length} deletion${result.errors.length === 1 ? "" : "s"} failed`, result.errors[0]);
     } finally { setDeletingUsers(false); }
   }
 
@@ -213,13 +222,34 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     setSelected((current) => checked ? [...new Set([...current, ...ids])] : current.filter((id) => !ids.includes(id)));
   }
 
-  function setSelectedStatus(status: UserStatus) {
-    setUsers((current) => current.map((user) => selected.includes(user.id) ? { ...user, status } : user));
-    setNotice(`${selected.length} user${selected.length === 1 ? "" : "s"} ${status === "Active" ? "activated" : "disabled"}.`);
+  // Saves the new status for each selected user, after confirming; your own account is never disabled here.
+  async function setSelectedStatus(status: UserStatus) {
+    const activating = status === "Active";
+    const targets = selectedUsers.filter((user) => user.status !== status && (activating || user.uuid !== currentUser?.user_uuid));
+    if (!targets.length) { toast.info(activating ? "The selected users are already active." : "There is nobody to disable: you can't disable your own account here."); return; }
+    const names = targets.length === 1 ? targets[0].username : `${targets.length} users`;
+    const saved: string[] = [];
+    const confirmed = await confirm({
+      title: `${activating ? "Activate" : "Disable"} ${names}?`,
+      body: activating ? `${names} will be able to sign in again.` : `${names} will not be able to sign in until activated again.`,
+      confirmLabel: activating ? "Activate" : "Disable", busyLabel: "Saving…", danger: !activating,
+      action: async () => {
+        try {
+          for (const user of targets) {
+            if (saved.includes(user.uuid)) continue;
+            await updateUser(user.uuid, { username: user.username, first_name: user.firstName || null, middle_name: user.middleName || null, last_name: user.lastName || null, email: user.email, phone_number: user.phoneNumber || null, gender: user.gender || null, status: activating ? "active" : "inactive", is_active: activating, updated_by: currentUser?.username ?? "portal" });
+            saved.push(user.uuid);
+          }
+        } catch (cause) {
+          throw new Error(`${saved.length} of ${targets.length} saved. ${cause instanceof Error ? cause.message : ""}`.trim());
+        } finally { if (saved.length) loadUsers(); }
+      },
+    });
+    if (confirmed) setNotice(`${names} ${activating ? "activated" : "disabled"}.`);
   }
 
   function action(message: string) {
-    setNotice(message);
+    toast.info(message);
   }
 
   function openSection(section: string) {
@@ -230,6 +260,16 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
     setDrawerOpen(false);
     if (window.location.pathname.startsWith("/members/")) window.history.pushState({}, "", "/dashboard");
   }
+
+  // Where you are: Dashboard › section › member. Earlier steps are links back; the dashboard itself shows none.
+  const sectionLabel = [...membershipNavigation, ...administrationNavigation].find((item) => (item.section ?? item.label) === activeSection)?.label ?? activeSection;
+  const crumbs: { label: string; open?: () => void }[] = [{ label: "Dashboard", open: () => openSection("Dashboard") }];
+  if (activeSection !== "Dashboard") crumbs.push({ label: sectionLabel, open: () => openSection(activeSection) });
+  if (memberNumber) crumbs.push({ label: memberNumber });
+  const breadcrumb = <Breadcrumb noTrailingSlash className="admin-breadcrumb" aria-label="Breadcrumb">{crumbs.map((crumb, index) => {
+    const current = index === crumbs.length - 1;
+    return <BreadcrumbItem key={crumb.label} isCurrentPage={current}>{current || !crumb.open ? crumb.label : <a href="#" onClick={(event) => { event.preventDefault(); crumb.open?.(); }}>{crumb.label}</a>}</BreadcrumbItem>;
+  })}</Breadcrumb>;
 
   return (
     <AppLayout
@@ -243,8 +283,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>
           {selectedSystem.navigation.filter((item) => canAccessSection(item.section ?? item.label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (["Dashboard", "Members", "Groups", "Organisations", "Schemes", "Policies", "Services", "Administrative costs"].includes(targetSection)) openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>
-        {administrationNavigation.slice(0, 2).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
-          {administrationNavigation.slice(0, 2).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users") openSection("Users"); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
+        {administrationNavigation.slice(0, 3).some(({ label }) => canAccessSection(label, roles)) && <nav className="admin-nav admin-nav-administration" aria-label="Administration"><small className="rail-heading">Administration</small>
+          {administrationNavigation.slice(0, 3).filter(({ label }) => canAccessSection(label, roles)).map((item) => { const Icon = item.icon; const targetSection = item.section ?? item.label; return <div key={item.label}><button title={sidebarOpen ? undefined : item.label} aria-label={item.label} className={targetSection === activeSection ? "active" : ""} onClick={() => { if (targetSection === "Users" || targetSection === "Audit Logs") openSection(targetSection); else action(`${item.label} is coming next.`); }}><Icon size={17} /><span className="admin-nav-label">{item.label}</span></button></div>; })}
         </nav>}
         <div className="admin-security"><Security size={19} /><span><strong>Secure national system</strong><small>Authorised personnel only</small></span></div>
       </aside></>}
@@ -265,7 +305,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
         </header>}
     >
 
-        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded onBack={() => openSection("Members")} /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
+        {crumbs.length > 1 && breadcrumb}
+        {memberNumber ? <MemberDashboardPage memberNumber={memberNumber} createdBy={currentUser?.username ?? "portal"} embedded /> : activeSection === "Dashboard" ? <DashboardPage key={String(canAdminister)} canAdminister={canAdminister} accountName={accountName} onNavigate={openSection} /> : activeSection === "Administrative costs" ? <AdministrativeCosts searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Services" ? <ProviderServices searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Audit Logs" ? <AuditLogs searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : activeSection === "Operations" ? <div className="admin-content operations-page-layout"><section className="users-pane"><OperationsConsole key={String(canAdminister)} canAdminister={canAdminister} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /></section><aside className="context-panel open"><div className="context-empty"><div><Code size={35} /></div><h2>Operations console</h2><p>Select an endpoint to prepare and execute an authenticated transaction.</p></div></aside></div> : ["Members", "Groups", "Organisations", "Schemes", "Policies", "Locations"].includes(activeSection) ? <ResourceBrowser resource={activeSection as "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations"} onOpenOperations={() => openSection("Operations")} onOpenMember={(selectedMemberNumber) => { setMemberNumber(selectedMemberNumber); setActiveSection("Members"); window.history.pushState({}, "", `/members/${encodeURIComponent(selectedMemberNumber)}`); }} createdBy={currentUser?.username ?? "portal"} createdByID={currentUser?.user_id ?? 0} searchQuery={sectionQuery} onSearchChange={setSectionQuery} /> : <div className="admin-content">
           <section className="users-pane">
             {!canViewUsers ? <div className="restricted-landing"><Security size={36} /><p className="eyebrow">CBHF administration</p><h1>Welcome, {accountName}</h1><p>Your {primaryRole} account is ready. The navigation only shows areas permitted for your assigned role. Contact a system administrator if you need additional access.</p></div> : <>
             <PageHeading>
@@ -277,7 +318,6 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               </div>
             </PageHeading>
 
-            {notice && <InlineNotification className="admin-notice" kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
             {usersError && <InlineNotification className="admin-notice" kind="error" lowContrast title="Could not load users" subtitle={usersError} onClose={() => setUsersError("")} />}
 
             {selected.length > 0 && <div className="selection-toolbar user-actions-bar">
@@ -286,14 +326,15 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
               {canDisableUsers && <Button kind="ghost" size="sm" renderIcon={selectedUsers.every((user) => user.status === "Inactive") ? Security : Locked} onClick={() => setSelectedStatus(selectedUsers.every((user) => user.status === "Inactive") ? "Active" : "Inactive")}>{selectedUsers.every((user) => user.status === "Inactive") ? "Activate" : "Disable"}</Button>}
               {selected.length === 1 && canUpdateUsers && <Button kind="ghost" size="sm" renderIcon={Password} onClick={() => action(`Password reset instructions sent to ${selectedUser?.email}.`)}>Reset password</Button>}
               {selected.length === 1 && canManageRoles && <Button kind="ghost" size="sm" renderIcon={UserRole} onClick={() => setDetailTab("Roles")}>Manage roles</Button>}
-              <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button>
+              {/* Delete is disabled for now. */}
+              {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deletingUsers} onClick={() => void deleteSelectedUsers()}>{deletingUsers ? "Deleting…" : "Delete"}</Button> */}
               <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
             </div>}
 
             <div className="users-table-wrap">
               <table className="users-table">
-                <thead><tr><th><Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
+                <thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="user-toolbar-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Full name</th><th>Username</th><th>Email</th><th>Role</th><th>Status</th><th>Last login</th></tr></thead>
                 <tbody>{pageUsers.map((user) => <tr key={user.id} className={selected.includes(user.id) ? "selected" : ""} onClick={() => toggleUser(user.id, !selected.includes(user.id))}>
                   <td onClick={(event) => event.stopPropagation()}><Checkbox id={`user-${user.id}`} labelText={`Select ${user.name}`} hideLabel checked={selected.includes(user.id)} onChange={(_, data) => toggleUser(user.id, data.checked)} /></td>
                   <td title={user.name}>{user.name}</td><td title={user.username}>{user.username}</td><td title={user.email}>{user.email}</td><td title={user.role}>{user.role}</td>
@@ -301,7 +342,7 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
                 </tr>)}</tbody>
               </table>
               {loadingUsers && <div className="empty-table">Loading users from the database…</div>}
-              {!loadingUsers && visibleUsers.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
+              {!loadingUsers && users.length === 0 && <div className="empty-table">No users match your search and filters.</div>}
             </div>
 
             <div className="table-pager">{usersPager}</div>
