@@ -121,12 +121,12 @@ type GroupMemberAssigner interface {
 }
 
 type Authenticator interface {
-	Login(context.Context, string, string) (*model.LoginResult, error)
+	Login(context.Context, model.LoginRequest) (*model.LoginResult, error)
 }
 
 // AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
-	IsActiveSession(ctx context.Context, userID int64, sessionID string) (bool, error)
+	SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
 }
 

@@ -68,14 +68,14 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeJSON(w, 503, map[string]string{"error": "account store is unavailable"})
 			return
 		}
-		active, err := h.accounts.IsActiveSession(r.Context(), principal.UserID, principal.SessionID)
+		ended, err := h.accounts.SessionStatus(r.Context(), principal.UserID, principal.SessionID)
 		if err != nil {
 			slog.Error("check current user", "error", err)
 			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
 			return
 		}
-		if !active {
-			writeJSON(w, 401, map[string]string{"error": "session has ended or account is no longer active"})
+		if ended != "" {
+			writeSessionEnded(w, ended)
 			return
 		}
 		roles, err := h.accounts.ListActiveRoleCodes(r.Context(), principal.UserID)

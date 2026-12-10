@@ -138,7 +138,7 @@ func TestRepositoryMigrationsUpDownUp(t *testing.T) {
 		}
 	}
 	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261208100500") {
+	if err != nil || !strings.Contains(out, "version: 20261210130500") {
 		t.Fatalf("got %q (%v), want the latest repository version", out, err)
 	}
 	// Running the legacy migrations again over their own changes must succeed,

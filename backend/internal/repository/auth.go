@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
@@ -20,42 +21,84 @@ type AuthRepository struct {
 
 func NewAuthRepository(db DBTX) *AuthRepository { return &AuthRepository{db: db} }
 
-// IsActiveSession applies the login rule (current, enabled, status active) and
-// checks that the session is neither revoked nor past its absolute expiry.
-func (r *AuthRepository) IsActiveSession(ctx context.Context, userID int64, sessionID string) (bool, error) {
-	if sessionID == "" {
-		return false, nil
+// SessionStatus applies the login rule (current, enabled, status active) and checks the
+// session. It returns "" for a live session, otherwise why it ended: the revoke reason,
+// "expired" or "account_inactive".
+func (r *AuthRepository) SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error) {
+	var status string
+	err := r.db.QueryRow(ctx, `SELECT CASE
+		WHEN NOT (u.is_current AND u.is_active AND LOWER(u.status) = 'active') THEN 'account_inactive'
+		WHEN s.id IS NULL OR s.expires_at <= CURRENT_TIMESTAMP THEN COALESCE(s.revoke_reason, 'expired')
+		ELSE COALESCE(s.revoke_reason, '') END
+		FROM "user" u LEFT JOIN user_session s ON s.user_id = u.id AND s.id::text = $2
+		WHERE u.id = $1`, userID, sessionID).Scan(&status)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "account_inactive", nil
 	}
-	var active bool
-	err := r.db.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM "user" u
-		JOIN user_session s ON s.user_id = u.id
-		WHERE u.id = $1 AND s.id::text = $2 AND s.revoked_at IS NULL AND s.expires_at > CURRENT_TIMESTAMP
-		AND u.is_current = TRUE AND u.is_active = TRUE AND LOWER(u.status) = 'active')`, userID, sessionID).Scan(&active)
 	if err != nil {
-		return false, fmt.Errorf("check active session: %w", err)
+		return "", fmt.Errorf("check active session: %w", err)
 	}
-	return active, nil
+	return status, nil
 }
 
 // CreateSession starts a session and removes the user's sessions that ended over 30 days ago.
-func (r *AuthRepository) CreateSession(ctx context.Context, userID int64, expiresAt time.Time) (string, error) {
-	if _, err := r.db.Exec(ctx, `DELETE FROM user_session WHERE user_id = $1
+// A session used within idle blocks it unless replace is set; it is then returned instead.
+// Any other open session is revoked, so the user keeps one.
+func (r *AuthRepository) CreateSession(ctx context.Context, userID int64, expiresAt time.Time, userAgent string, idle time.Duration, replace bool) (string, *model.ActiveSession, error) {
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return "", nil, errors.New("create session: database does not support transactions")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return "", nil, fmt.Errorf("begin session transaction: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if _, err := tx.Exec(ctx, `DELETE FROM user_session WHERE user_id = $1
 		AND COALESCE(revoked_at, expires_at) < CURRENT_TIMESTAMP - INTERVAL '30 days'`, userID); err != nil {
-		return "", fmt.Errorf("remove old sessions: %w", err)
+		return "", nil, fmt.Errorf("remove old sessions: %w", err)
+	}
+	const live = `revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP AND last_seen_at > CURRENT_TIMESTAMP - make_interval(secs => $2)`
+	if !replace {
+		var active model.ActiveSession
+		var agent *string
+		err := tx.QueryRow(ctx, `SELECT user_agent, created_at, last_seen_at FROM user_session
+			WHERE user_id = $1 AND `+live+` FOR UPDATE`, userID, idle.Seconds()).Scan(&agent, &active.SignedInAt, &active.LastActiveAt)
+		if err == nil {
+			if agent != nil {
+				active.UserAgent = *agent
+			}
+			return "", &active, tx.Commit(ctx)
+		}
+		if !errors.Is(err, pgx.ErrNoRows) {
+			return "", nil, fmt.Errorf("find open session: %w", err)
+		}
+	}
+	if _, err := tx.Exec(ctx, `UPDATE user_session SET revoked_at = CURRENT_TIMESTAMP, revoked_by = $1,
+		revoke_reason = CASE WHEN `+live+` THEN 'signed_in_elsewhere' ELSE 'expired' END
+		WHERE user_id = $1 AND revoked_at IS NULL`, userID, idle.Seconds()); err != nil {
+		return "", nil, fmt.Errorf("end previous session: %w", err)
 	}
 	var id string
-	if err := r.db.QueryRow(ctx, `INSERT INTO user_session (user_id, expires_at) VALUES ($1, $2) RETURNING id::text`,
-		userID, expiresAt).Scan(&id); err != nil {
-		return "", fmt.Errorf("create session: %w", err)
+	err = tx.QueryRow(ctx, `INSERT INTO user_session (user_id, expires_at, user_agent)
+		VALUES ($1, $2, NULLIF(LEFT($3, 512), '')) RETURNING id::text`, userID, expiresAt, userAgent).Scan(&id)
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		// A sign-in on another device won the race.
+		return "", &model.ActiveSession{}, nil
 	}
-	return id, nil
+	if err != nil {
+		return "", nil, fmt.Errorf("create session: %w", err)
+	}
+	return id, nil, tx.Commit(ctx)
 }
 
-// SessionExpiry returns when an active session ends; ok is false if it was revoked or has ended.
+// SessionExpiry marks an active session as used now and returns when it ends;
+// ok is false if it was revoked or has ended.
 func (r *AuthRepository) SessionExpiry(ctx context.Context, userID int64, sessionID string) (expiresAt time.Time, ok bool, err error) {
-	err = r.db.QueryRow(ctx, `SELECT expires_at FROM user_session
-		WHERE user_id = $1 AND id::text = $2 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP`,
-		userID, sessionID).Scan(&expiresAt)
+	err = r.db.QueryRow(ctx, `UPDATE user_session SET last_seen_at = CURRENT_TIMESTAMP
+		WHERE user_id = $1 AND id::text = $2 AND revoked_at IS NULL AND expires_at > CURRENT_TIMESTAMP
+		RETURNING expires_at`, userID, sessionID).Scan(&expiresAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return time.Time{}, false, nil
 	}

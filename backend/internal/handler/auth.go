@@ -9,14 +9,36 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strings"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
 )
 
 type loginRequest struct {
-	Identifier string `json:"identifier"`
-	Password   string `json:"password"`
+	Identifier     string `json:"identifier"`
+	Password       string `json:"password"`
+	ReplaceSession bool   `json:"replace_session"`
+}
+
+// sessionEndedMessages tell a signed-out device why, by revoke reason.
+var sessionEndedMessages = map[string]string{
+	"signed_in_elsewhere": "You were signed out because your account was used to sign in on another device.",
+	"password_changed":    "You were signed out because your password was changed.",
+	"revoked_by_admin":    "An administrator signed you out.",
+	"account_deactivated": "Your account is no longer active.",
+	"account_inactive":    "Your account is no longer active.",
+	"logout":              "You have signed out.",
+	"expired":             "Your session has expired. Please sign in again.",
+}
+
+// writeSessionEnded answers 401 with a message and a SESSION_<REASON> code.
+func writeSessionEnded(w http.ResponseWriter, reason string) {
+	message, ok := sessionEndedMessages[reason]
+	if !ok {
+		reason, message = "expired", sessionEndedMessages["expired"]
+	}
+	writeJSON(w, http.StatusUnauthorized, map[string]string{"error": message, "code": "SESSION_" + strings.ToUpper(reason)})
 }
 
 func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
@@ -31,7 +53,17 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "request body must contain one JSON object"})
 		return
 	}
-	result, err := h.auth.Login(r.Context(), request.Identifier, request.Password)
+	result, err := h.auth.Login(r.Context(), model.LoginRequest{
+		Identifier: request.Identifier, Password: request.Password,
+		UserAgent: r.UserAgent(), ReplaceSession: request.ReplaceSession,
+	})
+	var active *service.SessionActiveError
+	if errors.As(err, &active) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": "This account is already signed in on another device.", "code": "SESSION_ACTIVE", "session": active.Session,
+		})
+		return
+	}
 	if errors.Is(err, service.ErrAuthenticationFailed) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": err.Error()})
 		return

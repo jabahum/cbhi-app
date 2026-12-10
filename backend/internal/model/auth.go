@@ -15,6 +15,21 @@ type Principal struct {
 	SessionExpiresAt time.Time `json:"-"`
 }
 
+type LoginRequest struct {
+	Identifier     string
+	Password       string
+	UserAgent      string
+	ReplaceSession bool
+}
+
+// ActiveSession describes the open session that blocks a new sign-in.
+type ActiveSession struct {
+	Device       string    `json:"device"`
+	UserAgent    string    `json:"-"`
+	SignedInAt   time.Time `json:"signed_in_at"`
+	LastActiveAt time.Time `json:"last_active_at"`
+}
+
 type LoginResult struct {
 	AccessToken string    `json:"access_token"`
 	TokenType   string    `json:"token_type"`

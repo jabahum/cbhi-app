@@ -14,10 +14,17 @@ import (
 
 var ErrAuthenticationFailed = errors.New("invalid username/email or password")
 
+// SessionActiveError reports the open session that blocks a sign-in.
+type SessionActiveError struct{ Session model.ActiveSession }
+
+func (e *SessionActiveError) Error() string {
+	return "this account is already signed in on another device"
+}
+
 type AuthRepository interface {
 	FindUserByIdentifier(context.Context, string) (*model.User, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
-	CreateSession(context.Context, int64, time.Time) (string, error)
+	CreateSession(ctx context.Context, userID int64, expiresAt time.Time, userAgent string, idle time.Duration, replace bool) (string, *model.ActiveSession, error)
 	SessionExpiry(context.Context, int64, string) (time.Time, bool, error)
 	RevokeSessions(ctx context.Context, userID int64, sessionID string, exceptSession bool, revokedBy int64, reason string) (int64, error)
 }
@@ -31,8 +38,10 @@ func NewAuthService(users AuthRepository, tokens *TokenManager) *AuthService {
 	return &AuthService{users: users, tokens: tokens}
 }
 
-func (s *AuthService) Login(ctx context.Context, identifier, password string) (*model.LoginResult, error) {
-	identifier = strings.TrimSpace(identifier)
+// Login signs a user in. If the account has a session in use elsewhere it returns
+// SessionActiveError, unless the request asks to replace that session.
+func (s *AuthService) Login(ctx context.Context, request model.LoginRequest) (*model.LoginResult, error) {
+	identifier, password := strings.TrimSpace(request.Identifier), request.Password
 	if identifier == "" || password == "" {
 		return nil, ErrAuthenticationFailed
 	}
@@ -57,9 +66,16 @@ func (s *AuthService) Login(ctx context.Context, identifier, password string) (*
 		FirstName: stringValue(user.FirstName), LastName: stringValue(user.LastName),
 		SessionExpiresAt: s.tokens.now().Add(s.tokens.sessionMaxAge),
 	}
-	if principal.SessionID, err = s.users.CreateSession(ctx, user.ID, principal.SessionExpiresAt); err != nil {
+	// A session whose token lapsed without renewal is idle and does not block.
+	sessionID, active, err := s.users.CreateSession(ctx, user.ID, principal.SessionExpiresAt, request.UserAgent, s.tokens.TTL(), request.ReplaceSession)
+	if err != nil {
 		return nil, err
 	}
+	if active != nil {
+		active.Device = describeDevice(active.UserAgent)
+		return nil, &SessionActiveError{Session: *active}
+	}
+	principal.SessionID = sessionID
 	token, err := s.tokens.Issue(principal)
 	if err != nil {
 		return nil, err
@@ -110,6 +126,23 @@ func (s *AuthService) Refresh(ctx context.Context, principal model.Principal) (*
 		AccessToken: token, TokenType: "Bearer",
 		ExpiresIn: s.tokens.expiresIn(sessionExpiresAt), User: refreshed,
 	}, nil
+}
+
+// describeDevice names the browser and system in a user agent, e.g. "Chrome on Windows".
+func describeDevice(userAgent string) string {
+	browser := "Unknown browser"
+	for _, b := range [][2]string{{"Edg/", "Edge"}, {"OPR/", "Opera"}, {"Firefox/", "Firefox"}, {"Chrome/", "Chrome"}, {"Safari/", "Safari"}} {
+		if strings.Contains(userAgent, b[0]) {
+			browser = b[1]
+			break
+		}
+	}
+	for _, o := range [][2]string{{"Windows", "Windows"}, {"Android", "Android"}, {"iPhone", "iPhone"}, {"iPad", "iPad"}, {"Mac OS X", "macOS"}, {"CrOS", "ChromeOS"}, {"Linux", "Linux"}} {
+		if strings.Contains(userAgent, o[0]) {
+			return browser + " on " + o[1]
+		}
+	}
+	return browser
 }
 
 func stringValue(value *string) string {

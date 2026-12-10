@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5/pgtype"
@@ -20,13 +21,20 @@ type accountCheckerStub struct {
 	activeErr error
 	roles     []string
 	rolesErr  error
+	ended     string
 }
 
-func (s accountCheckerStub) IsActiveSession(_ context.Context, _ int64, session string) (bool, error) {
+func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session string) (string, error) {
 	if session != "sid" {
-		return false, errors.New("session id not passed")
+		return "", errors.New("session id not passed")
 	}
-	return s.active, s.activeErr
+	if s.active || s.activeErr != nil {
+		return "", s.activeErr
+	}
+	if s.ended == "" {
+		return "account_inactive", nil
+	}
+	return s.ended, nil
 }
 
 func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
@@ -148,5 +156,23 @@ func TestRevokeUserSessions(t *testing.T) {
 				t.Fatalf("revoked = %v by %d", sessions.called, sessions.by)
 			}
 		})
+	}
+}
+
+func TestEndedSessionSaysWhy(t *testing.T) {
+	for reason, want := range map[string]string{
+		"signed_in_elsewhere": "another device",
+		"revoked_by_admin":    "administrator",
+		"something new":       "expired",
+	} {
+		h := handler.NewWithAccountChecker(accountCheckerStub{ended: reason})
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set("Authorization", "Bearer test")
+		response := httptest.NewRecorder()
+		middleware.Authenticate(rolesTokenStub{})(h.RequireCurrentUser(http.NotFoundHandler())).ServeHTTP(response, request)
+		body := response.Body.String()
+		if response.Code != http.StatusUnauthorized || !strings.Contains(body, `"code":"SESSION_`) || !strings.Contains(body, want) {
+			t.Fatalf("%s: unexpected response %d: %s", reason, response.Code, body)
+		}
 	}
 }

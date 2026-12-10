@@ -16,11 +16,14 @@ export type LoginResult = {
   user: AuthUser;
 };
 
-export function login(identifier: string, password: string) {
+/** The other device's session, returned with a 409 when the account is already signed in. */
+export type ActiveSession = { device: string; signed_in_at: string; last_active_at: string };
+
+export function login(identifier: string, password: string, replaceSession = false) {
   return getJSON<LoginResult>("/api/v1/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ identifier, password }),
+    body: JSON.stringify({ identifier, password, ...(replaceSession ? { replace_session: true } : {}) }),
   });
 }
 

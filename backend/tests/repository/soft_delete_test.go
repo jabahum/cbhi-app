@@ -184,63 +184,87 @@ func TestSessionsCanBeRevoked(t *testing.T) {
 		t.Fatal(err)
 	}
 	repo := repository.NewAuthRepository(tx)
-	active := func(session string) bool {
+	status := func(session string) string {
 		t.Helper()
-		ok, err := repo.IsActiveSession(ctx, userID, session)
+		ended, err := repo.SessionStatus(ctx, userID, session)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return ok
+		return ended
 	}
-	newSession := func(expires time.Time) string {
+	active := func(session string) bool { t.Helper(); return status(session) == "" }
+	const chrome, idle = "Mozilla/5.0 (Windows NT 10.0) Chrome/131.0 Safari/537.36", time.Minute
+	signIn := func(expires time.Time, replace bool) (string, *model.ActiveSession) {
 		t.Helper()
-		id, err := repo.CreateSession(ctx, userID, expires)
+		id, open, err := repo.CreateSession(ctx, userID, expires, chrome, idle, replace)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return id
+		return id, open
 	}
+	newSession := func(expires time.Time) string { t.Helper(); id, _ := signIn(expires, true); return id }
 	later := time.Now().Add(time.Hour)
-	first, second, third := newSession(later), newSession(later), newSession(later)
+
+	// One open session: a second sign-in is told about it, and replacing it ends it.
+	first, open := signIn(later, false)
+	if first == "" || open != nil || !active(first) || active("") || active("00000000-0000-0000-0000-000000000000") {
+		t.Fatalf("first sign-in: %q %+v", first, open)
+	}
+	if id, open := signIn(later, false); id != "" || open == nil || open.UserAgent != chrome {
+		t.Fatalf("second sign-in should report the open session: %q %+v", id, open)
+	}
+	second := newSession(later)
+	if !active(second) || status(first) != "signed_in_elsewhere" {
+		t.Fatalf("replacing sign-in: first is %q", status(first))
+	}
+	// Sessions past their expiry, or idle longer than a token lasts, do not block.
 	expired := newSession(time.Now().Add(-time.Minute))
-	if !active(first) || active(expired) || active("") || active("00000000-0000-0000-0000-000000000000") {
-		t.Fatal("only unexpired sessions are active")
+	if status(expired) != "expired" {
+		t.Fatalf("expired session status = %q", status(expired))
 	}
 	if _, ok, err := repo.SessionExpiry(ctx, userID, expired); err != nil || ok {
 		t.Fatalf("expired session expiry ok = %v, %v", ok, err)
 	}
+	third, open := signIn(later, false)
+	if third == "" || open != nil {
+		t.Fatalf("sign-in after expiry: %q %+v", third, open)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE user_session SET last_seen_at = CURRENT_TIMESTAMP - interval '2 minutes' WHERE id::text = $1`, third); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := repo.SessionExpiry(ctx, userID, third); err != nil || !ok {
+		t.Fatalf("renewing a live session: %v, %v", ok, err)
+	}
+	if id, open := signIn(later, false); id != "" || open == nil {
+		t.Fatal("renewal must mark the session as in use")
+	}
+	if _, err := tx.Exec(ctx, `UPDATE user_session SET last_seen_at = CURRENT_TIMESTAMP - interval '2 minutes' WHERE id::text = $1`, third); err != nil {
+		t.Fatal(err)
+	}
+	fourth, open := signIn(later, false)
+	if fourth == "" || open != nil {
+		t.Fatalf("an idle session must not block: %q %+v", fourth, open)
+	}
 
-	// Logout ends one session.
-	if n, err := repo.RevokeSessions(ctx, userID, first, false, userID, "logout"); err != nil || n != 1 {
-		t.Fatalf("logout revoked %d, %v", n, err)
+	// Logout ends the session; a password change has no other session to end.
+	if n, err := repo.RevokeSessions(ctx, userID, fourth, false, userID, "logout"); err != nil || n != 1 || status(fourth) != "logout" {
+		t.Fatalf("logout revoked %d, %v, status %q", n, err, status(fourth))
 	}
-	if active(first) || !active(second) || !active(third) {
-		t.Fatal("logout must end only its own session")
-	}
-	// A password change ends every other session.
-	if n, err := repo.RevokeSessions(ctx, userID, second, true, userID, "password_changed"); err != nil || n != 1 {
+	fifth := newSession(later)
+	if n, err := repo.RevokeSessions(ctx, userID, fifth, true, userID, "password_changed"); err != nil || n != 0 || !active(fifth) {
 		t.Fatalf("password change revoked %d, %v", n, err)
 	}
-	if !active(second) || active(third) {
-		t.Fatal("password change must keep only the current session")
-	}
-	// An administrator ends all of them.
-	if n, err := repo.RevokeUserSessions(ctx, userUUID, userID, "revoked_by_admin"); err != nil || n != 1 {
-		t.Fatalf("admin revoked %d, %v", n, err)
-	}
-	if active(second) {
-		t.Fatal("admin revocation must end every session")
+	// An administrator ends it.
+	if n, err := repo.RevokeUserSessions(ctx, userUUID, userID, "revoked_by_admin"); err != nil || n != 1 || status(fifth) != "revoked_by_admin" {
+		t.Fatalf("admin revoked %d, %v, status %q", n, err, status(fifth))
 	}
 	var reason string
-	if err := tx.QueryRow(ctx, `SELECT revoke_reason FROM user_session WHERE id::text = $1`, second).Scan(&reason); err != nil || reason != "revoked_by_admin" {
-		t.Fatalf("reason = %q, %v", reason, err)
-	}
 	// A deactivated account has no active session.
-	fourth := newSession(later)
+	fourth = newSession(later)
 	if _, err := tx.Exec(ctx, `UPDATE "user" SET is_active = FALSE WHERE id = $1`, userID); err != nil {
 		t.Fatal(err)
 	}
-	if active(fourth) {
+	if status(fourth) != "account_inactive" {
 		t.Fatal("a deactivated account must not keep a session")
 	}
 	// Reactivating the account does not bring the session back.
@@ -254,7 +278,7 @@ func TestSessionsCanBeRevoked(t *testing.T) {
 		t.Fatalf("reason = %q, %v", reason, err)
 	}
 	// Other updates leave sessions alone.
-	fifth := newSession(later)
+	fifth = newSession(later)
 	if _, err := tx.Exec(ctx, `UPDATE "user" SET phone_number = '+256700000001' WHERE id = $1`, userID); err != nil {
 		t.Fatal(err)
 	}
