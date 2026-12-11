@@ -40,12 +40,17 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, item.PolicyID).Scan(&schemeID); err != nil {
 		return nil, fmt.Errorf("resolve policy scheme ID: %w", err)
 	}
+	if err := validateGroupCoverage(ctx, tx, item, true); err != nil {
+		return nil, err
+	}
 	if !item.IsPrincipal {
 		var valid bool
 		if item.PrincipalPolicyMemberID != nil {
 			err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
-				WHERE is_current=TRUE AND id = $1 AND policy_id = $2 AND is_principal = TRUE)`,
-				*item.PrincipalPolicyMemberID, item.PolicyID).Scan(&valid)
+				WHERE is_current=TRUE AND id = $1 AND policy_id = $2 AND is_principal = TRUE
+				AND group_enrollment_id IS NOT DISTINCT FROM $3::bigint
+				AND ($3::bigint IS NULL OR (LOWER(status) = 'active' AND effective_date <= $4 AND expiry_date >= $5)))`,
+				*item.PrincipalPolicyMemberID, item.PolicyID, item.GroupEnrollmentID, item.EffectiveDate, item.ExpiryDate).Scan(&valid)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("validate principal policy member: %w", err)
@@ -53,23 +58,23 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 		if !valid {
 			return nil, ErrInvalidPrincipalPolicyMember
 		}
-		if isActiveStatus(item.Status) {
+		if item.GroupEnrollmentID == nil && isActiveStatus(item.Status) {
 			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, 0); err != nil {
 				return nil, err
 			}
 		}
 	}
 
-	created := &model.PolicyMember{}
+	created := &model.PolicyMember{GroupEnrollmentID: item.GroupEnrollmentID}
 	err = tx.QueryRow(ctx, `INSERT INTO policy_member (
 		member_id, relationship_type, principal_policy_member_id, is_principal,
-		effective_date, expiry_date, status, policy_id, created_by
-	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		effective_date, expiry_date, status, policy_id, created_by, group_enrollment_id
+	) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	RETURNING id, member_id, relationship_type, principal_policy_member_id,
 		is_principal, effective_date, expiry_date, status, policy_id, created_at,
 		created_by`, item.MemberID, item.RelationshipType,
 		item.PrincipalPolicyMemberID, item.IsPrincipal, item.EffectiveDate,
-		item.ExpiryDate, item.Status, item.PolicyID, item.CreatedBy).Scan(&created.ID, &created.MemberID,
+		item.ExpiryDate, item.Status, item.PolicyID, item.CreatedBy, item.GroupEnrollmentID).Scan(&created.ID, &created.MemberID,
 		&created.RelationshipType, &created.PrincipalPolicyMemberID,
 		&created.IsPrincipal, &created.EffectiveDate,
 		&created.ExpiryDate, &created.Status, &created.PolicyID,
@@ -101,7 +106,7 @@ func (r *PolicyMemberRepository) Enroll(ctx context.Context, item *model.PolicyM
 
 func (r *PolicyMemberRepository) ListPrincipals(ctx context.Context, policyID int64) ([]model.PrincipalPolicyMember, error) {
 	rows, err := r.db.Query(ctx, `SELECT policy_member.id, member.id,
-		COALESCE(member.number, ''), CONCAT_WS(' ', member.first_name, member.last_name)
+		COALESCE(member.number, ''), CONCAT_WS(' ', member.first_name, member.last_name), policy_member.group_enrollment_id
 		FROM policy_member JOIN member ON member.id = policy_member.member_id
 		WHERE policy_member.is_current=TRUE AND member.is_current=TRUE AND policy_member.policy_id = $1 AND policy_member.is_principal = TRUE
 			AND LOWER(policy_member.status) = 'active'
@@ -113,7 +118,7 @@ func (r *PolicyMemberRepository) ListPrincipals(ctx context.Context, policyID in
 	items := make([]model.PrincipalPolicyMember, 0)
 	for rows.Next() {
 		var item model.PrincipalPolicyMember
-		if err := rows.Scan(&item.PolicyMemberID, &item.MemberID, &item.MemberNumber, &item.MemberName); err != nil {
+		if err := rows.Scan(&item.PolicyMemberID, &item.MemberID, &item.MemberNumber, &item.MemberName, &item.GroupEnrollmentID); err != nil {
 			return nil, fmt.Errorf("scan policy principal: %w", err)
 		}
 		items = append(items, item)
@@ -127,7 +132,7 @@ func (r *PolicyMemberRepository) ListByMember(ctx context.Context, memberID int6
 		policy_member.is_principal, policy_member.effective_date,
 		policy_member.expiry_date, policy_member.status, policy_member.policy_id,
 		policy_member.created_at, policy_member.created_by, policy.policy_code,
-		scheme.name, policy_member.dependants_covered FROM policy_member
+		scheme.name, policy_member.dependants_covered, policy_member.group_enrollment_id FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
 		WHERE policy_member.is_current=TRUE AND policy.is_current=TRUE AND scheme.is_current=TRUE AND policy_member.member_id = $1
@@ -142,7 +147,7 @@ func (r *PolicyMemberRepository) ListByMember(ctx context.Context, memberID int6
 		if err := rows.Scan(&item.ID, &item.MemberID, &item.RelationshipType,
 			&item.PrincipalPolicyMemberID, &item.IsPrincipal, &item.EffectiveDate,
 			&item.ExpiryDate, &item.Status, &item.PolicyID, &item.CreatedAt,
-			&item.CreatedBy, &item.PolicyCode, &item.SchemeName, &item.DependantsCovered); err != nil {
+			&item.CreatedBy, &item.PolicyCode, &item.SchemeName, &item.DependantsCovered, &item.GroupEnrollmentID); err != nil {
 			return nil, fmt.Errorf("scan member policy enrollment: %w", err)
 		}
 		items = append(items, item)
@@ -163,15 +168,32 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 
 	var currentPolicyID int64
 	var hasDependants, counted bool
-	var currentPrincipalID *int64
-	if err := tx.QueryRow(ctx, `SELECT policy_id, EXISTS (
+	var currentPrincipalID, groupEnrollmentID *int64
+	if err := tx.QueryRow(ctx, `SELECT policy_id, member_id, EXISTS (
 		SELECT 1 FROM policy_member dependant
 		WHERE dependant.is_current=TRUE AND dependant.principal_policy_member_id = policy_member.id
-	), principal_policy_member_id, (`+countedDependant+`)
-	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &hasDependants, &currentPrincipalID, &counted); errors.Is(err, pgx.ErrNoRows) {
+	), principal_policy_member_id, (`+countedDependant+`), group_enrollment_id
+	FROM policy_member WHERE is_current=TRUE AND id = $1 FOR UPDATE`, item.ID).Scan(&currentPolicyID, &item.MemberID, &hasDependants, &currentPrincipalID, &counted, &groupEnrollmentID); errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyMemberNotFound
 	} else if err != nil {
 		return nil, fmt.Errorf("inspect policy member enrollment: %w", err)
+	}
+	item.GroupEnrollmentID = groupEnrollmentID
+	if err := validateGroupCoverage(ctx, tx, item, false); err != nil {
+		return nil, err
+	}
+	if groupEnrollmentID != nil && hasDependants {
+		var datesConflict bool
+		err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
+			WHERE is_current AND principal_policy_member_id = $1
+			AND (effective_date < $2 OR expiry_date > $3))`,
+			item.ID, item.EffectiveDate, item.ExpiryDate).Scan(&datesConflict)
+		if err != nil {
+			return nil, err
+		}
+		if datesConflict {
+			return nil, ErrInvalidGroupCoverage
+		}
 	}
 	if hasDependants && (!item.IsPrincipal || item.PolicyID != currentPolicyID) {
 		return nil, ErrPrincipalHasDependants
@@ -180,8 +202,10 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		var valid bool
 		if item.PrincipalPolicyMemberID != nil {
 			if err := tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
-				WHERE is_current=TRUE AND id = $1 AND id <> $2 AND policy_id = $3 AND is_principal = TRUE)`,
-				*item.PrincipalPolicyMemberID, item.ID, item.PolicyID).Scan(&valid); err != nil {
+				WHERE is_current=TRUE AND id = $1 AND id <> $2 AND policy_id = $3 AND is_principal = TRUE
+				AND group_enrollment_id IS NOT DISTINCT FROM $4::bigint
+				AND ($4::bigint IS NULL OR (effective_date <= $5 AND expiry_date >= $6)))`,
+				*item.PrincipalPolicyMemberID, item.ID, item.PolicyID, item.GroupEnrollmentID, item.EffectiveDate, item.ExpiryDate).Scan(&valid); err != nil {
 				return nil, fmt.Errorf("validate principal policy member: %w", err)
 			}
 		}
@@ -190,13 +214,13 @@ func (r *PolicyMemberRepository) Update(ctx context.Context, item *model.PolicyM
 		}
 		// A dependant already counted under this principal keeps its place.
 		alreadyCounted := counted && currentPrincipalID != nil && *currentPrincipalID == *item.PrincipalPolicyMemberID
-		if isActiveStatus(item.Status) && !alreadyCounted {
+		if groupEnrollmentID == nil && isActiveStatus(item.Status) && !alreadyCounted {
 			if err := reserveDependantPlace(ctx, tx, *item.PrincipalPolicyMemberID, item.ID); err != nil {
 				return nil, err
 			}
 		}
 	}
-	created := &model.PolicyMember{}
+	created := &model.PolicyMember{GroupEnrollmentID: groupEnrollmentID}
 	err = tx.QueryRow(ctx, `UPDATE policy_member SET relationship_type = $2,
 		principal_policy_member_id = $3, is_principal = $4, effective_date = $5,
 		expiry_date = $6, status = $7, policy_id = $8, updated_by = $9,

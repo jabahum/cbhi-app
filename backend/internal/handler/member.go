@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -265,16 +266,17 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		if !h.requireEnrollmentPolicy(w, r, enrollment.PolicyID) {
 			return
 		}
-		if isPrincipal {
+		if isPrincipal && enrollment.GroupEnrollmentID == nil {
 			if err := enrollment.Payment.Validate(); err != nil {
 				writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 				return
 			}
 		} else if enrollment.Payment != nil {
-			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group-funded members and dependants do not submit member payments"})
 			return
 		}
-		policyEnrollment = &model.PolicyMember{Payment: enrollment.Payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: request.CreatedBy}
+		principal, _ := middleware.PrincipalFromContext(r.Context())
+		policyEnrollment = &model.PolicyMember{GroupEnrollmentID: enrollment.GroupEnrollmentID, EnrollmentUserID: principal.UserID, Payment: enrollment.Payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: request.CreatedBy}
 	}
 
 	registration := &model.MemberRegistration{
@@ -303,7 +305,7 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 	}
 
 	member, err := h.members.Register(r.Context(), registration)
-	if writeEnrollmentPaymentError(w, err) {
+	if writeGroupCoverageError(w, err) || writeEnrollmentPaymentError(w, err) {
 		return
 	}
 	if errors.Is(err, service.ErrInvalidMemberRegistration) {
