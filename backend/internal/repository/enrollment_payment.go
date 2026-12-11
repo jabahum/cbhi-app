@@ -17,7 +17,7 @@ var ErrDuplicateReceipt = errors.New("receipt number has already been used")
 
 // Called inside the enrollment transaction, including registration with enrollment.
 func recordEnrollmentPayment(ctx context.Context, tx pgx.Tx, enrollment *model.PolicyMember, enrollmentID int64) error {
-	if !enrollment.IsPrincipal {
+	if !enrollment.IsPrincipal || enrollment.GroupEnrollmentID != nil {
 		if enrollment.Payment != nil {
 			return model.ErrInvalidEnrollmentPayment
 		}

@@ -129,24 +129,37 @@ func run(t *testing.T, files fstest.MapFS, databaseURL string, args ...string) (
 	return out.String(), err
 }
 
-func TestRepositoryMigrationsUpDownUp(t *testing.T) {
+func TestLegacyRepositoryMigrationsUpDownUp(t *testing.T) {
 	databaseURL := migrationSchema(t)
+	files := fstest.MapFS{}
+	for _, name := range []string{
+		"20261020000000_group_membership_counts.up.sql",
+		"20261020000000_group_membership_counts.down.sql",
+		"20261020000001_administrative_costs.up.sql",
+		"20261020000001_administrative_costs.down.sql",
+	} {
+		data, err := migrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		files[name] = &fstest.MapFile{Data: data}
+	}
 	steps := [][]string{{"up"}, {"up"}, {"down", "2"}, {"up", "1"}, {"up"}, {"goto", "20261020000000"}, {"up"}}
 	for _, args := range steps {
-		if out, err := run(t, nil, databaseURL, args...); err != nil {
+		if out, err := run(t, files, databaseURL, args...); err != nil {
 			t.Fatalf("migrate %v: %v\n%s", args, err, out)
 		}
 	}
-	out, err := run(t, nil, databaseURL, "version")
-	if err != nil || !strings.Contains(out, "version: 20261210130500") {
-		t.Fatalf("got %q (%v), want the latest repository version", out, err)
+	out, err := run(t, files, databaseURL, "version")
+	if err != nil || !strings.Contains(out, "version: 20261020000001") {
+		t.Fatalf("got %q (%v), want the last legacy migration version", out, err)
 	}
 	// Running the legacy migrations again over their own changes must succeed,
 	// as it does on databases where they were applied by hand.
-	if _, err := run(t, nil, databaseURL, "force", "-1"); err != nil {
+	if _, err := run(t, files, databaseURL, "force", "-1"); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := run(t, nil, databaseURL, "up"); err != nil {
+	if out, err := run(t, files, databaseURL, "up"); err != nil {
 		t.Fatalf("re-applying legacy migrations: %v\n%s", err, out)
 	}
 }

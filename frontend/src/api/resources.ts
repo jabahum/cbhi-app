@@ -1,9 +1,17 @@
+import type { GroupEnrollmentInput } from "../types/api";
 import { deleteRecord } from "./delete";
 import { getJSON } from "./client";
 import { listLocationPage } from "./locations";
 
 export type MemberRecord = { id: number; number: string; national_id_number?: string; first_name: string; last_name: string; gender?: string; nationality?: string; relationship_to_principal?: string; is_principal?: boolean; date_of_birth: string; deceased?: boolean; date_of_death?: string; primary_phone_number?: string; alternate_phone_number?: string; email?: string; occupation?: string; level_of_education?: string; photo_url?: string; biometric_id?: string; status: string; is_current?: boolean; group_name?: string; scheme_name?: string; organisation_name?: string };
 export type GroupRecord = {
+  enrollment?: GroupEnrollmentInput & {
+    id: number;
+    package_name?: string;
+    total_premium_amount?: number;
+    amount_paid?: number;
+    paid_as_of?: string;
+  };
   total_members?: number | null;
   male_members?: number | null;
   female_members?: number | null;
@@ -11,13 +19,13 @@ export type GroupRecord = {
 export type OrganisationRecord = { id: number; code: string; name: string; type_id: number; type_name: string; parent?: number; location?: number; registration_number?: string; tax_identification_number?: string; phone_number?: string; email?: string; registration_date?: string; created_by?: string; created_at?: string };
 export type OrganisationType = { id: number; code: string; name: string };
 export type SchemeRecord = { id: number; scheme_code: string; name: string; scheme_type: string; description?: string; registration_number?: string; start_date?: string; end_date?: string; status: string; is_active: boolean; organisation_id: number; organisation_name: string };
-export type PolicyRecord = { premiums?: { premium_amount: number; payment_frequency: string }[]; id: number; policy_code: string; name: string; description?: string; scheme_id: number; scheme_name: string; effective_date: string; expiry_date?: string; status: string };
+export type PolicyRecord = { premiums?: { premium_amount: number; payment_frequency: string; max_dependants?: number }[]; id: number; policy_code: string; name: string; description?: string; scheme_id: number; scheme_name: string; effective_date: string; expiry_date?: string; status: string };
 export type RelationshipTypeRecord = { id: number; code: string; description: string; status: string };
-export type PrincipalPolicyMember = { policy_member_id: number; member_id: number; member_number: string; member_name: string };
-export type PolicyEnrollmentRecord = { dependants_covered: number; id: number; member_id: number; relationship_type?: number; principal_policy_member_id?: number; is_principal: boolean; effective_date: string; expiry_date?: string; status: string; policy_id: number; policy_code: string; scheme_name: string };
+export type PrincipalPolicyMember = { group_enrollment_id?: number; policy_member_id: number; member_id: number; member_number: string; member_name: string };
+export type PolicyEnrollmentRecord = { group_enrollment_id?: number; dependants_covered: number; id: number; member_id: number; relationship_type?: number; principal_policy_member_id?: number; is_principal: boolean; effective_date: string; expiry_date?: string; status: string; policy_id: number; policy_code: string; scheme_name: string };
 export type MemberRegistrationDetails = { address?: { address_type_code: string; country?: string; sub_region?: string; district?: string; county?: string; subcounty?: string; parish?: string; village?: string }; group_assignment?: { group_number: string } };
 export type EligibleService = { policy_service_id: number; service_id: number; service_code: string; service_type: string; service_name: string; description?: string; coverage_percentage: number; copayment_amount: number; quantity_limit?: number; amount_limit?: number; requires_authorization: boolean; waiting_period_days: number };
-export type EligiblePolicy = { id: number; policy_code: string; name: string; effective_date: string; expiry_date?: string; services: EligibleService[] };
+export type EligiblePolicy = { group_copayments?: GroupEnrollmentInput["copayments"]; id: number; policy_code: string; name: string; effective_date: string; expiry_date?: string; services: EligibleService[] };
 export type MemberEligibility = { member_id: number; member_number: string; member_name: string; as_of_date: string; eligible: boolean; reason: "ELIGIBLE" | "MEMBER_INACTIVE" | "NO_ACTIVE_POLICY"; has_encounter_today: boolean; encounter_active: boolean; policies: EligiblePolicy[] };
 export type EncounterCopaymentMethod = "CASH" | "MOBILE_MONEY" | "BANK_TRANSFER" | "CARD" | "CHEQUE";
 export type ServiceEncounter = { id: number; encounter_number: string; policy_member_id: number; provider_id: number; provider_name: string; encounter_type: string; encounter_date: string; started_at: string; completed_at?: string; status: string; notes?: string; copayment_amount?: number; copayment_method?: EncounterCopaymentMethod; copayment_receipt_number?: string; created_at: string; created_by: string };
@@ -84,7 +92,7 @@ export function listEnrollmentPolicies() { return getJSON<PolicyRecord[]>("/api/
 export type EncounterServiceOption = { policy_service_id: number; service_name: string; service_code: string; unit_amount: number };
 export function listEncounterServices(id: number) { return getJSON<EncounterServiceOption[]>(`/api/v1/encounters/${id}/services`); }
 
-export type PackageDetails = PolicyRecord & { services: { service_id: number; service_name: string; service_code: string }[]; premiums: { id?: number; premium_amount: number; payment_frequency: string; effective_date: string; expiry_date?: string }[] };
+export type PackageDetails = Omit<PolicyRecord, "premiums"> & { services: { service_id: number; service_name: string; service_code: string }[]; premiums: { id?: number; premium_amount: number; payment_frequency: string; max_dependants?: number; effective_date: string; expiry_date?: string }[] };
 export function getPackage(id: number) { return getJSON<PackageDetails>(`/api/v1/policies/${id}`); }
 export function updatePackage(id: number, payload: Record<string, unknown>) { return getJSON<PackageDetails>(`/api/v1/policies/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 

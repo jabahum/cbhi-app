@@ -15,9 +15,8 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	start, err := time.Parse("2006-01-02", r.URL.Query().Get("start"))
-	end, endErr := time.Parse("2006-01-02", r.URL.Query().Get("end"))
-	if err != nil || endErr != nil || end.Before(start) || end.After(time.Now()) || end.Sub(start) > 366*24*time.Hour {
+	start, end := r.URL.Query().Get("start"), r.URL.Query().Get("end")
+	if !validReportingPeriod(start, end, time.Now()) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Select a valid reporting period of up to one year, ending today or earlier."})
 		return
 	}
@@ -27,7 +26,7 @@ func (h *Handler) Dashboard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": "Could not load reporting hierarchy"})
 		return
 	}
-	metrics, err := reports.Dashboard(r.Context(), h.db, principal.UserID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	metrics, err := reports.Dashboard(r.Context(), h.db, principal.UserID, start, end)
 	if err != nil {
 		slog.Error("dashboard metrics", "error", err)
 		writeJSON(w, 500, map[string]string{"error": "Could not load performance indicators"})

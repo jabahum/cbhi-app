@@ -124,7 +124,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
  INSERT INTO user_organization VALUES (10,3,'ACTIVE',CURRENT_DATE,NULL),(10,2,'ACTIVE',CURRENT_DATE-2,CURRENT_DATE-1),(13,2,'ACTIVE',CURRENT_DATE,NULL);
  CREATE TEMP TABLE group_member(group_id bigint,member_id bigint,is_current boolean,join_date date,exit_date date);
  UPDATE policy_member SET status='inactive' WHERE id=1;
- UPDATE member SET deceased=TRUE WHERE id=1;`)
+ UPDATE member SET deceased=TRUE, number='UG070123-01' WHERE id=1;`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 		if member.MemberID == 2 || member.MemberID == 4 {
 			t.Fatalf("out of scope member: %s", membership)
 		}
-		if member.MemberID == 1 && (member.Status != "Deceased" || member.Household == "") {
+		if member.MemberID == 1 && (member.Status != "Deceased" || member.Household != "UG070123") {
 			t.Fatalf("incorrect deceased household: %s", membership)
 		}
 	}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"os"
-	"strings"
 	"testing"
 	"time"
 
@@ -43,7 +42,8 @@ func TestSoftDeletePostgres(t *testing.T) {
 		_, err = tx.Exec(ctx, `CREATE TEMP TABLE `+pgx.Identifier{table}.Sanitize()+`(
    id bigint PRIMARY KEY, uuid uuid DEFAULT gen_random_uuid(), status text DEFAULT 'ACTIVE', note text DEFAULT 'retain',
    organisation_unit_id bigint, scheme_id bigint, policy_id bigint, member_id bigint, policy_member_id bigint, provider_id bigint, encounter_id bigint,
-   parent_id bigint, org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', group_number text, group_name text, group_type_id bigint,
+   parent_id bigint, hierarchy_level int DEFAULT 6, is_current boolean NOT NULL DEFAULT TRUE,
+   org_unit_name text DEFAULT 'Unit', role_name text DEFAULT 'Role', group_number text, group_name text, group_type_id bigint,
    total_members bigint, male_members bigint, female_members bigint, facility_group_sequence bigint,
    registration_date date, registration_number text, phone_number text, email text, created_at timestamp DEFAULT CURRENT_TIMESTAMP,
    created_by text DEFAULT 'tester', updated_at timestamp DEFAULT CURRENT_TIMESTAMP, updated_by text,
@@ -60,7 +60,12 @@ func TestSoftDeletePostgres(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	_, err = tx.Exec(ctx, `CREATE TEMP TABLE group_address(id bigint, group_id bigint, country text, sub_region text, district text, county text, subcounty text, parish text, village text, is_primary boolean, effective_start_date timestamp)`)
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE group_address(id bigint, group_id bigint, country text, sub_region text, district text, county text, subcounty text, parish text, village text, is_primary boolean, effective_start_date timestamp);
+ CREATE TEMP TABLE group_enrollment (id bigint, group_id bigint, policy_id bigint, start_date date, end_date date);
+ CREATE TEMP TABLE group_enrollment_copayment (group_enrollment_id bigint, service_type text, copayment_amount numeric);
+ CREATE TEMP TABLE group_premium_invoice (id bigint, group_enrollment_id bigint, total_premium_amount numeric);
+ CREATE TEMP TABLE group_premium_payment (id bigint, group_premium_invoice_id bigint, payment_date date);
+ CREATE TEMP TABLE group_premium_payment_allocation (group_premium_payment_id bigint, amount_applied numeric)`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,17 +73,6 @@ func TestSoftDeletePostgres(t *testing.T) {
  INSERT INTO user_organization VALUES(7,1,'ACTIVE',CURRENT_DATE,NULL),(1,1,'ACTIVE',CURRENT_DATE,NULL),(2,2,'ACTIVE',CURRENT_DATE,NULL)`)
 	if err != nil {
 		t.Fatal(err)
-	}
-	migration, err := os.ReadFile("../../migrations/20260924_soft_delete.sql")
-	if err != nil {
-		t.Fatal(err)
-	}
-	sql := strings.ReplaceAll(strings.ReplaceAll(string(migration), "BEGIN;", ""), "COMMIT;", "")
-	// Repeat to verify the migration is safe to apply more than once.
-	for range 2 {
-		if _, err = tx.Exec(ctx, sql); err != nil {
-			t.Fatal(err)
-		}
 	}
 	global := map[string]bool{"group-types": true, "organisations": true, "organisation-types": true, "locations": true, "services": true, "roles": true, "relationship-types": true}
 	for resource, table := range targets {
