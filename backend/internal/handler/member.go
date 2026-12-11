@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 	"github.com/moh-uganda/cbhi/backend/internal/service"
@@ -149,6 +150,7 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	enrollingUser, _ := middleware.PrincipalFromContext(r.Context())
 	var enrollment *model.PolicyMember
 	if request.PolicyEnrollment != nil {
 		if enrollment, err = parseEnrollment(&request.PolicyEnrollment.enrollPolicyMemberRequest, updatedBy, request.PolicyEnrollment.ID == 0); err != nil {
@@ -159,11 +161,12 @@ func (h *Handler) UpdateMember(w http.ResponseWriter, r *http.Request) {
 		if !h.requireEnrollmentPolicy(w, r, enrollment.PolicyID) {
 			return
 		}
+		enrollment.EnrollmentUserID = enrollingUser.UserID
 	}
 	var addDependants []model.MemberRegistration
 	var removeDependants []int64
 	if changes := request.Dependants; changes != nil {
-		if addDependants, err = parseDependants(changes.Add, updatedBy); err != nil {
+		if addDependants, err = parseDependants(changes.Add, updatedBy, enrollingUser.UserID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
@@ -345,15 +348,20 @@ func (h *Handler) RegisterMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
-	if registration.PolicyEnrollment != nil && !h.requireEnrollmentPolicy(w, r, registration.PolicyEnrollment.PolicyID) {
-		return
+	// Group coverage is checked against the organisations of the user enrolling the member.
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	if registration.PolicyEnrollment != nil {
+		if !h.requireEnrollmentPolicy(w, r, registration.PolicyEnrollment.PolicyID) {
+			return
+		}
+		registration.PolicyEnrollment.EnrollmentUserID = principal.UserID
 	}
 	if len(request.Dependants) > 0 {
 		if registration.PolicyEnrollment == nil || !registration.PolicyEnrollment.IsPrincipal {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants can only be added when the member is enrolled on a package as a principal"})
 			return
 		}
-		if registration.Dependants, err = parseDependants(request.Dependants, request.CreatedBy); err != nil {
+		if registration.Dependants, err = parseDependants(request.Dependants, request.CreatedBy, principal.UserID); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
@@ -471,23 +479,26 @@ func parseEnrollment(enrollment *enrollPolicyMemberRequest, actor string, isNew 
 	if err != nil || (expiryDate != nil && expiryDate.Before(effectiveDate)) {
 		return nil, errors.New("policy_enrollment.expiry_date must use YYYY-MM-DD and not precede effective_date")
 	}
+	// A self-funded principal pays when enrolled. Group-funded members are paid
+	// for by their group, and dependants by their principal's premium.
 	payment := enrollment.Payment
+	selfFunded := isPrincipal && enrollment.GroupEnrollmentID == nil
 	switch {
-	case !isPrincipal && payment != nil:
-		return nil, errors.New("dependants are covered by the principal member's premium")
-	case isPrincipal && isNew:
+	case !selfFunded && payment != nil:
+		return nil, errors.New("group-funded members and dependants do not submit member payments")
+	case selfFunded && isNew:
 		if err := payment.Validate(); err != nil {
 			return nil, err
 		}
 	case !isNew:
 		payment = nil
 	}
-	return &model.PolicyMember{Payment: payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: actor}, nil
+	return &model.PolicyMember{GroupEnrollmentID: enrollment.GroupEnrollmentID, Payment: payment, RelationshipType: enrollment.RelationshipType, PrincipalPolicyMemberID: enrollment.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: strings.TrimSpace(enrollment.Status), PolicyID: enrollment.PolicyID, CreatedBy: actor}, nil
 }
 
 // parseDependants converts dependants captured with their principal. Each one
 // is enrolled under the principal's package, so it only gives a relationship.
-func parseDependants(requests []memberDependantRequest, actor string) ([]model.MemberRegistration, error) {
+func parseDependants(requests []memberDependantRequest, actor string, enrollmentUserID int64) ([]model.MemberRegistration, error) {
 	dependants := make([]model.MemberRegistration, 0, len(requests))
 	for i := range requests {
 		request := requests[i]
@@ -503,7 +514,7 @@ func parseDependants(requests []memberDependantRequest, actor string) ([]model.M
 			return nil, fmt.Errorf("dependant %d: %w", i+1, err)
 		}
 		relationship := request.RelationshipType
-		registration.PolicyEnrollment = &model.PolicyMember{RelationshipType: &relationship, CreatedBy: actor}
+		registration.PolicyEnrollment = &model.PolicyMember{RelationshipType: &relationship, EnrollmentUserID: enrollmentUserID, CreatedBy: actor}
 		dependants = append(dependants, *registration)
 	}
 	return dependants, nil
@@ -548,6 +559,8 @@ func memberSaveError(err error) (status int, message, field string, ok bool) {
 	case errors.Is(err, repository.ErrDuplicateReceipt), errors.Is(err, repository.ErrDependantLimitReached),
 		errors.Is(err, repository.ErrPolicyMemberAlreadyExists), errors.Is(err, repository.ErrPrincipalHasDependants):
 		return http.StatusConflict, rootMessage(err), "", true
+	case errors.Is(err, repository.ErrGroupPremiumUnpaid), errors.Is(err, repository.ErrInvalidGroupCoverage):
+		return http.StatusUnprocessableEntity, rootMessage(err), "", true
 	case errors.Is(err, model.ErrInvalidCoveredDependants), errors.Is(err, model.ErrInvalidEnrollmentPayment),
 		errors.Is(err, model.ErrInvalidEnrollmentPaymentStatus), errors.Is(err, repository.ErrEnrollmentPremiumUnavailable),
 		errors.Is(err, repository.ErrEnrollmentOverpayment), errors.Is(err, repository.ErrInvalidPrincipalPolicyMember),

@@ -35,7 +35,28 @@ export type GroupMemberInput = {
   is_current: boolean;
 };
 
+export type GroupEnrollmentInput = {
+  id?: number;
+  policy_id: number;
+  start_date: string;
+  end_date: string;
+  copayments: { service_type: "IPD" | "OPD"; copayment_amount: number }[];
+  premium?: {
+    payment_frequency: string;
+    payment_type?: string;
+    quoted_amount: string;
+    initial_payment?: {
+      amount_received: string;
+      payment_date: string;
+      payment_method: string;
+      receipt_number: string;
+      payment_reference: string;
+    };
+  };
+};
+
 export type GroupRegistrationPayload = {
+  enrollment?: GroupEnrollmentInput;
   total_members?: number | null;
   male_members?: number | null;
   female_members?: number | null;
@@ -69,7 +90,8 @@ export type GroupRegistrationPayload = {
   members: GroupMemberInput[];
 };
 
-export type CreatedGroup = GroupRegistrationPayload & {
+export type CreatedGroup = Omit<GroupRegistrationPayload, "enrollment"> & {
+  enrollment?: GroupEnrollmentInput & { id: number };
   group_number: string;
   facility_group_number: string;
   id: number;

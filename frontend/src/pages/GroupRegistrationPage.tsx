@@ -1,3 +1,4 @@
+import { GroupEnrollmentFields, readGroupEnrollment } from "../components/admin/GroupEnrollmentFields";
 import { GroupMembershipFields, readGroupMembershipCounts } from "../components/admin/GroupMembershipFields";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { listActiveGroupTypes, registerGroup } from "../api/groups";
@@ -100,6 +101,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
 
     try {
       const payload: GroupRegistrationPayload = {
+        enrollment: readGroupEnrollment(data),
         ...readGroupMembershipCounts(data),
         group_name: String(data.get("group_name")),
         group_type: String(data.get("group_type")),
@@ -219,7 +221,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               </div>
             </FormSection>
 
-            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
+            <FormSection number="03" title="Package enrollment" description="Optional package, coverage dates, and copayments."><GroupEnrollmentFields key={membershipRevision} /></FormSection>
+            <FormSection number="04" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
               {members.length === 0 ? <div className="empty-members"><div className="people-icon">♙</div><div><strong>No members added yet</strong><p>You can register the group now and add members later.</p></div><button type="button" className="secondary-button" onClick={() => setMembers([emptyMember()])}>+ Add member</button></div> : (
                 <div className="member-list">{members.map((member, index) => <div className="member-row" key={index}>
                   <span className="member-index">{String(index + 1).padStart(2, "0")}</span>

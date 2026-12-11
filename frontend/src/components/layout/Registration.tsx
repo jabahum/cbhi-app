@@ -14,8 +14,12 @@ const modalLayouts = {
 };
 type ModalProps = Omit<ComponentProps<typeof ComposedModal>, "children"> & { children: ReactNode; layout?: keyof typeof modalLayouts };
 // Lets a form inside the modal close through the unsaved-changes check: onClick={useGuardedClose()(onClose)}.
-const GuardedClose = createContext<(close: () => void) => () => void>((close) => close);
-export function useGuardedClose() { return useContext(GuardedClose); }
+const RegistrationChanges = createContext<{
+ guard: (close: () => void) => () => void;
+ reset: () => void;
+}>({ guard: (close) => close, reset: () => {} });
+export function useGuardedClose() { return useContext(RegistrationChanges).guard; }
+export function useResetRegistrationChanges() { return useContext(RegistrationChanges).reset; }
 
 /** A form in a modal. Closing it (×, Esc, Cancel) after typing asks before discarding what was entered.
  * Clicks outside the modal never close it, so a stray click cannot throw away the form. */
@@ -29,7 +33,7 @@ export function RegistrationModal({ children, className = "", size = "md", layou
  wasOpen.current = Boolean(open);
  return <ComposedModal {...props} open={open} preventCloseOnClickOutside={preventCloseOnClickOutside} size={size} className={`${modalLayouts[layout]} ${className}`}
   onClose={(event) => { if (!isDirty()) return onClose?.(event); void guard(() => onClose?.(event))(); return false; }}>
-  <ModalBody><GuardedClose.Provider value={guard}><div key={opening.current} className="registration-modal-content" onInput={markDirty} onChange={markDirty}>{children}</div></GuardedClose.Provider></ModalBody>
+  <ModalBody><RegistrationChanges.Provider value={{ guard, reset }}><div key={opening.current} className="registration-modal-content" onInput={markDirty} onChange={markDirty}>{children}</div></RegistrationChanges.Provider></ModalBody>
  </ComposedModal>;
 }
 

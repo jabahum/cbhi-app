@@ -15,13 +15,12 @@ func (h *Handler) PremiumPayments(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 401, map[string]string{"error": "authentication is required"})
 		return
 	}
-	start, err := time.Parse("2006-01-02", r.URL.Query().Get("start"))
-	end, endErr := time.Parse("2006-01-02", r.URL.Query().Get("end"))
-	if err != nil || endErr != nil || end.Before(start) || end.After(time.Now()) || end.Sub(start) > 366*24*time.Hour {
+	start, end := r.URL.Query().Get("start"), r.URL.Query().Get("end")
+	if !validReportingPeriod(start, end, time.Now()) {
 		writeJSON(w, 400, map[string]string{"error": "Select a valid reporting period of up to one year, ending today or earlier."})
 		return
 	}
-	result, err := reports.PremiumPayments(r.Context(), h.db, principal.UserID, start.Format("2006-01-02"), end.Format("2006-01-02"))
+	result, err := reports.PremiumPayments(r.Context(), h.db, principal.UserID, start, end)
 	if err != nil {
 		slog.Error("premium payments report", "error", err)
 		writeJSON(w, 500, map[string]string{"error": "Could not load premium payments report"})

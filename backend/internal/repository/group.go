@@ -20,7 +20,25 @@ const groupColumns = `id, uuid, group_number, group_name, group_type_id,
 	(SELECT json_build_object('country', address.country, 'sub_region', address.sub_region, 'district', address.district,
 		'county', address.county, 'subcounty', address.subcounty, 'parish', address.parish, 'village', address.village)
 		FROM group_address address WHERE address.group_id = "group".id
-		ORDER BY address.is_primary DESC, address.effective_start_date DESC, address.id DESC LIMIT 1)`
+		ORDER BY address.is_primary DESC, address.effective_start_date DESC, address.id DESC LIMIT 1),
+	(SELECT json_build_object('id', enrollment.id, 'policy_id', enrollment.policy_id,
+		'package_name', package.name, 'total_premium_amount', invoice.total_premium_amount,
+		'paid_as_of', CASE WHEN invoice.id IS NOT NULL THEN CURRENT_DATE END,
+		'amount_paid', CASE WHEN invoice.id IS NOT NULL THEN COALESCE((
+			SELECT SUM(allocation.amount_applied)
+			FROM group_premium_payment payment
+			JOIN group_premium_payment_allocation allocation ON allocation.group_premium_payment_id = payment.id
+			WHERE payment.group_premium_invoice_id = invoice.id AND payment.payment_date <= CURRENT_DATE
+		), 0) END,
+		'start_date', enrollment.start_date, 'end_date', enrollment.end_date,
+		'copayments', COALESCE((SELECT json_agg(json_build_object('service_type', copayment.service_type,
+			'copayment_amount', copayment.copayment_amount) ORDER BY copayment.service_type)
+			FROM group_enrollment_copayment copayment WHERE copayment.group_enrollment_id = enrollment.id), '[]'::json))
+		FROM group_enrollment enrollment
+		JOIN policy package ON package.id = enrollment.policy_id
+		LEFT JOIN group_premium_invoice invoice ON invoice.group_enrollment_id = enrollment.id
+		WHERE enrollment.group_id = "group".id
+		ORDER BY enrollment.start_date DESC, enrollment.id DESC LIMIT 1)`
 
 type GroupRepository struct {
 	db DBTX
@@ -163,6 +181,13 @@ func (r *GroupRepository) Register(ctx context.Context, registration *model.Grou
 		return nil, fmt.Errorf("create group address: %w", err)
 	}
 
+	if enrollment := registration.Enrollment; enrollment != nil {
+		created.Enrollment, err = insertGroupEnrollment(ctx, tx, created.ID, registration.UserID, g.CreatedBy, enrollment)
+		if err != nil {
+			return nil, err
+		}
+	}
+
 	groupMembers := NewGroupMemberRepository(tx)
 	for i := range registration.Members {
 		assignment := &registration.Members[i]
@@ -186,7 +211,7 @@ func scanGroup(row rowScanner) (*model.Group, error) {
 		&group.GroupTypeID, &group.RegistrationDate, &group.RegistrationNumber,
 		&group.PhoneNumber, &group.Email, &group.Status, &group.CreatedAt,
 		&group.CreatedBy, &group.UpdatedAt, &group.UpdatedBy, &group.IsCurrent, &group.TotalMembers, &group.MaleMembers, &group.FemaleMembers,
-		&group.OrganisationUnitID, &group.FacilityName, &sequence, &group.Address,
+		&group.OrganisationUnitID, &group.FacilityName, &sequence, &group.Address, &group.Enrollment,
 	); err != nil {
 		return nil, err
 	}

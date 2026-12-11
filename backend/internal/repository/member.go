@@ -274,13 +274,14 @@ func registerDependants(ctx context.Context, tx pgx.Tx, principalID int64, depen
 	var effectiveDate time.Time
 	var expiryDate *time.Time
 	var status string
+	var groupEnrollmentID *int64
 	err := tx.QueryRow(ctx, `SELECT policy_id,
 			CASE WHEN $2 THEN GREATEST(effective_date, CURRENT_DATE) ELSE effective_date END,
-			expiry_date, status
+			expiry_date, status, group_enrollment_id
 		FROM policy_member
 		WHERE id = $1 AND is_current = TRUE AND is_principal = TRUE AND LOWER(status) = 'active'
 			AND (expiry_date IS NULL OR expiry_date >= CASE WHEN $2 THEN CURRENT_DATE ELSE effective_date END)`,
-		principalID, addedLater).Scan(&policyID, &effectiveDate, &expiryDate, &status)
+		principalID, addedLater).Scan(&policyID, &effectiveDate, &expiryDate, &status, &groupEnrollmentID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrDependantsNeedPrincipal
 	}
@@ -303,6 +304,9 @@ func registerDependants(ctx context.Context, tx pgx.Tx, principalID int64, depen
 		enrollment.EffectiveDate = effectiveDate
 		enrollment.ExpiryDate = expiryDate
 		enrollment.Status = status
+		// Dependants share their principal's funding: a group-funded principal's
+		// dependants are covered by the same group enrollment.
+		enrollment.GroupEnrollmentID = groupEnrollmentID
 		if enrollment.CreatedBy == "" {
 			enrollment.CreatedBy = dependant.Member.CreatedBy
 		}
@@ -443,6 +447,10 @@ func registerMember(ctx context.Context, tx pgx.Tx, registration *model.MemberRe
 
 	var policyMemberID int64
 	if enrollment := registration.PolicyEnrollment; enrollment != nil {
+		enrollment.MemberID = created.ID
+		if err := validateGroupCoverage(ctx, tx, enrollment, true); err != nil {
+			return nil, 0, err
+		}
 		var schemeID int64
 		if err := tx.QueryRow(ctx, `SELECT scheme.id
 			FROM policy JOIN scheme ON scheme.id = policy.scheme_id
@@ -454,7 +462,9 @@ func registerMember(ctx context.Context, tx pgx.Tx, registration *model.MemberRe
 			if enrollment.PrincipalPolicyMemberID != nil {
 				err = tx.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM policy_member
 					WHERE id = $1 AND policy_id = $2 AND is_principal = TRUE
-					AND LOWER(status) = 'active')`, *enrollment.PrincipalPolicyMemberID, enrollment.PolicyID).Scan(&valid)
+					AND LOWER(status) = 'active' AND group_enrollment_id IS NOT DISTINCT FROM $3::bigint
+					AND ($3::bigint IS NULL OR (is_current AND effective_date <= $4 AND expiry_date >= $5)))`,
+					*enrollment.PrincipalPolicyMemberID, enrollment.PolicyID, enrollment.GroupEnrollmentID, enrollment.EffectiveDate, enrollment.ExpiryDate).Scan(&valid)
 			}
 			if err != nil {
 				return nil, 0, fmt.Errorf("validate principal package member: %w", err)
@@ -462,7 +472,7 @@ func registerMember(ctx context.Context, tx pgx.Tx, registration *model.MemberRe
 			if !valid {
 				return nil, 0, ErrInvalidPrincipalPolicyMember
 			}
-			if isActiveStatus(enrollment.Status) {
+			if enrollment.GroupEnrollmentID == nil && isActiveStatus(enrollment.Status) {
 				if err := reserveDependantPlace(ctx, tx, *enrollment.PrincipalPolicyMemberID, 0); err != nil {
 					return nil, 0, err
 				}
@@ -470,11 +480,11 @@ func registerMember(ctx context.Context, tx pgx.Tx, registration *model.MemberRe
 		}
 		if err := tx.QueryRow(ctx, `INSERT INTO policy_member (
 			member_id, relationship_type, principal_policy_member_id, is_principal,
-			effective_date, expiry_date, status, policy_id, created_by
-		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING id`,
+			effective_date, expiry_date, status, policy_id, created_by, group_enrollment_id
+		) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
 			created.ID, enrollment.RelationshipType, enrollment.PrincipalPolicyMemberID,
 			enrollment.IsPrincipal, enrollment.EffectiveDate, enrollment.ExpiryDate,
-			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy).Scan(&policyMemberID); err != nil {
+			enrollment.Status, enrollment.PolicyID, enrollment.CreatedBy, enrollment.GroupEnrollmentID).Scan(&policyMemberID); err != nil {
 			return nil, 0, fmt.Errorf("enroll registered member in package: %w", err)
 		}
 		if err := recordEnrollmentPayment(ctx, tx, enrollment, policyMemberID); err != nil {

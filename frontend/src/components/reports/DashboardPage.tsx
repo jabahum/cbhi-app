@@ -11,8 +11,9 @@ import { PremiumPaymentsReport } from "./PremiumPaymentsReport";
 import { MembershipReport, type MembershipReportHandle, type MembershipReportStatus } from "./MembershipReport";
 const empty: DashboardReport = { units: [], metrics: [], implementing_facilities: [], facility_groups: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
-const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-const today = () => dateString(new Date());
+const reportingDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" });
+const today = () => reportingDate.format();
+const dateString = (date: Date) => date.toISOString().slice(0, 10);
 const icons = [UserMultiple, UserFollow, UserMultiple, Renew, Umbrella, Hospital, ChartLine, ChartLine];
 function IndicatorCard({ label, value, definition, note, index }: { label: string; value: string; definition: string; note: string; index: number }) {
   const [dismissed, setDismissed] = useState(false);
@@ -125,10 +126,17 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
   const changeScope = (update: () => void) => { update(); };
   const setPreset = (label: string) => {
     setPeriod(label); if (label === "Custom") return;
-    const now = new Date(); let from = new Date(now.getFullYear(),0,1), to = now;
-    if (label === "Current Month") from = new Date(now.getFullYear(),now.getMonth(),1);
-    if (label === "Last Month") { from = new Date(now.getFullYear(),now.getMonth()-1,1); to = new Date(now.getFullYear(),now.getMonth(),0); }
-    if (label === "Current Quarter") from = new Date(now.getFullYear(),Math.floor(now.getMonth()/3)*3,1);
+    const currentDate = today();
+    const [year, monthNumber] = currentDate.split("-").map(Number);
+    const month = monthNumber - 1;
+    let from = new Date(Date.UTC(year, 0, 1));
+    let to = new Date(currentDate);
+    if (label === "Current Month") from = new Date(Date.UTC(year, month, 1));
+    if (label === "Last Month") {
+      from = new Date(Date.UTC(year, month - 1, 1));
+      to = new Date(Date.UTC(year, month, 0));
+    }
+    if (label === "Current Quarter") from = new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1));
     setStart(dateString(from)); setEnd(dateString(to));
   };
   const reportStatus = tab === "co-payments" ? coPaymentsStatus : tab === "utilization" ? utilizationStatus : tab === "premiums" ? premiumsStatus : tab === "membership" ? membershipStatus : { loading, error, updated };

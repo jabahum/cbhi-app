@@ -11,11 +11,14 @@ import (
 
 var ErrNoActivePolicyEnrollment = errors.New("member has no active enrollment in the selected policy")
 var ErrEncounterProviderNotFound = errors.New("no active provider is configured for the policy organisation")
+
 // ErrEncounterInProgress: a member can have any number of encounters a day, but
 // only one in progress at a time, so services are recorded against the right visit.
 var ErrEncounterInProgress = errors.New("member already has an encounter in progress; complete or cancel it before starting another")
 
 type EncounterRepository struct{ db DBTX }
+
+var ErrGroupEncounterCopayment = errors.New("the amount received must match the group copayment for this encounter")
 
 func NewEncounterRepository(db DBTX) *EncounterRepository { return &EncounterRepository{db: db} }
 
@@ -54,25 +57,33 @@ func (r *EncounterRepository) Start(ctx context.Context, input *model.StartEncou
 	}
 
 	var policyMemberID, organisationID int64
-	err = tx.QueryRow(ctx, `SELECT policy_member.id, scheme.organisation_unit_id
+	var copaymentDue *float64
+	err = tx.QueryRow(ctx, `SELECT policy_member.id, scheme.organisation_unit_id, copayment.copayment_amount
 		FROM policy_member
 		JOIN policy ON policy.id = policy_member.policy_id
 		JOIN scheme ON scheme.id = policy.scheme_id
 		JOIN member ON member.id = policy_member.member_id
+		LEFT JOIN group_enrollment_copayment copayment ON copayment.group_enrollment_id = policy_member.group_enrollment_id
+			AND copayment.service_type = CASE $3::text WHEN 'INPATIENT' THEN 'IPD' WHEN 'OUTPATIENT' THEN 'OPD' END
 		WHERE scheme.is_current=TRUE AND policy_member.member_id = $1 AND policy.id = $2
 			AND LOWER(member.status) = 'active' AND member.is_current = TRUE AND member.deceased = FALSE
 			AND policy_member.is_current=TRUE AND LOWER(policy_member.status) = 'active'
 			AND policy_member.effective_date <= CURRENT_DATE
 			AND (policy_member.expiry_date IS NULL OR policy_member.expiry_date >= CURRENT_DATE)
+ AND (policy_member.group_enrollment_id IS NULL OR group_premium_covers(policy_member.group_enrollment_id, CURRENT_DATE))
 			AND policy.is_current=TRUE AND LOWER(policy.status) = 'active' AND policy.effective_date <= CURRENT_DATE
 			AND (policy.expiry_date IS NULL OR policy.expiry_date >= CURRENT_DATE)
-		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID).
-		Scan(&policyMemberID, &organisationID)
+		ORDER BY policy_member.effective_date DESC, policy_member.id DESC LIMIT 1`, memberID, input.PolicyID, input.EncounterType).
+		Scan(&policyMemberID, &organisationID, &copaymentDue)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrNoActivePolicyEnrollment
 	}
 	if err != nil {
 		return nil, fmt.Errorf("resolve encounter enrollment: %w", err)
+	}
+
+	if copaymentDue != nil && input.CopaymentAmount != nil && *input.CopaymentAmount != *copaymentDue {
+		return nil, fmt.Errorf("%w (UGX %.2f)", ErrGroupEncounterCopayment, *copaymentDue)
 	}
 
 	var providerID int64

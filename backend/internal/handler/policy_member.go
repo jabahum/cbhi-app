@@ -9,11 +9,13 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 type enrollPolicyMemberRequest struct {
+	GroupEnrollmentID       *int64                   `json:"group_enrollment_id"`
 	Payment                 *model.EnrollmentPayment `json:"payment"`
 	MemberID                int64                    `json:"member_id"`
 	RelationshipType        *int64                   `json:"relationship_type"`
@@ -72,17 +74,18 @@ func (h *Handler) EnrollPolicyMember(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
-	if boolValue(request.IsPrincipal, false) {
+	if boolValue(request.IsPrincipal, false) && request.GroupEnrollmentID == nil {
 		if err := request.Payment.Validate(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 			return
 		}
 	} else if request.Payment != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "dependants are covered by the principal member's premium"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "group-funded members and dependants do not submit member payments"})
 		return
 	}
-	created, err := h.policyMembers.Enroll(r.Context(), &model.PolicyMember{Payment: request.Payment, MemberID: request.MemberID, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: boolValue(request.IsPrincipal, false), EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID, CreatedBy: request.CreatedBy})
-	if writeEnrollmentPaymentError(w, err) {
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	created, err := h.policyMembers.Enroll(r.Context(), &model.PolicyMember{GroupEnrollmentID: request.GroupEnrollmentID, EnrollmentUserID: principal.UserID, Payment: request.Payment, MemberID: request.MemberID, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: boolValue(request.IsPrincipal, false), EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID, CreatedBy: request.CreatedBy})
+	if writeGroupCoverageError(w, err) || writeEnrollmentPaymentError(w, err) {
 		return
 	}
 	if errors.Is(err, repository.ErrPolicyMemberAlreadyExists) {
@@ -181,7 +184,8 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 	if !h.requireEnrollmentPolicy(w, r, request.PolicyID) {
 		return
 	}
-	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
+	principal, _ := middleware.PrincipalFromContext(r.Context())
+	updated, err := h.policyMembers.Update(r.Context(), &model.PolicyMember{ID: id, EnrollmentUserID: principal.UserID, RelationshipType: request.RelationshipType, PrincipalPolicyMemberID: request.PrincipalPolicyMemberID, IsPrincipal: isPrincipal, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, PolicyID: request.PolicyID}, request.UpdatedBy)
 	switch {
 	case errors.Is(err, repository.ErrPolicyMemberAlreadyExists):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
@@ -189,6 +193,8 @@ func (h *Handler) UpdatePolicyMember(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPolicyMemberNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": err.Error()})
+	case errors.Is(err, repository.ErrInvalidGroupCoverage):
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": "coverage dates and package must match the group enrollment and linked members"})
 	case errors.Is(err, repository.ErrPrincipalHasDependants), errors.Is(err, repository.ErrDependantLimitReached):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case err != nil:

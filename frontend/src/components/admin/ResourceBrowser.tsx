@@ -1,3 +1,4 @@
+import { GroupPremiumPanel } from "./GroupPremiumPanel";
 import { formatNumber } from "../../utils/numberFormat";
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
@@ -30,7 +31,7 @@ type Row = Record<string, unknown> & { id: number };
 
 const configs: Record<ResourceName, { description: string; columns: [string, string][]; icon: typeof Group; action: string }> = {
   Members: { description: "View registered CBHF members and manage package enrollments.", icon: UserMultiple, action: "Add member", columns: [["number", "Member number"], ["name", "Full name"], ["gender", "Sex"], ["phone", "Phone"], ["group_name", "Group"], ["scheme_name", "Scheme"], ["organisation_name", "Organisation"]] },
-  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_name", "Group name"], ["facility_name", "Facility"], ["total_members", "Total members"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
+  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_name", "Group name"], ["facility_name", "Facility"], ["total_members", "Total members"], ["package_name", "Package"], ["total_premium_amount", "Premium (UGX)"], ["amount_paid", "Amount paid (UGX)"], ["paid_as_of", "As of date"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
   Organisations: { description: "View facilities participating in the CBHF programme.", icon: Group, action: "Add facility", columns: [["code", "Code"], ["name", "Facility"], ["type_name", "Type"], ["phone_number", "Phone"], ["email", "Email"]] },
   Schemes: { description: "Manage insurance schemes under participating facilities.", icon: Plan, action: "Add scheme", columns: [["scheme_code", "Scheme code"], ["name", "Scheme"], ["scheme_type", "Type"], ["organisation_name", "Facility"]] },
   Policies: { description: "Create and manage packages issued under insurance schemes.", icon: Security, action: "Add package", columns: [["policy_code", "Package code"], ["name", "Package"], ["scheme_name", "Scheme"], ["premium_summary", "Premium (UGX)"], ["effective_date", "Effective date"]] },
@@ -61,6 +62,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [packagesRevision, setPackagesRevision] = useState(0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [billingGroup, setBillingGroup] = useState<GroupRecord | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   const [editingEnrollment, setEditingEnrollment] = useState(false);
   const [enrollmentCheck, setEnrollmentCheck] = useState<{ memberID: number; enrolled: boolean } | null>(null);
@@ -86,7 +88,13 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     if (resource === "Members") {
       request = listMemberPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({ ...record, name: `${record.first_name} ${record.last_name}`, phone: record.primary_phone_number })) }));
     } else if (resource === "Groups") {
-      request = listGroupPage(params);
+      request = listGroupPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({
+        ...record,
+        package_name: record.enrollment?.package_name,
+        total_premium_amount: record.enrollment?.total_premium_amount,
+        amount_paid: record.enrollment?.amount_paid,
+        paid_as_of: record.enrollment?.paid_as_of,
+      })) }));
     } else if (resource === "Organisations") {
       request = listOrganisationPage({ page, page_size: pageSize, q: search, type: statusFilter === "all" ? "" : statusFilter });
     } else if (resource === "Schemes") {
@@ -213,8 +221,12 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     <RegistrationModal layout="edit" open={resource === "Members" && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
       {resource === "Members" && assigningGroup && selectedRow && <GroupMemberAssignPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
     </RegistrationModal>
+    <RegistrationModal layout="edit" open={resource === "Groups" && Boolean(billingGroup)} onClose={() => setBillingGroup(null)} size="md">
+      {billingGroup?.enrollment && <GroupPremiumPanel key={billingGroup.enrollment.id} enrollment={billingGroup.enrollment} groupName={billingGroup.group_name} onPaymentRecorded={load} onClose={() => setBillingGroup(null)} />}
+    </RegistrationModal>
     {managed && selected.length > 0 && <div className={`selection-toolbar resource-selection-toolbar${usesPersistentActions ? " resource-actions-bar" : ""}`}><strong>{selected.length} {singular}{selected.length > 1 ? "s" : ""} selected</strong>
       {selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Members", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow?.name ?? selectedRow?.group_name)}.`)}>Edit</Button>}
+      {resource === "Groups" && Boolean(selectedRow?.enrollment) && <Button kind="ghost" size="sm" onClick={() => setBillingGroup(selectedRow as unknown as GroupRecord)}>Add Payment</Button>}
       {resource === "Schemes" && selectedRow && <><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setSchemePackages({ id: selectedRow.id, name: String(selectedRow.name) })}>Add package</Button></>}
       {resource === "Members" && canEnroll && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setEnrolling(true); setEditing(false); setEditingEnrollment(false); }}>Enroll in package</Button>}
       {resource === "Members" && selected.length === 1 && Boolean(selectedRow?.is_principal) && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}

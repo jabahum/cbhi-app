@@ -47,6 +47,10 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "member_number, policy_id and encounter_type are required"})
 		return
 	}
+	if request.EncounterType != "OUTPATIENT" && request.EncounterType != "INPATIENT" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "encounter_type must be OUTPATIENT (OPD) or INPATIENT (IPD)"})
+		return
+	}
 	request.CopaymentMethod = trimNullable(request.CopaymentMethod)
 	if !validEncounterCopayment(request.CopaymentAmount, request.CopaymentMethod) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "copayment requires a positive UGX amount with up to two decimal places and a valid payment method"})
@@ -70,7 +74,7 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case errors.Is(err, repository.ErrEncounterInProgress):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
-	case errors.Is(err, repository.ErrNoActivePolicyEnrollment), errors.Is(err, repository.ErrEncounterProviderNotFound):
+	case errors.Is(err, repository.ErrNoActivePolicyEnrollment), errors.Is(err, repository.ErrEncounterProviderNotFound), errors.Is(err, repository.ErrGroupEncounterCopayment):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})
 	case err != nil:
 		slog.Error("start encounter", "member_number", request.MemberNumber, "error", err)
