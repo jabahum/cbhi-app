@@ -8,7 +8,7 @@ import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { useToast } from "../layout/AppLayout";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
-import "./AdministrativeCosts.css";
+import "../../styles/AdministrativeCosts.css";
 import { costCategories, downloadFinancialLedgerCSV, formatMonth, ledgerLines } from "./financialRecordsCSV";
 
 const addCostsTitle = "Additional Revenue and Administrative Costs";

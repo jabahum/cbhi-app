@@ -4,7 +4,7 @@ import { Add, TrashCan, Undo, UserFollow } from "@carbon/icons-react";
 import type { RelationshipTypeRecord } from "../../api/resources";
 import { NationalitySelect } from "./NationalitySelect";
 import { UGANDA, nationalIDLabel, normalizeNationalID, validateNationalID } from "../../validation";
-import "./DependantsEditor.css";
+import "../../styles/DependantsEditor.css";
 
 /** A dependant captured on the form; nothing is saved until the whole form is saved. */
 export type DependantDraft = { key: number; first_name: string; last_name: string; gender: string; date_of_birth: string; relationship_type: string; nationality: string; national_id_number: string };

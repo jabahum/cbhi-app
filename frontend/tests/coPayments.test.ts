@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { coPaymentColumns, coPaymentValue, prepareCoPaymentRows } from "../../src/components/reports/coPaymentsData";
+import { coPaymentColumns, coPaymentValue, prepareCoPaymentRows } from "../src/components/reports/coPaymentsData";
 test("co-payment columns include all requested dimensions and preserve financial blanks", () => {
   assert.equal(coPaymentColumns.length, 18);
   assert.ok(coPaymentColumns.some(([key]) => key === "receipt_number"));
