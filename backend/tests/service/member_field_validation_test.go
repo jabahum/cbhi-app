@@ -127,3 +127,44 @@ func TestMemberServiceUpdatePrefixesUgandanPhoneNumbers(t *testing.T) {
 		t.Fatalf("legacy phone changed to %q", *repository.updated.PrimaryPhoneNumber)
 	}
 }
+
+func TestMemberServiceRegisterValidatesEachDependant(t *testing.T) {
+	t.Parallel()
+
+	child := int64(1)
+	phone := "12345"
+	person := func(first string) model.MemberRegistration {
+		return model.MemberRegistration{
+			Member:  model.Member{FirstName: first, LastName: "Doe", DateOfBirth: time.Now(), Status: "active"},
+			Address: model.MemberAddress{AddressTypeCode: "HOME", Status: "active", EffectiveStartDate: time.Now()},
+		}
+	}
+	principal := person("Jane")
+	principal.Member.CreatedBy = "admin"
+	principal.PolicyEnrollment = &model.PolicyMember{IsPrincipal: true, PolicyID: 1, EffectiveDate: time.Now(), Status: "active"}
+	good, badPhone, noRelationship := person("Amy"), person("Ben"), person("Cal")
+	good.PolicyEnrollment = &model.PolicyMember{RelationshipType: &child}
+	badPhone.PolicyEnrollment = &model.PolicyMember{RelationshipType: &child}
+	badPhone.Member.PrimaryPhoneNumber = &phone
+
+	for _, tc := range []struct {
+		name       string
+		dependants []model.MemberRegistration
+		message    string
+	}{
+		{"invalid details", []model.MemberRegistration{good, badPhone}, "dependant 2 (Ben Doe): primary_phone_number must be a valid Ugandan phone number"},
+		{"no relationship", []model.MemberRegistration{noRelationship}, "dependant 1 (Cal Doe): relationship to the principal is required"},
+	} {
+		registration := principal
+		registration.Dependants = tc.dependants
+		repo := &memberRepositoryStub{}
+		_, err := service.NewMemberService(repo).Register(context.Background(), &registration)
+		var fieldErr *service.FieldError
+		if !errors.Is(err, service.ErrInvalidMemberRegistration) || errors.As(err, &fieldErr) || err.Error() != "invalid member registration: "+tc.message {
+			t.Fatalf("%s: got %v", tc.name, err)
+		}
+		if repo.called {
+			t.Fatalf("%s: nothing should reach the repository", tc.name)
+		}
+	}
+}

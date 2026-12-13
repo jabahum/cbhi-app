@@ -276,8 +276,8 @@ export function AdminUsersPage({ currentUser, initialSection = "Dashboard", init
       modals={<>
       {resettingPassword && <AccountPasswordModal onClose={() => setResettingPassword(false)} />}
       {canViewUsers ? <>
-      <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md"><UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} /></RegistrationModal>
-      <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{selectedUser && <UserEditPanel user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
+      <RegistrationModal layout="user" open={creatingUser} onClose={() => setCreatingUser(false)} size="md">{creatingUser && <UserCreatePanel createdBy={currentUser?.username ?? "portal"} onClose={() => setCreatingUser(false)} onCreated={() => { setCreatingUser(false); setNotice("User created successfully."); loadUsers(); }} />}</RegistrationModal>
+      <RegistrationModal layout="user" open={editingUser && Boolean(selectedUser)} onClose={() => setEditingUser(false)} size="md">{editingUser && selectedUser && <UserEditPanel key={selectedUser.id} user={selectedUser} updatedBy={currentUser?.username ?? "portal"} onClose={() => setEditingUser(false)} onUpdated={() => { setEditingUser(false); setNotice("User updated successfully."); loadUsers(); }} />}</RegistrationModal>
 </> : null}</>}
       sidebar={<>{compact && drawerOpen && <div className="admin-nav-backdrop" aria-hidden="true" onClick={() => setDrawerOpen(false)} />}      <aside className={compact ? `admin-sidebar admin-nav-drawer${drawerOpen ? " open" : ""}` : `admin-sidebar${sidebarOpen ? "" : " collapsed"}`}>
         <nav className="admin-nav" aria-label="Membership"><small className="rail-heading">Membership</small>

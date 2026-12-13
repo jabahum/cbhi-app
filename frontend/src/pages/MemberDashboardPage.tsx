@@ -59,7 +59,8 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
   const [startingEncounter, setStartingEncounter] = useState(false);
   const [savingEncounter, setSavingEncounter] = useState(false);
   const [encounterError, setEncounterError] = useState("");
-  const [encounterStartedToday, setEncounterStartedToday] = useState(false);
+  // A member can have several encounters a day; only one can be in progress at a time.
+  const [encounterActive, setEncounterActive] = useState(false);
   const [encounter, setEncounter] = useState<EncounterDetails | null>(null);
   const [encounterHistory, setEncounterHistory] = useState<Array<{ encounter: EncounterDetails; services: ServiceUtilization[] }>>([]);
   const [utilizations, setUtilizations] = useState<ServiceUtilization[]>([]);
@@ -74,7 +75,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
     Promise.all([findMemberByNumber(memberNumber), getMemberEligibility(memberNumber)])
       .then(async ([record, cover]) => {
         if (!record) throw new Error("Member record was not found.");
-        setMember(record); setEligibility(cover); setEncounterStartedToday(cover.has_encounter_today);
+        setMember(record); setEligibility(cover); setEncounterActive(cover.encounter_active);
         void loadEncounter();
         const [dependantsResult, enrollmentsResult] = await Promise.allSettled([listMemberDependants(record.id), listMemberPolicyEnrollments(record.id)]);
         if (dependantsResult.status === "fulfilled") setDependants(dependantsResult.value);
@@ -142,7 +143,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
         copayment_receipt_number: String(data.get("copayment_receipt_number") || "").trim() || undefined,
       });
       setStartingEncounter(false);
-      setEncounterStartedToday(true);
+      setEncounterActive(true);
       toast.success(`Encounter started at ${encounter.provider_name}.`);
       await loadEncounter(); setTab("Utilization");
     } catch (cause) {
@@ -180,7 +181,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
           body: utilizations.length ? "No more services can be added after it is completed, and the invoice becomes available." : <><p><strong>No services have been recorded.</strong> Completing it now gives an empty invoice.</p><p>No more services can be added after it is completed.</p></> }
       : { title: "Cancel this encounter?", body: "The encounter is closed without an invoice.", confirmLabel: "Cancel encounter", cancelLabel: "Keep it open", danger: true });
     if (!confirmed) return;
-    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); toast.success(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
+    try { const updated = await updateEncounterStatus(encounter.id, status, createdBy); setEncounter(updated); setEncounterActive(false); toast.success(`Encounter ${updated.encounter_number} ${status.toLowerCase()}.`); await loadEncounter(); }
     catch (cause) { toast.error("Could not update the encounter", cause instanceof Error ? cause.message : undefined); }
   }
 
@@ -196,7 +197,7 @@ export function MemberDashboardPage({ memberNumber, createdBy, embedded = false 
           try { await downloadInsuranceCard(member.id, member.number, policies.some((policy) => String(policy.id) === cardPolicyID) ? Number(cardPolicyID) : activePolicy?.id); }
           catch (cause) { toast.error("Could not generate the insurance card", cause instanceof Error ? cause.message : undefined); }
           finally { setGeneratingCard(false); }
-        }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterStartedToday} title={eligibility.encounter_active ? "This member already has an active encounter" : encounterStartedToday ? "This member already has an encounter for today" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{eligibility.encounter_active ? "Encounter active" : encounterStartedToday ? "Encounter recorded" : "Start encounter"}</button></div>
+        }}>{generatingCard ? "Generating card…" : "Download insurance card"}</button>}<button className="member-portal-primary" disabled={!eligibility.eligible || !policies.length || encounterActive} title={encounterActive ? "Complete or cancel the encounter in progress before starting another" : undefined} onClick={() => { setEncounterError(""); setStartingEncounter(true); }}>{encounterActive ? "Encounter in progress" : "Start encounter"}</button></div>
       </div>
       <MemberActions member={member} createdBy={createdBy} hasEnrollment={hasEnrollment} onChanged={(message) => { toast.success(message); load(); }} />
       <nav className="member-portal-tabs" aria-label="Member details">{(["Coverage & eligibility", "Utilization", ...(member.is_principal ? ["Dependants"] : [])] as Tab[]).map((item) => <button key={item} className={activeTab === item ? "active" : ""} onClick={() => setTab(item)}>{item}</button>)}</nav>

@@ -51,7 +51,7 @@ func TestStartEncounterRejectsInactiveEnrollment(t *testing.T) {
 
 func TestStartEncounterRejectsDuplicateForToday(t *testing.T) {
 	t.Parallel()
-	h := handler.NewWithEncounterStarter(&encounterStarterStub{err: repository.ErrEncounterAlreadyExists})
+	h := handler.NewWithEncounterStarter(&encounterStarterStub{err: repository.ErrEncounterInProgress})
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/encounters", strings.NewReader(`{"member_number":"CBHI-001","policy_id":4,"encounter_type":"OUTPATIENT","created_by":"admin"}`))
 	response := httptest.NewRecorder()
 	serveAs("admin", h.StartEncounter, response, request)
