@@ -11,7 +11,7 @@ import { Add, ArrowRight, Close, Filter, Hospital, Information, Plan } from "@ca
 import { deleteRecords } from "../../api/delete";
 import { getJSON } from "../../api/client";
 import { listServices, type ServiceOption } from "../../api/resources";
-import "./ProviderServices.css";
+import "../../styles/ProviderServices.css";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { formatAmount } from "../../utils/numberFormat";
 

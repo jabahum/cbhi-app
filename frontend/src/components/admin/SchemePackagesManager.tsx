@@ -8,7 +8,7 @@ import { useConfirm } from "../layout/AppLayout";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { SelectedServicesList } from "./PolicyCreatePanel";
 import { premiumSummary } from "./SchemePackagesPanel";
-import "./SchemePackagesManager.css";
+import "../../styles/SchemePackagesManager.css";
 
 type PackageRow = Pick<PolicyRecord, "id" | "name" | "policy_code" | "premiums">;
 

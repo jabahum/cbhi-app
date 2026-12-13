@@ -218,8 +218,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     <RegistrationModal  open={resource === "Members" && addingDependant && Boolean(selectedRow)} onClose={() => setAddingDependant(false)} size="lg">
       {resource === "Members" && addingDependant && selectedRow && <MemberCreatePanel key={selectedRow.id} dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
     </RegistrationModal>
-    <RegistrationModal layout="edit" open={resource === "Members" && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
-      {resource === "Members" && assigningGroup && selectedRow && <GroupMemberAssignPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
+    <RegistrationModal layout="edit" open={(resource === "Members" || resource === "Groups") && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
+      {(resource === "Members" || resource === "Groups") && assigningGroup && selectedRow && <GroupMemberAssignPanel key={selectedRow.id}
+        {...(resource === "Groups" ? { group: selectedRow as unknown as GroupRecord } : { member: selectedRow as unknown as MemberRecord })} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Groups" && Boolean(billingGroup)} onClose={() => setBillingGroup(null)} size="md">
       {billingGroup?.enrollment && <GroupPremiumPanel key={billingGroup.enrollment.id} enrollment={billingGroup.enrollment} groupName={billingGroup.group_name} onPaymentRecorded={load} onClose={() => setBillingGroup(null)} />}
@@ -234,7 +235,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}
       {/* Delete is disabled for now. */}
       {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button> */}
-      {resource === "Groups" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Opening member assignment transaction.", true)}>Add members</Button>}
+      {resource === "Groups" && selectedRow && <Button kind="ghost" size="sm" renderIcon={UserMultiple} disabled={String(selectedRow.status).toLowerCase() !== "active"} onClick={() => setAssigningGroup(true)}>Add members</Button>}
       {resource === "Organisations" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Facility users selected.")}>Manage users</Button>}
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}
       <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>

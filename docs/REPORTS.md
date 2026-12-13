@@ -1,13 +1,14 @@
 # Report code organization
 
-Place new report-specific files in a `reports` folder in the relevant application layer:
+Place new report files in the following folders:
 
 - `backend/internal/handler/reports/`: authenticated HTTP report handlers.
 - `backend/internal/repository/reports/`: report queries and result types.
 - `backend/tests/repository/reports/`: report query tests.
 - `frontend/src/api/reports/`: report API clients and response types.
-- `frontend/src/components/reports/`: report views, styles, and data helpers.
-- `frontend/tests/reports/`: report tests.
+- `frontend/src/components/reports/`: report views and data helpers.
+- `frontend/src/styles/`: report styles.
+- `frontend/tests/`: report tests.
 
 If a report needs a new layer (for example, a service), create a `reports` folder within that layer as well. Keep shared authentication, database interfaces, organisation access rules, and general resource management in their existing packages. Register report handlers with the existing protected middleware in `backend/internal/server/server.go`.
 

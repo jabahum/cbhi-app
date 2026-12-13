@@ -4,8 +4,9 @@ import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts }
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
-import './reports/dashboard.test';
-import './reports/premiumPayments.test';
+import './dashboard.test';
+import './coPayments.test';
+import './premiumPayments.test';
 import './permissions.test';
 import './validation.test';
 import './dependants.test';
@@ -253,7 +254,7 @@ test('package form lists the selected services with a way to remove each', () =>
  assert.ok(!empty.includes('Clear all'));
 });
 
-import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
+import { mergeServiceCatalog, solePackageScheme } from '../src/components/admin/PolicyCreatePanel';
 test('editing a package offers every scheme service with the package services ticked', () => {
  const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
  const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
@@ -351,4 +352,23 @@ test('a breadcrumb leads back from each page, using the menu name for the sectio
  assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
  assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
  assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
+});
+
+test("package creation defaults only to a single accessible active scheme", () => {
+  const active = { id: 1, is_active: true };
+  const inactive = { id: 2, is_active: false };
+  assert.equal(solePackageScheme([active], 1), active);
+  assert.equal(solePackageScheme([inactive, active], 2), active);
+  assert.equal(solePackageScheme([inactive], 1), null);
+  assert.equal(solePackageScheme([active, { ...active, id: 3 }], 2), null);
+  assert.equal(solePackageScheme([active], 2), null);
+});
+
+import { GroupMemberAssignPanel } from "../src/components/admin/GroupMemberAssignPanel";
+test("group assignment keeps the selected group and offers member search", () => {
+ const group = { id: 7, group_name: "Community Circle", group_number: "G7", facility_group_number: "F7", group_type_id: 1, status: "ACTIVE", is_current: true };
+ const html = renderToStaticMarkup(<GroupMemberAssignPanel group={group} createdBy="admin" onClose={() => {}} onAssigned={() => {}} />);
+ assert.match(html, /Community Circle \(F7\)/);
+ assert.match(html, /id="assignment-member"/);
+ assert.doesNotMatch(html, /id="assignment-group"/);
 });

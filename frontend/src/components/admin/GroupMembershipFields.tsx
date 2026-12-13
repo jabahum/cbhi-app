@@ -2,7 +2,7 @@ import { useState } from "react";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { Group } from "@carbon/icons-react";
 import { FormSection } from "../layout/Registration";
-import "./GroupMembershipFields.css";
+import "../../styles/GroupMembershipFields.css";
 
 type GroupCounts = {
   total_members?: number | null;

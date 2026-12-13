@@ -1,6 +1,6 @@
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { formatAmount } from "../../utils/numberFormat";
-import "./EnrollmentPaymentFields.css";
+import "../../styles/EnrollmentPaymentFields.css";
 import { useEffect, useState } from "react";
 import { InlineNotification, Select, SelectItem, TextInput } from "@carbon/react";
 import { getEnrollmentPremium } from "../../api/resources";
