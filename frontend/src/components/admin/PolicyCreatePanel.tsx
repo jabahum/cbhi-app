@@ -18,7 +18,7 @@ export function SelectedServicesList({ services, onRemove, onClear, disabled = f
     </header>
     {sorted.length ? <ul tabIndex={0} aria-label="Selected services">
       {sorted.map((service) => <li key={service.id}>
-        <div><strong>{service.service_name}</strong><small>{service.service_code}</small></div>
+        <div><strong>{service.service_name}</strong></div>
         <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
       </li>)}
     </ul> : <p>No services selected yet. Choose services from the list above.</p>}
@@ -95,7 +95,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <SearchPicker<Pick<SchemeRecord, "id" | "name">> id="policy-scheme" label="Scheme" placeholder="Search your schemes by name or code" search={async (text) => (await listSchemePage({ q: text, page_size: 20 })).items.filter((item) => item.is_active)} itemToString={(item) => item.name} selected={selectedScheme} onSelect={(item) => { setSelectedScheme(item); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || saving} />
           <TextInput size="sm" id="policy-name" name="name" labelText="Package name" defaultValue={initial?.name} required />
           <TextInput size="sm" id="policy-code" name="policy_code" labelText="Package code" defaultValue={initial?.policy_code} required />
-          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
+          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item?.service_name ?? ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
           <TextInput size="sm" id="policy-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={initial?.effective_date?.slice(0,10) ?? currentLocalDate()} required />
           <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
           <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />

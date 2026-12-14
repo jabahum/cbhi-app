@@ -20,7 +20,7 @@ function currentDate() {
  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
 }
 
-const serviceLabel = (service: ServiceOption | null) => service ? `${service.service_name} (${service.service_code})` : "";
+const serviceLabel = (service: ServiceOption | null) => service?.service_name ?? "";
 
 type Provider = { id: number; organisation_unit_id: number; name: string; code: string };
 type PricedService = { id: number; provider_id: number; service_id: number; provider_name: string; service_name: string; service_code: string; service_cost: number; effective_from: string; effective_to: string | null; status: string };
@@ -135,16 +135,16 @@ export function ProviderServices({ searchQuery, onSearchChange }: { searchQuery:
    {/* <Button kind="danger--ghost" size="sm" disabled={deleting} onClick={() => void deleteSelected()}>{deleting ? "Deleting…" : "Delete"}</Button> */}
    <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelectedIDs([])}>×</button>
   </div>}
-  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="provider-services-select-all" labelText={allPageSelected ? "Unselect all" : "Select all"} hideLabel checked={allPageSelected} disabled={!pageItems.length} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Service code</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedIDs.includes(item.id) ? "selected" : ""} onClick={() => toggle(item.id, !selectedIDs.includes(item.id))}>
+  <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="provider-services-select-all" labelText={allPageSelected ? "Unselect all" : "Select all"} hideLabel checked={allPageSelected} disabled={!pageItems.length} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Service</th><th>Organisation</th><th>Cost (UGX)</th><th>Effective from</th><th>Status</th></tr></thead><tbody>{!loading && !error && pageItems.map((item) => <tr key={item.id} className={selectedIDs.includes(item.id) ? "selected" : ""} onClick={() => toggle(item.id, !selectedIDs.includes(item.id))}>
    <td onClick={(event) => event.stopPropagation()}><Checkbox id={`provider-service-${item.id}`} labelText={`Select ${item.service_name}`} hideLabel checked={selectedIDs.includes(item.id)} onChange={(_, { checked }) => toggle(item.id, checked)} /></td>
-   <td>{item.service_code}</td><td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td>
+   <td>{item.service_name}</td><td>{item.provider_name}</td><td>{cost(item.service_cost)}</td><td>{item.effective_from}</td><td>{item.status}</td>
   </tr>)}</tbody></table>
   {loading && <div className="resource-empty" role="status"><Hospital size={28} /><p>Loading services from the database…</p></div>}
   {!loading && !error && !visible.length && <div className="resource-empty"><Hospital size={28} /><p>{items.length ? "No services match your search or filter." : "No services found. Add a service to get started."}</p></div>}
   </div><aside className={`resource-context${selected ? " open" : ""}`} aria-hidden={!selected}>{selected ? <>
    <header><h2>{selected.service_name}</h2><button aria-label="Close details" onClick={() => setSelectedIDs([])}>×</button></header>
    <div className="resource-context-icon"><Hospital size={28} /></div>
-   <dl>{[["Service code", selected.service_code], ["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+   <dl>{[["Organisation", selected.provider_name], ["Cost (UGX / unit)", cost(selected.service_cost)], ["Effective from", selected.effective_from], ["Effective to", selected.effective_to ?? "No end date"], ["Status", selected.status]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
   </> : <div className="context-empty"><div><Hospital size={34} /></div><h2>No service selected</h2><p>Select a service to view its cost, provider and effective dates.</p></div>}</aside></div>
   <ListPageFooter>{pager}</ListPageFooter>
  </ListPage>;
