@@ -72,7 +72,7 @@ func (h *Handler) StartEncounter(w http.ResponseWriter, r *http.Request) {
 		CopaymentReceiptNumber: request.CopaymentReceiptNumber,
 	})
 	switch {
-	case errors.Is(err, repository.ErrEncounterAlreadyExists):
+	case errors.Is(err, repository.ErrEncounterInProgress):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrNoActivePolicyEnrollment), errors.Is(err, repository.ErrEncounterProviderNotFound), errors.Is(err, repository.ErrGroupEncounterCopayment):
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]string{"error": err.Error()})

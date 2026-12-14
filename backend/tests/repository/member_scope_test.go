@@ -31,14 +31,15 @@ func TestMemberOrganisationHierarchy(t *testing.T) {
 	defer tx.Rollback(ctx)
 	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member AS SELECT * FROM public.member WITH NO DATA;
  CREATE TEMP TABLE group_member AS SELECT * FROM public.group_member WITH NO DATA;
- CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE organisation_unit_hierrachy(id bigint,parent_id bigint,status text,org_unit_name text,is_current boolean DEFAULT TRUE,hierarchy_level int);
  CREATE TEMP TABLE user_organization(user_id bigint,organisation_unit_id bigint,status text,effective_from date,effective_to date);
  CREATE TEMP TABLE scheme(id bigint,organisation_unit_id bigint,name text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint,scheme_id bigint,is_current boolean DEFAULT TRUE);
- CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,is_current boolean DEFAULT TRUE);
+ CREATE TEMP TABLE policy_member(id bigint,member_id bigint,policy_id bigint,status text,is_current boolean DEFAULT TRUE,is_principal boolean DEFAULT TRUE);
  CREATE TEMP TABLE "user"(id bigint,username text,is_current boolean);
  INSERT INTO "user" VALUES(201,'registrar-a',TRUE),(202,'registrar-b',TRUE);
  INSERT INTO organisation_unit_hierrachy(id,parent_id,status,org_unit_name) VALUES(1,NULL,'ACTIVE','Country'),(2,1,'ACTIVE','Region A'),(3,1,'ACTIVE','Region B'),(4,2,'ACTIVE','Facility A'),(5,3,'ACTIVE','Facility B'),(6,2,'INACTIVE','Inactive facility');
+ UPDATE organisation_unit_hierrachy SET hierarchy_level=CASE WHEN id=1 THEN 1 WHEN id IN (2,3) THEN 2 ELSE 6 END;
  INSERT INTO user_organization VALUES(101,1,'ACTIVE',CURRENT_DATE,NULL),(102,2,'ACTIVE',CURRENT_DATE,NULL),(103,4,'ACTIVE',CURRENT_DATE,NULL),(104,2,'ACTIVE',CURRENT_DATE,NULL),(104,4,'ACTIVE',CURRENT_DATE,NULL),(105,1,'ACTIVE',CURRENT_DATE-10,CURRENT_DATE-1),(201,4,'ACTIVE',CURRENT_DATE,NULL),(202,5,'ACTIVE',CURRENT_DATE,NULL);
  INSERT INTO scheme(id,organisation_unit_id,name) VALUES(1,4,'Scheme A'),(2,5,'Scheme B'),(3,6,'Inactive facility scheme');
  INSERT INTO policy(id,scheme_id) VALUES(1,1),(2,2),(3,3);

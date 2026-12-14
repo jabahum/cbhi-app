@@ -1,0 +1,17 @@
+/* Spans the whole enrollment section grid. */
+.dependants-editor { grid-column: 1 / -1; margin-top: 8px; padding-top: 12px; border-top: 1px solid #eee7e1; }
+.dependants-editor > header { display: flex; align-items: center; gap: 8px; color: #302a26; }
+.dependants-editor > header h4 { margin: 0; font-size: 12px; font-weight: 600; }
+.dependants-editor-empty { margin: 6px 0 0; color: #746d67; font-size: 10px; }
+.dependants-editor .cds--inline-notification { margin: 8px 0 0; max-width: none; }
+.dependants-editor table { width: 100%; border-collapse: collapse; }
+.dependants-editor th, .dependants-editor td { padding: 6px; text-align: left; vertical-align: middle; border-top: 1px solid #eee7e1; font-size: 10px; }
+.dependants-editor th { color: #746d67; font-size: 8px; text-transform: uppercase; }
+.dependants-editor td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.dependants-editor td strong, .dependants-editor td small { display: block; }
+.dependants-editor td small { margin-top: 2px; color: #776f68; font-size: 8px; }
+.dependants-editor tr.is-removed td strong { color: #8d8d8d; text-decoration: line-through; }
+.dependants-editor tr.is-removed td small { color: #da1e28; }
+.dependant-draft { margin-top: 10px; padding: 12px; border: 1px solid #e4ddd7; border-radius: 4px; background: #faf7f5; }
+.dependant-draft-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
+.dependants-editor .dependants-add { margin-top: 10px; }

@@ -18,9 +18,9 @@ func CoPayments(ctx context.Context, db repository.DBTX, userID int64, start, en
  WHERE gm.member_id=m.id AND gm.is_current=TRUE AND gm.join_date<=u.service_date
  AND (gm.exit_date IS NULL OR gm.exit_date>=u.service_date)),''),
  'date',u.service_date::date,'co_payment',u.amount,
- 'facility_type',COALESCE(to_jsonb(facility)->>'facility_type',''),
+ 'facility_type',COALESCE(s.level_of_care,''),
  'facility_category',COALESCE(to_jsonb(facility)->>'facility_category',''),
- 'bureau',COALESCE(to_jsonb(facility)->>'affiliated_bureau',''),
+ 'bureau',COALESCE(s.affiliation,''),
  'cover_period',premium.payment_frequency,'payment_method',u.payment_method,'receipt_number',u.receipt_number,
  'service_type',CASE UPPER(e.encounter_type) WHEN 'OUTPATIENT' THEN 'OPD' WHEN 'INPATIENT' THEN 'IPD' ELSE e.encounter_type END
  ) AS item

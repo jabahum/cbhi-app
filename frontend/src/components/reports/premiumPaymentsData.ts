@@ -1,5 +1,5 @@
 import { formatNumber } from "../../utils/numberFormat";
-import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
+import { REPORT_CATEGORY } from "./reportCategory";
 import type { PremiumPaymentRow } from "../../api/reports/premiumPayments";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
@@ -20,7 +20,7 @@ export function preparePremiumRows(rows: PremiumPaymentRow[], units: Organisatio
   const match = hierarchyMatcher(units);
   const geography = (unitID: number, level: number) => units.find(unit => unit.hierarchy_level === level && match(unitID, unit.id))?.org_unit_name ?? "";
   return rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && (status === "payments" ? row.household_payment > 0 : !status || row.payment_status === status))
-    .map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
+    .map(row => ({ ...row, category: REPORT_CATEGORY, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
       district: geography(row.unit_id, 3), region: geography(row.unit_id, 2) }));
 }
 

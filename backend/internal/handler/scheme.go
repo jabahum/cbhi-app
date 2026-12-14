@@ -157,6 +157,10 @@ func (h *Handler) saveScheme(w http.ResponseWriter, r *http.Request, id int64) {
 		created, err = h.schemes.Create(r.Context(), item)
 	}
 	if err != nil {
+		if errors.Is(err, repository.ErrSchemeLimitReached) {
+			writeJSON(w, http.StatusConflict, map[string]string{"error": "This organisation already has a scheme. Only national-level users can add another scheme to it."})
+			return
+		}
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeJSON(w, http.StatusNotFound, map[string]string{"error": "scheme not found or outside your organisations"})
 			return

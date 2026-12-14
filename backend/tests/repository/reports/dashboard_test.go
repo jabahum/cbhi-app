@@ -117,7 +117,7 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 	}
 	// Exercise membership reporting against the same isolated access fixtures.
 	_, err = tx.Exec(ctx, `ALTER TABLE member ADD number text DEFAULT 'M', ADD first_name text DEFAULT 'Test', ADD last_name text DEFAULT 'Member';
- ALTER TABLE scheme ADD name text DEFAULT 'Scheme', ADD scheme_code text DEFAULT 'SCH';
+ ALTER TABLE scheme ADD name text DEFAULT 'Scheme', ADD scheme_code text DEFAULT 'SCH', ADD affiliation text DEFAULT 'UPMB', ADD level_of_care text DEFAULT 'HCIV';
  ALTER TABLE policy_member ADD principal_policy_member_id bigint;
  CREATE TEMP TABLE "group"(id bigint,group_name text,is_current boolean,organisation_unit_id bigint);
  INSERT INTO "group" VALUES (1,'First',TRUE,3),(2,'Second',TRUE,3),(3,'Deleted',FALSE,3),(4,'Unassigned',TRUE,NULL);
@@ -148,6 +148,8 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 		t.Fatal(err)
 	}
 	var members []struct {
+		Level     string `json:"facility_type"`
+		Scheme    string `json:"scheme"`
 		MemberID  int64  `json:"member_id"`
 		Status    string `json:"status"`
 		Household string `json:"household_id"`
@@ -159,6 +161,13 @@ func TestDashboardScopeAndDeduplication(t *testing.T) {
 		t.Fatalf("expected two enrollments and two registrations, got %s", membership)
 	}
 	for _, member := range members {
+		expectedLevel := ""
+		if member.Scheme != "" {
+			expectedLevel = "HCIV"
+		}
+		if member.Level != expectedLevel {
+			t.Fatalf("expected level %q, got %q", expectedLevel, member.Level)
+		}
 		if member.MemberID == 2 || member.MemberID == 4 {
 			t.Fatalf("out of scope member: %s", membership)
 		}

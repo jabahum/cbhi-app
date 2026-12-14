@@ -272,6 +272,11 @@ func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
 }
 
+// NewWithMemberRegistrarAndPolicies is for tests of registration with a package.
+func NewWithMemberRegistrarAndPolicies(members MemberRegistrar, policies PolicyManager) *Handler {
+	return &Handler{members: members, policies: policies}
+}
+
 // NewWithPolicyMemberEnrollment is for enrolment tests.
 func NewWithPolicyMemberEnrollment(policies PolicyManager, policyMembers PolicyMemberManager) *Handler {
 	return &Handler{policies: policies, policyMembers: policyMembers}

@@ -1,4 +1,4 @@
-import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
+import { REPORT_CATEGORY } from "./reportCategory";
 import type { CoPaymentRow } from "../../api/reports/coPayments";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
@@ -15,7 +15,7 @@ export const coPaymentColumns = [
 export function prepareCoPaymentRows(rows: CoPaymentRow[], units: OrganisationUnit[], scope: string) {
   const match = hierarchyMatcher(units);
   const geography = (id: number, level: number) => units.find(u => u.hierarchy_level === level && match(id, u.id))?.org_unit_name ?? "";
-  return rows.filter(row => !scope || match(row.unit_id, Number(scope))).map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU,
+  return rows.filter(row => !scope || match(row.unit_id, Number(scope))).map(row => ({ ...row, category: REPORT_CATEGORY,
     sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
     district: geography(row.unit_id, 3), region: geography(row.unit_id, 2),
   }));

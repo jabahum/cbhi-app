@@ -8,7 +8,7 @@ import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
 import { useToast } from "../layout/AppLayout";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
-import "./AdministrativeCosts.css";
+import "../../styles/AdministrativeCosts.css";
 import { costCategories, downloadFinancialLedgerCSV, formatMonth, ledgerLines } from "./financialRecordsCSV";
 
 const addCostsTitle = "Additional Revenue and Administrative Costs";
@@ -82,7 +82,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
-    {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
+    {open && <RegistrationModal open size="lg" className="financial-cost-modal" aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}
     <section className="financial-ledger-filters" aria-label="Filter and manage financial records">
@@ -169,7 +169,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
       </FormSection>
       <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Wallet size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
-          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
+          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} disabled={saving} />)}
         </div>
         {costKeys.map((key, count) => {
           const type = costTypes[key] ?? initialCosts[key]?.type ?? "";

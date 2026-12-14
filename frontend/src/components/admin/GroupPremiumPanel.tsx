@@ -9,7 +9,7 @@ import type { GroupEnrollmentInput } from "../../types/api";
 import { formatNumber } from "../../utils/numberFormat";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { FormActions, FormSection, useGuardedClose, useResetRegistrationChanges } from "../layout/Registration";
-import "./GroupPremiumPanel.css";
+import "../../styles/GroupPremiumPanel.css";
 
 export function GroupPremiumPanel({ enrollment, groupName, onPaymentRecorded, onClose }: {
   enrollment: GroupEnrollmentInput & { id: number };

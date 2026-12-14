@@ -5,10 +5,46 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 )
 
 type SchemeRepository struct{ db DBTX }
+
+// ErrSchemeLimitReached: below national level an organisation unit holds one scheme.
+var ErrSchemeLimitReached = errors.New("this organisation already has a scheme; only national-level users can add another scheme to it")
+
+// nationalUser is true when the user has an active assignment at national level (hierarchy level 1).
+const nationalUser = `EXISTS (SELECT 1 FROM user_organization membership
+ JOIN organisation_unit_hierrachy unit ON unit.id = membership.organisation_unit_id
+ WHERE membership.user_id = $1 AND membership.status = 'ACTIVE'
+ AND membership.effective_from <= CURRENT_DATE
+ AND (membership.effective_to IS NULL OR membership.effective_to >= CURRENT_DATE)
+ AND unit.is_current = TRUE AND unit.hierarchy_level = 1)`
+
+// ensureSchemeAllowed locks the organisation unit, so concurrent registrations
+// are checked one at a time, and rejects a second scheme for a unit unless the
+// user works at national level.
+func ensureSchemeAllowed(ctx context.Context, tx DBTX, userID *int64, unitID, excludeSchemeID int64) error {
+	var user int64
+	if userID != nil {
+		user = *userID
+	}
+	var national, taken bool
+	err := tx.QueryRow(ctx, `SELECT `+nationalUser+`,
+		EXISTS (SELECT 1 FROM scheme WHERE organisation_unit_id = $2 AND is_current = TRUE AND id <> $3)
+		FROM organisation_unit_hierrachy WHERE id = $2 FOR UPDATE`, user, unitID, excludeSchemeID).Scan(&national, &taken)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil // An unknown unit is rejected by the insert itself.
+	}
+	if err != nil {
+		return fmt.Errorf("check organisation scheme limit: %w", err)
+	}
+	if taken && !national {
+		return ErrSchemeLimitReached
+	}
+	return nil
+}
 
 func NewSchemeRepository(db DBTX) *SchemeRepository { return &SchemeRepository{db: db} }
 
@@ -66,18 +102,18 @@ func (r *SchemeRepository) ListPage(ctx context.Context, userID int64, query mod
 // Create registers a scheme. Packages given with it are created in the same
 // transaction: if any of them fails, the scheme is not registered either.
 func (r *SchemeRepository) Create(ctx context.Context, item *model.Scheme) (*model.Scheme, error) {
-	if len(item.Packages) == 0 {
-		return createSchemeIn(ctx, r.db, item)
-	}
 	beginner, ok := r.db.(transactionBeginner)
 	if !ok {
-		return nil, errors.New("scheme creation with packages requires transaction support")
+		return nil, errors.New("scheme creation requires transaction support")
 	}
 	tx, err := beginner.Begin(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("begin scheme transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	if err := ensureSchemeAllowed(ctx, tx, item.CreatedBy, item.OrganisationID, 0); err != nil {
+		return nil, err
+	}
 	created, err := createSchemeIn(ctx, tx, item)
 	if err != nil {
 		return nil, err
@@ -142,8 +178,47 @@ func scanScheme(row rowScanner) (*model.Scheme, error) {
 	return &item, err
 }
 
+// ListOrganisationUnits lists the units a scheme can be registered under. Below
+// national level, a unit that already has a scheme cannot take another one.
 func (r *SchemeRepository) ListOrganisationUnits(ctx context.Context, userID int64) ([]OrganisationUnit, error) {
-	return NewOrganisationRepository(r.db).listUnits(ctx, userID, false)
+	units, err := NewOrganisationRepository(r.db).listUnits(ctx, userID, false)
+	if err != nil || len(units) == 0 {
+		return units, err
+	}
+	var national bool
+	if err := r.db.QueryRow(ctx, `SELECT `+nationalUser, userID).Scan(&national); err != nil {
+		return nil, fmt.Errorf("check national assignment: %w", err)
+	}
+	if national {
+		return units, nil
+	}
+	ids := make([]int64, len(units))
+	for i, unit := range units {
+		ids[i] = unit.ID
+	}
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT organisation_unit_id FROM scheme
+		WHERE is_current = TRUE AND organisation_unit_id = ANY($1)`, ids)
+	if err != nil {
+		return nil, fmt.Errorf("list organisations with schemes: %w", err)
+	}
+	defer rows.Close()
+	taken := make(map[int64]bool)
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("scan organisation with scheme: %w", err)
+		}
+		taken[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate organisations with schemes: %w", err)
+	}
+	for i := range units {
+		if taken[units[i].ID] {
+			units[i].Selectable = false
+		}
+	}
+	return units, nil
 }
 
 func (r *SchemeRepository) CanAccessOrganisation(ctx context.Context, userID, unitID int64) (bool, error) {
@@ -154,7 +229,26 @@ func (r *SchemeRepository) CanAccessOrganisation(ctx context.Context, userID, un
 
 // Update checks the existing scheme scope in the same statement as the write.
 func (r *SchemeRepository) Update(ctx context.Context, userID int64, item *model.Scheme) (*model.Scheme, error) {
-	updated, err := scanScheme(r.db.QueryRow(ctx, schemeOrganisationUnits+`, changed AS (
+	beginner, ok := r.db.(transactionBeginner)
+	if !ok {
+		return nil, errors.New("scheme update requires transaction support")
+	}
+	tx, err := beginner.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("begin scheme update: %w", err)
+	}
+	defer tx.Rollback(ctx)
+	// Moving a scheme to another unit follows the same one-scheme rule as registering one.
+	var currentUnit int64
+	if err := tx.QueryRow(ctx, `SELECT organisation_unit_id FROM scheme WHERE id = $1 AND is_current = TRUE`, item.ID).Scan(&currentUnit); err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return nil, fmt.Errorf("load scheme organisation: %w", err)
+	}
+	if currentUnit != item.OrganisationID {
+		if err := ensureSchemeAllowed(ctx, tx, &userID, item.OrganisationID, item.ID); err != nil {
+			return nil, err
+		}
+	}
+	updated, err := scanScheme(tx.QueryRow(ctx, schemeOrganisationUnits+`, changed AS (
  UPDATE scheme SET scheme_code=$3, name=$4, scheme_type=$5, description=$6,
  registration_number=$7, start_date=$8, end_date=$9, status=$10, is_active=$11,
  organisation_unit_id=$12
@@ -167,6 +261,9 @@ func (r *SchemeRepository) Update(ctx context.Context, userID int64, item *model
 		item.RegistrationNumber, item.StartDate, item.EndDate, item.Status, item.IsActive, item.OrganisationID))
 	if err != nil {
 		return nil, fmt.Errorf("update scheme: %w", err)
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit scheme update: %w", err)
 	}
 	return updated, nil
 }
