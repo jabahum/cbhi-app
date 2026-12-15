@@ -4,12 +4,15 @@ import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts }
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
-import './reports/dashboard.test';
-import './reports/premiumPayments.test';
+import './dashboard.test';
+import './coPayments.test';
+import './premiumPayments.test';
 import './permissions.test';
 import './validation.test';
+import './dependants.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { logout } from "../src/api/auth";
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/reports/DashboardPage';
@@ -252,7 +255,7 @@ test('package form lists the selected services with a way to remove each', () =>
  assert.ok(!empty.includes('Clear all'));
 });
 
-import { mergeServiceCatalog } from '../src/components/admin/PolicyCreatePanel';
+import { mergeServiceCatalog, solePackageScheme } from '../src/components/admin/PolicyCreatePanel';
 test('editing a package offers every scheme service with the package services ticked', () => {
  const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
  const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
@@ -292,6 +295,25 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.doesNotMatch(card, /Number of dependants/);
  assert.match(card, /New package/);
  assert.match(card, /Add to scheme/);
+});
+
+test("logging out clears the stored session and ends it on the server", async () => {
+  const sent: { path: string; auth: string | null }[] = [];
+  const store = new Map([["cbhi_access_token", "tok"], ["cbhi_user", "{}"]]);
+  const storage = { getItem: (name: string) => store.get(name) ?? null, removeItem: (name: string) => { store.delete(name); } };
+  const saved = { fetch: globalThis.fetch, localStorage: (globalThis as Record<string, unknown>).localStorage, sessionStorage: (globalThis as Record<string, unknown>).sessionStorage };
+  Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    sent.push({ path, auth: new Headers(init?.headers).get("Authorization") });
+    throw new Error("offline");
+  }) as typeof fetch;
+  try {
+    await logout();
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+  assert.deepEqual(sent, [{ path: "/api/v1/auth/logout", auth: "Bearer tok" }]);
+  assert.equal(store.size, 0, "a network failure must not keep the user signed in locally");
 });
 
 import { changedFields } from '../src/components/admin/AuditLogs';
@@ -365,4 +387,53 @@ test('Roles & Privileges opens its own page, and only privileges your roles gran
  assert.deepEqual([...heldPrivileges(roles, grants, [' scheme_administrator '])].sort(), ['MEMBER_VIEW','POLICY_VIEW']);
  assert.deepEqual([...heldPrivileges(roles, grants, [])], []);
  assert.equal(privilegeGroup('MEMBER_SEARCH'), 'Member');
+});
+
+import { login } from '../src/api/auth';
+import { ApiError, SIGNED_OUT_REASON } from '../src/api/client';
+import { LoginPage } from '../src/pages/LoginPage';
+
+test('sign-in asks the API to replace the other session only when confirmed, and surfaces it', async () => {
+  const storage = () => { const items = new Map<string, string>(); return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }; };
+  const realFetch = globalThis.fetch;
+  Object.assign(globalThis, { localStorage: storage(), sessionStorage: storage() });
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ error: 'This account is already signed in on another device.', code: 'SESSION_ACTIVE', session: { device: 'Chrome on Windows', signed_in_at: '2026-12-10T09:12:00Z', last_active_at: '2026-12-10T10:41:00Z' } }), { status: 409 });
+  }) as typeof fetch;
+  try {
+    const failure = await login('kisenyi', 'secret').catch((cause) => cause);
+    assert.ok(failure instanceof ApiError && failure.status === 409);
+    assert.equal(failure.body?.code, 'SESSION_ACTIVE');
+    assert.equal((failure.body?.session as { device: string }).device, 'Chrome on Windows');
+    await login('kisenyi', 'secret', true).catch(() => undefined);
+    assert.deepEqual(bodies, [{ identifier: 'kisenyi', password: 'secret' }, { identifier: 'kisenyi', password: 'secret', replace_session: true }]);
+
+    sessionStorage.setItem(SIGNED_OUT_REASON, 'You were signed out because your account was used to sign in on another device.');
+    const html = renderToStaticMarkup(<LoginPage onLogin={() => undefined} />);
+    assert.match(html, /Signed out/);
+    assert.match(html, /used to sign in on another device/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("package creation defaults only to a single accessible active scheme", () => {
+  const active = { id: 1, is_active: true };
+  const inactive = { id: 2, is_active: false };
+  assert.equal(solePackageScheme([active], 1), active);
+  assert.equal(solePackageScheme([inactive, active], 2), active);
+  assert.equal(solePackageScheme([inactive], 1), null);
+  assert.equal(solePackageScheme([active, { ...active, id: 3 }], 2), null);
+  assert.equal(solePackageScheme([active], 2), null);
+});
+
+import { GroupMemberAssignPanel } from "../src/components/admin/GroupMemberAssignPanel";
+test("group assignment keeps the selected group and offers member search", () => {
+ const group = { id: 7, group_name: "Community Circle", group_number: "G7", facility_group_number: "F7", group_type_id: 1, status: "ACTIVE", is_current: true };
+ const html = renderToStaticMarkup(<GroupMemberAssignPanel group={group} createdBy="admin" onClose={() => {}} onAssigned={() => {}} />);
+ assert.match(html, /Community Circle \(F7\)/);
+ assert.match(html, /id="assignment-member"/);
+ assert.doesNotMatch(html, /id="assignment-group"/);
 });

@@ -6,7 +6,7 @@ import { InlineNotification } from "@carbon/react";
 import { UserMultiple, UserFollow, Renew, Umbrella, Hospital, ChartLine, Download, Information } from "@carbon/icons-react";
 import { getDashboard, type DashboardReport } from "../../api/reports/dashboard";
 import { hierarchyMatcher, percent, summarize, summarizeDemographics } from "./dashboardData";
-import "./DashboardPage.css";
+import "../../styles/DashboardPage.css";
 import { PremiumPaymentsReport } from "./PremiumPaymentsReport";
 import { MembershipReport, type MembershipReportHandle, type MembershipReportStatus } from "./MembershipReport";
 const empty: DashboardReport = { units: [], metrics: [], implementing_facilities: [], facility_groups: [] };

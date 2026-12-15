@@ -55,8 +55,8 @@ func (h *Handler) DeleteResource(resource string) http.HandlerFunc {
 	}
 }
 
-// RequireCurrentUser rejects deleted or inactive accounts and replaces the token's roles
-// with the current ones, so role checks after it honour revocation.
+// RequireCurrentUser rejects deleted or inactive accounts and ended sessions, and
+// replaces the token's roles with the current ones, so role checks after it honour revocation.
 func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		principal, ok := middleware.PrincipalFromContext(r.Context())
@@ -68,14 +68,14 @@ func (h *Handler) RequireCurrentUser(next http.Handler) http.Handler {
 			writeJSON(w, 503, map[string]string{"error": "account store is unavailable"})
 			return
 		}
-		active, err := h.accounts.IsActiveAccount(r.Context(), principal.UserID)
+		ended, err := h.accounts.SessionStatus(r.Context(), principal.UserID, principal.SessionID)
 		if err != nil {
 			slog.Error("check current user", "error", err)
 			writeJSON(w, 500, map[string]string{"error": "could not verify account"})
 			return
 		}
-		if !active {
-			writeJSON(w, 401, map[string]string{"error": "account is no longer active"})
+		if ended != "" {
+			writeSessionEnded(w, ended)
 			return
 		}
 		roles, err := h.accounts.ListActiveRoleCodes(r.Context(), principal.UserID)

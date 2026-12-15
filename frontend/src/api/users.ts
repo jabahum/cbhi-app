@@ -52,6 +52,10 @@ export function updateUser(uuid: string, payload: UpdateUserPayload) {
   return getJSON<APIUser>(`/api/v1/users/${uuid}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
 }
 
+export function endUserSessions(uuid: string) {
+  return getJSON<{ sessions_ended: number }>(`/api/v1/users/${uuid}/sessions`, { method: "DELETE" });
+}
+
 export function assignUserRole(uuid: string, roleName: string, assignedBy: string) {
   return getJSON<{ role_name: string }>(`/api/v1/users/${uuid}/role`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ role_name: roleName, assigned_by: assignedBy }) });
 }

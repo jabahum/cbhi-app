@@ -120,6 +120,8 @@ button { cursor: pointer; }
 .user-registration-panel { padding: 0; }
 .user-registration-panel #user-account,
 .user-registration-panel #edit-user-account { position: relative; z-index: 20; overflow: visible; }
+/* The facility picker on the scheme form floats over the sections below it instead of being clipped. */
+.member-registration-modal .entity-registration-form #scheme-facility { position: relative; z-index: 20; overflow: visible; }
 .user-role-dropdown { position: relative; z-index: 100; }
 .user-role-dropdown .cds--list-box { min-height: 32px; }
 .user-role-dropdown .cds--list-box__menu { z-index: 1000; max-height: 260px; background: #fff; box-shadow: 0 8px 20px rgb(0 0 0 / 18%); }
@@ -799,6 +801,7 @@ input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], 
   .admin-nav-backdrop { inset: 56px 0 0 0; }
 }
 
+.user-sessions { display: grid; gap: 0.5rem; justify-items: start; margin-top: 1rem; }
 /* Required fields: a red star after the label. Carbon fields get it from their
    native required attribute; custom controls render a .required-mark. */
 .required-mark { margin-left: 3px; color: #da1e28; font-weight: 600; }

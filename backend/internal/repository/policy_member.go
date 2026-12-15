@@ -294,3 +294,36 @@ func reserveDependantPlace(ctx context.Context, tx pgx.Tx, principalID, excludeI
 func isActiveStatus(status string) bool {
 	return strings.EqualFold(strings.TrimSpace(status), "active")
 }
+
+// SetDependantsCovered changes how many dependants a principal's premium covers.
+func (r *PolicyMemberRepository) SetDependantsCovered(ctx context.Context, principalID int64, covered int, updatedBy string) error {
+	if covered < 0 || covered > 2147483647 {
+		return model.ErrInvalidCoveredDependants
+	}
+	tag, err := r.db.Exec(ctx, `UPDATE policy_member SET dependants_covered = $2, updated_by = $3, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1 AND is_current = TRUE AND is_principal = TRUE`, principalID, covered, updatedBy)
+	if err != nil {
+		return fmt.Errorf("update covered dependants: %w", err)
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrInvalidPrincipalPolicyMember
+	}
+	return nil
+}
+
+// EnsureDependantsFitCover fails when a principal has more active dependants
+// than its premium covers, for example after the covered number is lowered.
+func (r *PolicyMemberRepository) EnsureDependantsFitCover(ctx context.Context, principalID int64) error {
+	var covered, enrolled int
+	if err := r.db.QueryRow(ctx, `SELECT dependants_covered, (SELECT count(*) FROM policy_member
+		WHERE `+countedDependant+` AND principal_policy_member_id = $1)
+		FROM policy_member WHERE id = $1 AND is_current = TRUE AND is_principal = TRUE`, principalID).Scan(&covered, &enrolled); errors.Is(err, pgx.ErrNoRows) {
+		return ErrInvalidPrincipalPolicyMember
+	} else if err != nil {
+		return fmt.Errorf("check covered dependants: %w", err)
+	}
+	if enrolled > covered {
+		return fmt.Errorf("%w (%d enrolled, %d covered); remove dependants or cover more", ErrDependantLimitReached, enrolled, covered)
+	}
+	return nil
+}

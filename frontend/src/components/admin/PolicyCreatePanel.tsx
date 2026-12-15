@@ -5,7 +5,7 @@ import { FormActions, FormSection, RegistrationHeader } from "../layout/Registra
 import { FormEvent, useEffect, useState } from "react";
 import { Button, MultiSelect, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Close, Gift, Information, Plan as Security } from "@carbon/icons-react";
-import "./PolicyCreatePanel.css";
+import "../../styles/PolicyCreatePanel.css";
 import { listSchemePage, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
 
 /** The services picked for the package, each with a button to take it out again. */
@@ -18,7 +18,7 @@ export function SelectedServicesList({ services, onRemove, onClear, disabled = f
     </header>
     {sorted.length ? <ul tabIndex={0} aria-label="Selected services">
       {sorted.map((service) => <li key={service.id}>
-        <div><strong>{service.service_name}</strong><small>{service.service_code}</small></div>
+        <div><strong>{service.service_name}</strong></div>
         <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
       </li>)}
     </ul> : <p>No services selected yet. Choose services from the list above.</p>}
@@ -41,13 +41,30 @@ function currentLocalDate() {
   return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 }
 
+export function solePackageScheme<T extends { is_active: boolean }>(items: T[], total: number): T | null {
+  if (items.length !== total) return null;
+  const active = items.filter(item => item.is_active);
+  return active.length === 1 ? active[0] : null;
+}
+
 export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, scheme }: { scheme?: Pick<SchemeRecord, "id" | "name">; initial?: PackageDetails; createdBy: string; onClose: () => void; onCreated: () => void }) {
   const guardClose = useGuardedClose();
   // The edited package's own scheme stays selected even when it is not one of the user's own schemes.
   const [selectedScheme, setSelectedScheme] = useState<Pick<SchemeRecord, "id" | "name"> | null>(scheme ?? (initial ? { id: initial.scheme_id, name: initial.scheme_name } : null)); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [catalog, setCatalog] = useState<ServiceOption[]>([]);
   const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
-  const [schemeID, setSchemeID] = useState(scheme ? String(scheme.id) : initial ? String(initial.scheme_id) : "");
+  const schemeID = selectedScheme?.id.toString() ?? "";
+  useEffect(() => {
+    if (scheme || initial) return;
+    let cancelled = false;
+    listSchemePage({ page_size: 20 }).then(({ items, total }) => {
+      const only = solePackageScheme(items, total);
+      if (!cancelled && only) setSelectedScheme(current => current ?? only);
+    }).catch(() => {
+      // The visible picker handles search errors and remains available for manual selection.
+    });
+    return () => { cancelled = true; };
+  }, [scheme, initial]);
   const [loadingServices, setLoadingServices] = useState(false);
   const [servicesError, setServicesError] = useState("");
   const [serviceRetry, setServiceRetry] = useState(0);
@@ -75,10 +92,10 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
     <div className="member-form-sections">
       <FormSection id="package-information" title="Package information" icon={<Gift size={19} />}>
         <div className="member-section-grid package-heading-grid">
-          <SearchPicker<Pick<SchemeRecord, "id" | "name">> id="policy-scheme" label="Scheme" placeholder="Search your schemes by name or code" search={async (text) => (await listSchemePage({ q: text, page_size: 20 })).items.filter((item) => item.is_active)} itemToString={(item) => item.name} selected={selectedScheme} onSelect={(item) => { setSelectedScheme(item); setSchemeID(item ? String(item.id) : ""); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || saving} />
+          <SearchPicker<Pick<SchemeRecord, "id" | "name">> id="policy-scheme" label="Scheme" placeholder="Search your schemes by name or code" search={async (text) => (await listSchemePage({ q: text, page_size: 20 })).items.filter((item) => item.is_active)} itemToString={(item) => item.name} selected={selectedScheme} onSelect={(item) => { setSelectedScheme(item); setCatalog([]); setSelectedServices([]); }} disabled={!!scheme || saving} />
           <TextInput size="sm" id="policy-name" name="name" labelText="Package name" defaultValue={initial?.name} required />
           <TextInput size="sm" id="policy-code" name="policy_code" labelText="Package code" defaultValue={initial?.policy_code} required />
-          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item ? `${item.service_name} (${item.service_code})` : ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
+          <MultiSelect<ServiceOption> id="package-included-services" titleText={<>Services<span className="required-mark" aria-hidden="true">*</span></>} label={loadingServices ? "Loading provider services…" : "Select services"} items={catalog} itemToString={(item) => item?.service_name ?? ""} selectedItems={selectedServices} onChange={({ selectedItems }) => setSelectedServices(selectedItems ?? [])} disabled={loadingServices || saving || !schemeID || !!servicesError || catalog.length === 0} size="sm" />
           <TextInput size="sm" id="policy-effective-date" name="effective_date" type="date" labelText="Start date" defaultValue={initial?.effective_date?.slice(0,10) ?? currentLocalDate()} required />
           <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
           <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />

@@ -28,6 +28,7 @@ type Config struct {
 	DatabaseURL    string
 	JWTSecret      string
 	AccessTokenTTL time.Duration
+	SessionMaxAge  time.Duration
 	Nationalities  []string
 	RateLimits     RateLimits
 }
@@ -65,6 +66,11 @@ func Load() (Config, error) {
 		return Config{}, errors.New("ACCESS_TOKEN_TTL must be a positive duration")
 	}
 	cfg.AccessTokenTTL = ttl
+	maxAge, err := time.ParseDuration(envOrDefault("SESSION_MAX_AGE", "12h"))
+	if err != nil || maxAge < ttl {
+		return Config{}, errors.New("SESSION_MAX_AGE must be a duration no shorter than ACCESS_TOKEN_TTL")
+	}
+	cfg.SessionMaxAge = maxAge
 	nationalities, err := ParseNationalities(envOrDefault("NATIONALITIES", DefaultNationalities))
 	if err != nil {
 		return Config{}, err

@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { belongsTo, percent, summarize, summarizeDemographics } from '../../src/components/reports/dashboardData';
-import type { OrganisationUnit } from '../../src/api/users';
-import type { DashboardMetric } from '../../src/api/reports/dashboard';
+import { belongsTo, percent, summarize, summarizeDemographics } from '../src/components/reports/dashboardData';
+import type { OrganisationUnit } from '../src/api/users';
+import type { DashboardMetric } from '../src/api/reports/dashboard';
 const units: OrganisationUnit[] = [
  {id:1,org_unit_name:'Uganda',hierarchy_level:1,parent_id:null},
  {id:2,org_unit_name:'Region A',hierarchy_level:2,parent_id:1},

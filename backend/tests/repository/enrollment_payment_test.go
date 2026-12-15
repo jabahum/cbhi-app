@@ -29,7 +29,8 @@ func TestEnrollmentPaymentTransaction(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE);
+	_, err = tx.Exec(ctx, `CREATE TEMP TABLE member(id bigint PRIMARY KEY,number text,updated_by text,updated_at timestamp,is_current boolean DEFAULT TRUE,nationality text DEFAULT 'Ugandan');
+ CREATE TEMP TABLE scheme_household_counter(scheme_id bigint PRIMARY KEY, household_number integer NOT NULL);
  CREATE TEMP TABLE scheme(id bigint PRIMARY KEY,scheme_code text,is_current boolean DEFAULT TRUE);
  CREATE TEMP TABLE policy(id bigint PRIMARY KEY,scheme_id bigint,is_current boolean DEFAULT TRUE,effective_date date,expiry_date date);
  CREATE TEMP TABLE relationship_type(id bigint,code text,description text);

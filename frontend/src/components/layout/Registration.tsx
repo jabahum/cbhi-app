@@ -21,8 +21,9 @@ const RegistrationChanges = createContext<{
 export function useGuardedClose() { return useContext(RegistrationChanges).guard; }
 export function useResetRegistrationChanges() { return useContext(RegistrationChanges).reset; }
 
-/** A form in a modal. Closing it (×, Esc, Cancel) after typing asks before discarding what was entered. */
-export function RegistrationModal({ children, className = "", size = "md", layout = "member", open, onClose, ...props }: ModalProps) {
+/** A form in a modal. Closing it (×, Esc, Cancel) after typing asks before discarding what was entered.
+ * Clicks outside the modal never close it, so a stray click cannot throw away the form. */
+export function RegistrationModal({ children, className = "", size = "md", layout = "member", open, onClose, preventCloseOnClickOutside = true, ...props }: ModalProps) {
  const { markDirty, reset, guard, isDirty } = useUnsavedChanges();
  useEffect(() => { if (open) reset(); }, [open, reset]);
  // Each opening starts with a fresh form, so closing really discards what was typed.
@@ -30,7 +31,7 @@ export function RegistrationModal({ children, className = "", size = "md", layou
  const wasOpen = useRef(false);
  if (open && !wasOpen.current) opening.current += 1;
  wasOpen.current = Boolean(open);
- return <ComposedModal {...props} open={open} size={size} className={`${modalLayouts[layout]} ${className}`}
+ return <ComposedModal {...props} open={open} preventCloseOnClickOutside={preventCloseOnClickOutside} size={size} className={`${modalLayouts[layout]} ${className}`}
   onClose={(event) => { if (!isDirty()) return onClose?.(event); void guard(() => onClose?.(event))(); return false; }}>
   <ModalBody><RegistrationChanges.Provider value={{ guard, reset }}><div key={opening.current} className="registration-modal-content" onInput={markDirty} onChange={markDirty}>{children}</div></RegistrationChanges.Provider></ModalBody>
  </ComposedModal>;

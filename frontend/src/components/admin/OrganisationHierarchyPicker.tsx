@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Search } from "@carbon/icons-react";
 import type { OrganisationUnit } from "../../api/users";
-import "./OrganisationHierarchyPicker.css";
+import "../../styles/OrganisationHierarchyPicker.css";
 
 type Props = {
   label?: string;

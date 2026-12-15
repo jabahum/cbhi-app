@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import type { PremiumPaymentRow } from "../../src/api/reports/premiumPayments";
-import { aggregatePremiumRows, paymentStatusTone, preparePremiumRows, premiumValue, sortPremiumRowsByStatus } from "../../src/components/reports/premiumPaymentsData";
+import type { PremiumPaymentRow } from "../src/api/reports/premiumPayments";
+import { aggregatePremiumRows, paymentStatusTone, preparePremiumRows, premiumValue, sortPremiumRowsByStatus } from "../src/components/reports/premiumPaymentsData";
 const units = [{id:1,org_unit_name:"Region",hierarchy_level:2,parent_id:null},{id:2,org_unit_name:"District",hierarchy_level:3,parent_id:1},{id:3,org_unit_name:"Facility",hierarchy_level:6,parent_id:2}];
 const base: PremiumPaymentRow = {invoice_id:1,payment_id:1,member_id:1,member_number:"M1",age:26,sex:"male",household_id:"SCH-000001",household_size:2,household_payment:100,premium_paid:50,balance:null,payment_status:"Paid",scheme:"Scheme",unit_id:3,group_name:"Group",facility_name:"Facility",facility_type:"III",facility_category:"PNFP",bureau:"UCMB",date:"2026-02-02",cover_start:"2026-01-01",cover_end:"2026-03-31",cover_period:"QUARTERLY",payment_method:"CASH"};
 test("premium groups sum allocated amounts without multiplying household receipts", () => {
@@ -37,4 +37,8 @@ test("premium rows sort by the status order, not alphabetically", () => {
  assert.deepEqual(sortPremiumRowsByStatus(rows,1,"ASC").map(row => row[1]), ["Overdue","Unpaid","Partial","Paid","Waived/free"]);
  assert.deepEqual(sortPremiumRowsByStatus(rows,1,"DESC").map(row => row[1]), ["Waived/free","Paid","Partial","Unpaid","Overdue"]);
  assert.equal(sortPremiumRowsByStatus(rows,-1,"ASC"), rows, "no status column leaves order unchanged");
+});
+test("premium rows preserve scheme affiliations and missing values", () => {
+ const rows = preparePremiumRows(["UPMB", "UMMB", ""].map(bureau => ({...base, bureau})), units, "", "payments");
+ assert.deepEqual(rows.map(row => row.bureau), ["UPMB", "UMMB", ""]);
 });
