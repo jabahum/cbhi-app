@@ -99,10 +99,26 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 	rows, err := r.db.Query(ctx, `SELECT DISTINCT policy_service.id, service.id,
 		service.service_code, service.service_type, service.service_name,
 		service.description, policy_service.coverage_percentage,
-		policy_service.copayment_amount, policy_service.quantity_limit,
+		policy_service.quantity_limit,
 		policy_service.amount_limit, policy_service.requires_authorization,
-		policy_service.waiting_period_days
+		policy_service.waiting_period_days, price.service_cost
 		FROM policy_service
+		JOIN policy ON policy.id = policy_service.policy_id
+		JOIN scheme ON scheme.id = policy.scheme_id
+		LEFT JOIN LATERAL (
+			SELECT provider.id FROM provider
+			WHERE provider.organisation_unit_id = scheme.organisation_unit_id
+				AND provider.is_current AND LOWER(provider.status) = 'active'
+			ORDER BY CASE WHEN LOWER(provider.accreditation_status) = 'accredited' THEN 0 ELSE 1 END,
+				provider.id LIMIT 1
+		) facility ON TRUE
+		LEFT JOIN LATERAL (
+			SELECT tariff.service_cost FROM provider_service tariff
+			WHERE tariff.provider_id = facility.id AND tariff.service_id = policy_service.service_id
+				AND tariff.is_current AND LOWER(tariff.status) = 'active'
+				AND tariff.effective_from <= $3 AND (tariff.effective_to IS NULL OR tariff.effective_to >= $3)
+			ORDER BY tariff.effective_from DESC, tariff.id DESC LIMIT 1
+		) price ON TRUE
 		JOIN service ON service.id = policy_service.service_id
 		JOIN policy_member ON policy_member.policy_id = policy_service.policy_id
 			AND policy_member.member_id = $1
@@ -124,9 +140,13 @@ func (r *EligibilityRepository) servicesForPolicy(ctx context.Context, memberID,
 		var item model.EligiblePolicyService
 		if err := rows.Scan(&item.PolicyServiceID, &item.ServiceID, &item.ServiceCode,
 			&item.ServiceType, &item.ServiceName, &item.Description,
-			&item.CoveragePercentage, &item.CopaymentAmount, &item.QuantityLimit,
-			&item.AmountLimit, &item.RequiresAuthorization, &item.WaitingPeriodDays); err != nil {
+			&item.CoveragePercentage, &item.QuantityLimit,
+			&item.AmountLimit, &item.RequiresAuthorization, &item.WaitingPeriodDays, &item.ServiceCost); err != nil {
 			return nil, fmt.Errorf("scan entitled service: %w", err)
+		}
+		if item.ServiceCost != nil {
+			_, topUp := serviceCostSplit(roundMoney(*item.ServiceCost), item.CoveragePercentage)
+			item.TopUpAmount = &topUp
 		}
 		items = append(items, item)
 	}

@@ -98,14 +98,14 @@ func (r *PolicyRepository) loadPolicy(ctx context.Context, id int64, row pgx.Row
 	if err != nil {
 		return nil, fmt.Errorf("find policy: %w", err)
 	}
-	rows, err := r.db.Query(ctx, `SELECT ps.service_id,s.service_name,s.service_code,ps.coverage_percentage,ps.copayment_amount,ps.quantity_limit,ps.amount_limit,ps.requires_authorization,ps.waiting_period_days,ps.status,ps.unit_price FROM policy_service ps JOIN service s ON s.id=ps.service_id WHERE ps.is_current=TRUE AND s.is_current=TRUE AND ps.policy_id=$1 AND LOWER(ps.status)='active' ORDER BY ps.id`, id)
+	rows, err := r.db.Query(ctx, `SELECT ps.service_id,s.service_name,s.service_code,ps.coverage_percentage,ps.quantity_limit,ps.amount_limit,ps.requires_authorization,ps.waiting_period_days,ps.status,ps.unit_price FROM policy_service ps JOIN service s ON s.id=ps.service_id WHERE ps.is_current=TRUE AND s.is_current=TRUE AND ps.policy_id=$1 AND LOWER(ps.status)='active' ORDER BY ps.id`, id)
 	if err != nil {
 		return nil, err
 	}
 	item.Services = []model.PolicyService{}
 	for rows.Next() {
 		var v model.PolicyService
-		if err = rows.Scan(&v.ServiceID, &v.ServiceName, &v.ServiceCode, &v.CoveragePercentage, &v.CopaymentAmount, &v.QuantityLimit, &v.AmountLimit, &v.RequiresAuthorization, &v.WaitingPeriodDays, &v.Status, &v.UnitPrice); err != nil {
+		if err = rows.Scan(&v.ServiceID, &v.ServiceName, &v.ServiceCode, &v.CoveragePercentage, &v.QuantityLimit, &v.AmountLimit, &v.RequiresAuthorization, &v.WaitingPeriodDays, &v.Status, &v.UnitPrice); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -187,7 +187,7 @@ func createPolicyIn(ctx context.Context, tx DBTX, item *model.Policy) (*model.Po
 		return nil, fmt.Errorf("create policy: %w", err)
 	}
 	for _, benefit := range item.Services {
-		_, err := tx.Exec(ctx, `INSERT INTO policy_service (policy_id, service_id, coverage_percentage, copayment_amount, quantity_limit, amount_limit, requires_authorization, waiting_period_days, status, unit_price, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)`, created.ID, benefit.ServiceID, benefit.CoveragePercentage, benefit.CopaymentAmount, benefit.QuantityLimit, benefit.AmountLimit, benefit.RequiresAuthorization, benefit.WaitingPeriodDays, benefit.Status, benefit.UnitPrice, item.CreatedBy)
+		_, err := tx.Exec(ctx, `INSERT INTO policy_service (policy_id, service_id, coverage_percentage, quantity_limit, amount_limit, requires_authorization, waiting_period_days, status, unit_price, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, created.ID, benefit.ServiceID, benefit.CoveragePercentage, benefit.QuantityLimit, benefit.AmountLimit, benefit.RequiresAuthorization, benefit.WaitingPeriodDays, benefit.Status, benefit.UnitPrice, item.CreatedBy)
 		if err != nil {
 			return nil, fmt.Errorf("create policy service: %w", err)
 		}
@@ -359,12 +359,12 @@ func (r *PolicyRepository) Update(ctx context.Context, item *model.Policy) (*mod
 		return nil, err
 	}
 	for _, s := range item.Services {
-		tag, err := tx.Exec(ctx, `UPDATE policy_service SET status='ACTIVE' WHERE is_current=TRUE AND policy_id=$1 AND service_id=$2`, item.ID, s.ServiceID)
+		tag, err := tx.Exec(ctx, `UPDATE policy_service SET status='ACTIVE', coverage_percentage=COALESCE($3,coverage_percentage) WHERE is_current=TRUE AND policy_id=$1 AND service_id=$2`, item.ID, s.ServiceID, s.CoveragePercentage)
 		if err != nil {
 			return nil, err
 		}
 		if tag.RowsAffected() == 0 {
-			if _, err = tx.Exec(ctx, `INSERT INTO policy_service(policy_id,service_id,coverage_percentage,copayment_amount,requires_authorization,waiting_period_days,status,created_by) VALUES($1,$2,100,0,FALSE,0,'ACTIVE',$3)`, item.ID, s.ServiceID, item.CreatedBy); err != nil {
+			if _, err = tx.Exec(ctx, `INSERT INTO policy_service(policy_id,service_id,coverage_percentage,requires_authorization,waiting_period_days,status,created_by) VALUES($1,$2,COALESCE($4::numeric,100),FALSE,0,'ACTIVE',$3)`, item.ID, s.ServiceID, item.CreatedBy, s.CoveragePercentage); err != nil {
 				return nil, err
 			}
 		}

@@ -25,7 +25,6 @@ type PolicyService struct {
 	UnitPrice             *float64 `json:"unit_price"`
 	ServiceID             int64    `json:"service_id"`
 	CoveragePercentage    *float64 `json:"coverage_percentage"`
-	CopaymentAmount       float64  `json:"copayment_amount"`
 	QuantityLimit         *int32   `json:"quantity_limit"`
 	AmountLimit           *float64 `json:"amount_limit"`
 	RequiresAuthorization bool     `json:"requires_authorization"`

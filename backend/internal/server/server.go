@@ -101,6 +101,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("GET /api/v1/providers", h.ListUserProviders)
 	handleSchemeAdmin("GET /api/v1/provider-services", h.ListProviderServices)
 	handleSchemeAdmin("POST /api/v1/provider-services", h.CreateProviderService)
+	handleSchemeAdmin("PUT /api/v1/provider-services/{id}", h.UpdateProviderService)
 	handleSchemeAdmin("GET /api/v1/policies", h.ListPolicies)
 	handleProtected("GET /api/v1/enrollment-packages", h.ListEnrollmentPolicies)
 	handleProtected("GET /api/v1/enrollment-packages/{id}/premium", h.GetEnrollmentPremium)
