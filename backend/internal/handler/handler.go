@@ -20,7 +20,7 @@ type UserCreator interface {
 }
 
 type UserLister interface {
-	List(context.Context) ([]model.User, error)
+	List(context.Context, int64, model.ListQuery) ([]model.User, int64, error)
 }
 
 type UserUpdater interface {
@@ -31,13 +31,12 @@ type RoleLister interface {
 	List(context.Context) ([]model.Role, error)
 	ListActiveByUser(context.Context) (map[int64][]string, error)
 	AssignPrimary(context.Context, pgtype.UUID, string, string) error
-	ReplaceActive(context.Context, pgtype.UUID, []string, string) error
 }
 
 type MemberRegistrar interface {
 	Register(context.Context, *model.MemberRegistration) (*model.Member, error)
 	List(context.Context) ([]model.Member, error)
-	Search(context.Context, service.MemberSearchFilters) ([]model.Member, error)
+	Search(context.Context, service.MemberSearchFilters) ([]model.Member, int64, error)
 	GetByID(context.Context, int64) (*model.Member, error)
 }
 
@@ -59,16 +58,16 @@ type GroupRegistrar interface {
 }
 
 type GroupLister interface {
-	List(context.Context) ([]model.Group, error)
+	List(context.Context, int64, model.ListQuery) ([]model.Group, int64, error)
 }
 
 type GroupUpdater interface {
-	Update(context.Context, *model.Group, string) (*model.Group, error)
+	Update(context.Context, int64, *model.Group, string) (*model.Group, error)
 }
 
 type OrganisationLister interface {
 	List(context.Context) ([]model.Organisation, error)
-	ListPage(context.Context, int, int) ([]model.Organisation, int64, error)
+	ListPage(context.Context, model.ListQuery, string) ([]model.Organisation, int64, error)
 	Create(context.Context, *model.Organisation) (*model.Organisation, error)
 	ListTypes(context.Context) ([]model.OrganisationType, error)
 }
@@ -78,7 +77,7 @@ type SchemeManager interface {
 	ListOrganisationUnits(context.Context, int64) ([]repository.OrganisationUnit, error)
 	CanAccessOrganisation(context.Context, int64, int64) (bool, error)
 	List(context.Context, int64) ([]model.Scheme, error)
-	ListPage(context.Context, int64, int, int) ([]model.Scheme, int64, error)
+	ListPage(context.Context, int64, model.ListQuery) ([]model.Scheme, int64, error)
 	Create(context.Context, *model.Scheme) (*model.Scheme, error)
 }
 
@@ -86,8 +85,9 @@ type PolicyManager interface {
 	Update(context.Context, *model.Policy) (*model.Policy, error)
 	ListEnrollmentPolicies(context.Context, int64) ([]model.Policy, error)
 	CanEnrollPolicy(context.Context, int64, int64) (bool, error)
-	List(context.Context) ([]model.Policy, error)
+	List(context.Context, int64, model.ListQuery, int64) ([]model.Policy, int64, error)
 	FindByID(context.Context, int64) (*model.Policy, error)
+	FindVisibleByID(context.Context, int64, int64) (*model.Policy, error)
 	Create(context.Context, *model.Policy) (*model.Policy, error)
 }
 
@@ -121,17 +121,24 @@ type GroupMemberAssigner interface {
 }
 
 type Authenticator interface {
-	Login(context.Context, string, string) (*model.LoginResult, error)
+	Login(context.Context, model.LoginRequest) (*model.LoginResult, error)
 }
 
 // AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
-	AccountState(ctx context.Context, userID int64) (active, mustChangePassword bool, err error)
+	SessionStatus(ctx context.Context, userID int64, sessionID string) (status string, mustChangePassword bool, err error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+}
+
+// SessionRevoker ends another user's sessions.
+type SessionRevoker interface {
+	RevokeUserSessions(ctx context.Context, userUUID pgtype.UUID, revokedBy int64, reason string) (int64, error)
 }
 
 type Handler struct {
 	accounts             AccountChecker
+	sessions             SessionRevoker
+	auditLog             AuditLogReader
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
 	insuranceCards       InsuranceCardReader
@@ -208,6 +215,8 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 	return &Handler{
 		accounts:             accounts,
+		sessions:             repository.NewAuthRepository(db),
+		auditLog:             repository.NewAuditLogRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
 		softDeleter:          repository.NewSoftDeleteRepository(db),
@@ -251,12 +260,21 @@ func NewWithAccountChecker(accounts AccountChecker) *Handler {
 	return &Handler{accounts: accounts}
 }
 
+func NewWithSessionRevoker(sessions SessionRevoker) *Handler {
+	return &Handler{sessions: sessions}
+}
+
 func NewWithSchemeManager(schemes SchemeManager) *Handler {
 	return &Handler{schemes: schemes}
 }
 
 func NewWithPolicyManager(policies PolicyManager) *Handler {
 	return &Handler{policies: policies}
+}
+
+// NewWithMemberRegistrarAndPolicies is for tests of registration with a package.
+func NewWithMemberRegistrarAndPolicies(members MemberRegistrar, policies PolicyManager) *Handler {
+	return &Handler{members: members, policies: policies}
 }
 
 // NewWithPolicyMemberEnrollment is for enrolment tests.

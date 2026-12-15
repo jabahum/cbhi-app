@@ -1,4 +1,5 @@
-import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
+import { DEFAULT_TABLE_PAGE_SIZE, TABLE_PAGE_SIZES } from "../layout/ListPage";
+import { REPORT_CATEGORY } from "./reportCategory";
 import { useEffect, useImperativeHandle, useMemo, useState, type Ref } from "react";
 import { DataTableSkeleton, InlineNotification, Pagination, Table, TableBody, TableCell, TableContainer, TableHead, TableHeader, TableRow } from "@carbon/react";
 import { getMembershipReport, type MembershipRow } from "../../api/reports/dashboard";
@@ -34,7 +35,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
 }) {
   const [rows, setRows] = useState<MembershipRow[]>([]), [loading, setLoading] = useState(true), [error, setError] = useState("");
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(DEFAULT_TABLE_PAGE_SIZE);
   const [updated, setUpdated] = useState<Date | null>(null);
   const match = useMemo(() => hierarchyMatcher(units), [units]);
   useEffect(() => {
@@ -47,7 +48,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
   useEffect(() => { setPage(1); }, [start, end, scope, revision]);
   useEffect(() => { onStatusChange({ loading, error, updated }); }, [loading, error, updated, onStatusChange]);
   const geography = (row: MembershipRow, level: number) => units.find(unit => unit.hierarchy_level === level && match(row.unit_id, unit.id))?.org_unit_name ?? "";
-  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.enrollment_date && row.enrollment_date >= start && row.enrollment_date <= end).map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU }));
+  const filtered = rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && !!row.enrollment_date && row.enrollment_date >= start && row.enrollment_date <= end).map(row => ({ ...row, category: REPORT_CATEGORY }));
   const exportCSV = () => {
     const escape = (value: unknown) => `"${String(value ?? "").replace(/^[=+@\-]/, "'$&").replaceAll('"', '""')}"`;
     const records = [ [...columns.map(([, label]) => label), "Region", "District"], ...filtered.map(row => [...columns.map(([key]) => key === "sex" ? displaySex(row.sex) : key === "enrollment_date" ? displayEnrollmentDate(row.enrollment_date) : row[key]), geography(row, 2), geography(row, 3)]) ];
@@ -67,7 +68,7 @@ export function MembershipReport({ units, start, end, scope, revision, reportRef
             </TableBody>
           </Table>
         </div>
-        <Pagination page={page} pageSize={pageSize} pageSizes={[10, 20, 30, 40, 50]} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
+        <Pagination page={page} pageSize={pageSize} pageSizes={TABLE_PAGE_SIZES} totalItems={filtered.length} itemsPerPageText="Items per page:" backwardText="Previous page" forwardText="Next page" onChange={({ page, pageSize }) => { setPage(page); setPageSize(pageSize); }} />
       </TableContainer>
     </>}
   </section>;

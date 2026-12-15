@@ -13,6 +13,7 @@ import (
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
+	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
 
 type schemeAccessStub struct {
@@ -122,8 +123,8 @@ type schemeListStub struct {
 	err            error
 }
 
-func (s *schemeListStub) ListPage(_ context.Context, userID int64, page, pageSize int) ([]model.Scheme, int64, error) {
-	s.userID, s.page, s.pageSize = userID, page, pageSize
+func (s *schemeListStub) ListPage(_ context.Context, userID int64, query model.ListQuery) ([]model.Scheme, int64, error) {
+	s.userID, s.page, s.pageSize = userID, query.Page, query.PageSize
 	return []model.Scheme{}, 0, s.err
 }
 func TestListSchemesUserScope(t *testing.T) {
@@ -199,6 +200,7 @@ func TestUpdateScheme(t *testing.T) {
 		{"invalid dates", "5", strings.Replace(valid, "2026-12-31", "2025-01-01", 1), true, true, nil, 400, false},
 		{"target outside scope", "5", valid, true, false, nil, 403, false},
 		{"missing or inaccessible scheme", "5", valid, true, true, pgx.ErrNoRows, 404, true},
+		{"organisation already has a scheme", "5", valid, true, true, repository.ErrSchemeLimitReached, 409, true},
 		{"database error", "5", valid, true, true, errors.New("unavailable"), 500, true},
 		{"success", "5", valid, true, true, nil, 200, true},
 	} {

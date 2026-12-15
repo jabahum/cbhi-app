@@ -12,7 +12,7 @@ import (
 // returned by the report, so household payments are never multiplied by family size.
 func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, start, end string) (json.RawMessage, error) {
 	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, invoices AS (
- SELECT i.*, s.name AS scheme_name,s.scheme_code,s.organisation_unit_id AS unit_id,
+ SELECT i.*, s.name AS scheme_name,s.affiliation AS scheme_affiliation,s.level_of_care,s.organisation_unit_id AS unit_id,
  pp.payment_frequency,
  COALESCE((SELECT SUM(pay.payment_amount) FROM premium_payment pay
  WHERE pay.premium_invoice_id=i.id AND pay.payment_status='COMPLETED'
@@ -42,7 +42,7 @@ func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, star
  SELECT i.id AS invoice_id,r.payment_id,m.id AS member_id,jsonb_build_object(
  'invoice_id',i.id,'payment_id',r.payment_id,'member_id',m.id,'member_number',m.number,
  'age',CASE WHEN m.date_of_birth<=$3::date THEN EXTRACT(YEAR FROM age($3::date,m.date_of_birth))::int END,
- 'sex',m.gender,'household_id',i.scheme_code||'-'||lpad(i.principal_policy_member_id::text,6,'0'),
+ 'sex',m.gender,'household_id',regexp_replace(COALESCE(m.number,''), '-[^-]+$', ''),
  'household_size',c.household_size,'household_payment',r.amount,
  'premium_paid',r.amount/NULLIF(c.household_size,0),
  'balance',CASE WHEN UPPER(i.status)<>'WAIVED' AND i.paid_to_date>0 AND i.paid_to_date<i.total_amount_payable
@@ -57,9 +57,9 @@ func PremiumPayments(ctx context.Context, db repository.DBTX, userID int64, star
  WHERE gm.member_id=m.id AND gm.is_current=TRUE AND gm.join_date<=$3::date
  AND (gm.exit_date IS NULL OR gm.exit_date>=$3::date)),''),
  'facility_name',CASE WHEN unit.hierarchy_level=6 THEN unit.org_unit_name ELSE '' END,
- 'facility_type',COALESCE(to_jsonb(unit)->>'facility_type',''),
+ 'facility_type',COALESCE(i.level_of_care,''),
  'facility_category',COALESCE(to_jsonb(unit)->>'facility_category',''),
- 'bureau',COALESCE(to_jsonb(unit)->>'affiliated_bureau',''),
+ 'bureau',COALESCE(i.scheme_affiliation,''),
  'date',r.date,'cover_start',i.billing_period_start,'cover_end',i.billing_period_end,
  'cover_period',i.payment_frequency,'payment_method',r.payment_method) AS item
  FROM invoices i JOIN covered c ON c.invoice_id=i.id JOIN member m ON m.id=c.member_id

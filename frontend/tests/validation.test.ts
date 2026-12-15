@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  apiFieldErrors, checkContactFields, checkRequestBody, contactBlurHandler, isUgandan, legacyFormatWarning, nationalIDLabel, nationalIDSexWarning,
+  apiFieldErrors, checkContactFields, checkRequestBody, contactBlurHandler, isUgandan, legacyFormatWarning, nationalIDLabel,
   normalizeEmail, normalizeNationalID, normalizePhone, validateEmail, validateNationalID, validatePhone,
 } from '../src/validation';
 
@@ -38,13 +38,6 @@ test('National ID label and normalization follow nationality', () => {
   assert.equal(normalizeNationalID(' cm 9001 234567ab '), 'CM9001234567AB');
   assert.match(nationalIDLabel('UGANDA'), /NIN/);
   assert.match(nationalIDLabel('KENYA'), /Passport/);
-});
-
-test('NIN sex letter mismatch is a warning only', () => {
-  assert.match(nationalIDSexWarning('CM9001234567AB', 'female')!, /indicates male/);
-  assert.equal(nationalIDSexWarning('CF9001234567AB', 'female'), undefined);
-  assert.equal(nationalIDSexWarning('CM9001234567AB', ''), undefined, 'no sex selected');
-  assert.equal(nationalIDSexWarning('P1234567', 'female'), undefined, 'not a Ugandan NIN');
 });
 
 test('phones normalize to E.164 and must be Ugandan mobile or landline (03, 04, 07)', () => {
@@ -145,4 +138,23 @@ test('contactBlurHandler prefixes +256 to valid Ugandan phone numbers', () => {
   const unchanged = { value: '0772123456' };
   contactBlurHandler('primary_phone_number', 'phone', noErrors, '0772123456')({ target: unchanged });
   assert.equal(unchanged.value, '0772123456');
+});
+
+import { validationMessage } from '../src/validation/formFeedback';
+
+test('form feedback names the missing field and explains other problems', () => {
+  const validity = (flags: Partial<Record<'valueMissing' | 'typeMismatch' | 'customError', boolean>>) => ({ valueMissing: false, typeMismatch: false, customError: false, ...flags });
+  assert.equal(validationMessage({ validity: validity({ valueMissing: true }), validationMessage: '' }, 'Group name *'), 'Group name is required.');
+  assert.equal(validationMessage({ validity: validity({ valueMissing: true }), validationMessage: '' }, ''), 'This field is required.');
+  assert.equal(validationMessage({ type: 'email', validity: validity({ typeMismatch: true }), validationMessage: 'x' }, 'Email'), 'Enter a valid email address.');
+  assert.equal(validationMessage({ validity: validity({ customError: true }), validationMessage: 'Enter 100 or more.' }, 'Amount'), 'Enter 100 or more.');
+});
+
+import { opensPickerOnClick } from '../src/utils/datePicker';
+
+test('clicking a date field opens its calendar unless it cannot be edited', () => {
+  for (const type of ['date', 'datetime-local', 'month']) assert.equal(opensPickerOnClick({ type, disabled: false, readOnly: false }), true, type);
+  assert.equal(opensPickerOnClick({ type: 'text', disabled: false, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: true, readOnly: false }), false);
+  assert.equal(opensPickerOnClick({ type: 'date', disabled: false, readOnly: true }), false);
 });

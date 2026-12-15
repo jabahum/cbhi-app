@@ -37,6 +37,8 @@ type Member struct {
 	OrganisationName        string      `json:"organisation_name,omitempty"`
 	RelationshipToPrincipal string      `json:"relationship_to_principal,omitempty"`
 	IsPrincipal             bool        `json:"is_principal"`
+	// PolicyMemberID is the dependant's enrollment under its principal, set when listing dependants.
+	PolicyMemberID int64 `json:"policy_member_id,omitempty"`
 }
 
 type MemberAddress struct {
@@ -74,4 +76,8 @@ type MemberRegistration struct {
 	Relationship     *MemberRelationship
 	GroupAssignment  *GroupMemberAssignment
 	PolicyEnrollment *PolicyMember
+	// Dependants are registered in the same transaction as the principal and
+	// enrolled under its package. Each one's PolicyEnrollment only needs the
+	// RelationshipType; the package, dates and status come from the principal.
+	Dependants []MemberRegistration
 }

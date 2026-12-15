@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { LoginPage } from "./pages/LoginPage";
 import { AdminUsersPage } from "./pages/AdminUsersPage";
 import type { AuthUser } from "./api/auth";
-import { getCurrentUser } from "./api/auth";
+import { getCurrentUser, logout as endSession } from "./api/auth";
 import { AccountPasswordModal } from "./components/admin/AccountPasswordModal";
 import { clearAuthSession, pendingSessionRenewal, renewSessionOnActivity, tokenExpiresAt } from "./api/client";
 
@@ -69,7 +69,7 @@ export function App() {
   }
 
   if (currentUser?.must_change_password) {
-    const logout = () => { clearAuthSession(); setCurrentUser(null); window.history.replaceState({}, "", "/"); setPath("/"); };
+    const logout = () => { void endSession().finally(() => { setCurrentUser(null); window.history.replaceState({}, "", "/"); setPath("/"); }); };
     const changed = () => {
       const user = { ...currentUser, must_change_password: false };
       const storage = localStorage.getItem("cbhi_access_token") ? localStorage : sessionStorage;

@@ -26,7 +26,7 @@ export function MemberActions({ member, createdBy, hasEnrollment, onChanged }: {
       <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => setOpen("group")}>Assign to group</Button>
     </div>
     <RegistrationModal layout="member" open={open === "edit"} onClose={close} size="lg">
-      {open === "edit" && <MemberEditPanel member={member} updatedBy={createdBy} onClose={close} onAddDependant={member.is_principal ? () => setOpen("dependant") : undefined} onUpdated={() => done("Member updated successfully.")} />}
+      {open === "edit" && <MemberEditPanel member={member} updatedBy={createdBy} onClose={close} onUpdated={() => done("Member updated successfully.")} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={open === "enroll"} onClose={close} size="md" aria-label="Enroll member in package">
       {open === "enroll" && <PolicyMemberEnrollPanel member={member} createdBy={createdBy} onClose={close} onEnrolled={() => done("Member enrolled in package successfully.")} />}

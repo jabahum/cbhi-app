@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
@@ -29,22 +30,32 @@ func TestPasswordChangeClearsRequirement(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer tx.Rollback(ctx)
-	if _, err = tx.Exec(ctx, `
- CREATE TEMP TABLE "user"(id bigint, password_hash text, status text, is_active boolean, is_current boolean, must_change_password boolean, updated_by text, updated_at timestamp);
- INSERT INTO "user" VALUES (1,'old','ACTIVE',TRUE,TRUE,TRUE,NULL,NULL),(2,'old','INACTIVE',TRUE,TRUE,TRUE,NULL,NULL);`); err != nil {
+	var userID int64
+	if err := tx.QueryRow(ctx, `INSERT INTO "user"(username,password_hash,email,status,is_active,must_change_password,created_by)
+		VALUES('new-user','old','new-user@example.com','active',TRUE,TRUE,'test') RETURNING id`).Scan(&userID); err != nil {
 		t.Fatal(err)
 	}
 	auth := repository.NewAuthRepository(tx)
-	if active, mustChange, err := auth.AccountState(ctx, 1); err != nil || !active || !mustChange {
-		t.Fatalf("new account: active=%v mustChange=%v err=%v", active, mustChange, err)
-	}
-	if active, mustChange, err := auth.AccountState(ctx, 2); err != nil || active || mustChange {
-		t.Fatalf("inactive account: active=%v mustChange=%v err=%v", active, mustChange, err)
-	}
-	if err := auth.ChangePassword(ctx, 1, "old", "new", "user"); err != nil {
+	session, _, err := auth.CreateSession(ctx, userID, time.Now().Add(time.Hour), "", time.Minute, false)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if active, mustChange, err := auth.AccountState(ctx, 1); err != nil || !active || mustChange {
-		t.Fatalf("after change: active=%v mustChange=%v err=%v", active, mustChange, err)
+	if ended, mustChange, err := auth.SessionStatus(ctx, userID, session); err != nil || ended != "" || !mustChange {
+		t.Fatalf("new account: ended=%q mustChange=%v err=%v", ended, mustChange, err)
+	}
+	if err := auth.ChangePassword(ctx, userID, "stale", "new", "new-user"); err == nil {
+		t.Fatal("changed the password from a stale hash")
+	}
+	if err := auth.ChangePassword(ctx, userID, "old", "new", "new-user"); err != nil {
+		t.Fatal(err)
+	}
+	if ended, mustChange, err := auth.SessionStatus(ctx, userID, session); err != nil || ended != "" || mustChange {
+		t.Fatalf("after change: ended=%q mustChange=%v err=%v", ended, mustChange, err)
+	}
+	if _, err := tx.Exec(ctx, `UPDATE "user" SET status='inactive', must_change_password=TRUE WHERE id=$1`, userID); err != nil {
+		t.Fatal(err)
+	}
+	if ended, _, err := auth.SessionStatus(ctx, userID, session); err != nil || ended != "account_inactive" {
+		t.Fatalf("inactive account: ended=%q err=%v", ended, err)
 	}
 }

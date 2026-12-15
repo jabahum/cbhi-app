@@ -30,7 +30,10 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 
 	verify := middleware.Authenticate(tokens)
 	authenticate := func(next http.Handler) http.Handler { return verify(limitUser(next)) }
-	protected := func(next http.Handler) http.Handler { return authenticate(h.RequireCurrentUser(next)) }
+	requireSchemeAccess := middleware.RequireRoles(model.RoleSchemeAdministrator, model.RoleSchemeUser)
+	protected := func(next http.Handler) http.Handler {
+		return authenticate(h.RequireCurrentUser(requireSchemeAccess(next)))
+	}
 	handleProtected := func(pattern string, next http.HandlerFunc) {
 		mux.Handle(pattern, protected(next))
 	}
@@ -65,6 +68,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/nationalities", handler.Nationalities(nationalities))
 	handleSchemeAdmin("POST /api/v1/users", h.CreateUser)
 	handleSchemeAdmin("GET /api/v1/users", h.ListUsers)
+	handleSchemeAdmin("GET /api/v1/audit-logs", h.ListAuditLogs)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}", h.UpdateUser)
 	handleSchemeAdmin("GET /api/v1/roles", h.ListRoles)
 	handleSchemeAdmin("PUT /api/v1/users/{uuid}/role", h.AssignUserRole)
@@ -78,6 +82,9 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("POST /api/v1/group-types", h.CreateGroupType)
 	handleProtected("GET /api/v1/group-types", h.ListGroupTypes)
 	handleProtected("POST /api/v1/groups", h.RegisterGroup)
+	handleProtected("GET /api/v1/group-enrollments/{id}/premium", h.GroupPremium)
+	handleProtected("POST /api/v1/group-enrollments/{id}/premium", h.GroupPremium)
+	handleProtected("POST /api/v1/group-enrollments/{id}/premium/{action}", h.GroupPremium)
 	handleProtected("GET /api/v1/groups", h.ListGroups)
 	handleProtected("PUT /api/v1/groups/{id}", h.UpdateGroup)
 	handleProtected("GET /api/v1/organisation-units", h.ListAccessibleOrganisationUnits)
@@ -90,6 +97,7 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("PUT /api/v1/schemes/{id}", h.UpdateScheme)
 	handleSchemeAdmin("GET /api/v1/services", h.ListServices)
 	handleSchemeAdmin("GET /api/v1/schemes/{id}/services", h.ListSchemeServices)
+	handleSchemeAdmin("GET /api/v1/schemes/organisation-units/{id}/services", h.ListOrganisationServices)
 	handleSchemeAdmin("GET /api/v1/providers", h.ListUserProviders)
 	handleSchemeAdmin("GET /api/v1/provider-services", h.ListProviderServices)
 	handleSchemeAdmin("POST /api/v1/provider-services", h.CreateProviderService)
@@ -118,6 +126,8 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/auth/me", h.CurrentUser)
 	handleProtected("POST /api/v1/auth/password", h.ChangePassword)
 	handleProtected("POST /api/v1/auth/refresh", h.RefreshToken)
+	handleProtected("POST /api/v1/auth/logout", h.Logout)
+	handleSchemeAdmin("DELETE /api/v1/users/{uuid}/sessions", h.RevokeUserSessions)
 
 	handleSchemeAdmin("DELETE /api/v1/users/{uuid}", h.DeleteResource("users"))
 	handleProtected("DELETE /api/v1/members/{id}", h.DeleteResource("members"))
@@ -138,7 +148,6 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleSchemeAdmin("DELETE /api/v1/services/{id}", h.DeleteResource("services"))
 	handleProtected("DELETE /api/v1/encounters/{id}", h.DeleteResource("encounters"))
 	handleProtected("DELETE /api/v1/service-utilizations/{id}", h.DeleteResource("service-utilizations"))
-	handleSchemeAdmin("DELETE /api/v1/roles/{id}", h.DeleteResource("roles"))
 	handleSchemeAdmin("DELETE /api/v1/relationship-types/{id}", h.DeleteResource("relationship-types"))
 
 	return &http.Server{

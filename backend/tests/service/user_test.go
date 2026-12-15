@@ -26,8 +26,8 @@ func (*userRepositoryStub) FindByUUID(context.Context, pgtype.UUID) (*model.User
 	return nil, nil
 }
 
-func (*userRepositoryStub) List(context.Context) ([]model.User, error) {
-	return []model.User{}, nil
+func (*userRepositoryStub) List(context.Context, int64, model.ListQuery) ([]model.User, int64, error) {
+	return []model.User{}, 0, nil
 }
 
 func (*userRepositoryStub) Update(_ context.Context, user *model.User) (*model.User, error) {

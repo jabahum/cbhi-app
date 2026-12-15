@@ -1,14 +1,21 @@
-import { RegistrationForm } from "../layout/Registration";
+import { RegistrationForm, useGuardedClose } from "../layout/Registration";
 import { FormActions, FormSection, RegistrationHeader } from "../layout/Registration";
+import { useToast } from "../layout/AppLayout";
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { Button, Checkbox, InlineLoading, InlineNotification, Select, SelectItem, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Hospital, Plan as Security } from "@carbon/icons-react";
 import { OrganisationHierarchyPicker } from "./OrganisationHierarchyPicker";
+import { SchemePackagesManager, draftToPackagePayload, type PackageDraft } from "./SchemePackagesManager";
 import { registerScheme, updateScheme, type SchemeRecord } from "../../api/resources";
 
 import { listSchemeOrganisationUnits, type OrganisationUnit } from "../../api/users";
 
-export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { initial?: SchemeRecord; createdBy: number; onClose: () => void; onCreated: () => void }) {
+export function SchemeCreatePanel({ createdBy, onClose, onCreated, onPackagesChanged, initial }: { initial?: SchemeRecord; createdBy: number; onClose: () => void; onCreated: () => void; onPackagesChanged?: () => void }) {
+  const guardClose = useGuardedClose();
+  // Packages added to a new scheme wait here and are registered with it in one request.
+  const [drafts, setDrafts] = useState<PackageDraft[]>([]);
+  const [packageCardOpen, setPackageCardOpen] = useState(false);
+  const toast = useToast();
   const [organisations, setOrganisations] = useState<OrganisationUnit[]>([]); const [loading, setLoading] = useState(true); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
   const [selectedUnit, setSelectedUnit] = useState<number | null>(initial?.organisation_id ?? null);
   const [isActive, setIsActive] = useState(initial?.is_active ?? true);
@@ -17,12 +24,14 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { 
     setLoading(true);
     setUnitsError("");
     try {
-      const units = await listSchemeOrganisationUnits();
+      // Below national level a unit holds one scheme, so units that have one come back
+      // unselectable. A scheme being edited can always stay where it is.
+      const units = (await listSchemeOrganisationUnits()).map((unit) => unit.id === initial?.organisation_id ? { ...unit, selectable: true } : unit);
       setOrganisations(units);
       const ids = new Set(units.map((unit) => unit.id));
       const roots = units.filter((unit) => unit.parent_id == null || !ids.has(unit.parent_id));
-      const defaultUnit = roots.length === 1 && roots[0].hierarchy_level === 6 ? roots[0].id : null;
-      setSelectedUnit((selected) => units.some((unit) => unit.id === selected) ? selected : defaultUnit);
+      const defaultUnit = roots.length === 1 && roots[0].hierarchy_level === 6 && roots[0].selectable !== false ? roots[0].id : null;
+      setSelectedUnit((selected) => units.some((unit) => unit.id === selected && unit.selectable !== false) ? selected : defaultUnit);
     } catch (cause) {
       setOrganisations([]);
       setSelectedUnit(null);
@@ -30,12 +39,12 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { 
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [initial?.organisation_id]);
   useEffect(() => { void loadUnits(); }, [loadUnits]);
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (saving) return; setError(""); if (loading || unitsError || selectedUnit == null || !organisations.some((unit) => unit.id === selectedUnit)) { setError("Select an available facility before saving the scheme."); return; } setSaving(true); const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); try { await (initial ? (payload: Record<string, unknown>) => updateScheme(initial.id, payload) : registerScheme)({ organisation_unit_id: selectedUnit, scheme_code: value("scheme_code"), name: value("name"), scheme_type: value("scheme_type"), description: value("description") || null, registration_number: value("registration_number") || null, ...(initial ? { start_date: initial.start_date?.slice(0, 10) ?? null, end_date: initial.end_date?.slice(0, 10) ?? null } : {}), status: initial ? value("status") : "ACTIVE", is_active: isActive, created_by: createdBy }); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save scheme."); } finally { setSaving(false); } }
+  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (saving) return; setError(""); if (packageCardOpen) { setError("Finish the package you are adding first: save it or cancel it."); document.getElementById("scheme-packages")?.scrollIntoView({ block: "start", behavior: "smooth" }); return; } if (loading || unitsError || selectedUnit == null || !organisations.some((unit) => unit.id === selectedUnit)) { setError("Select an available facility before saving the scheme."); return; } setSaving(true); const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); try { await (initial ? (payload: Record<string, unknown>) => updateScheme(initial.id, payload) : registerScheme)({ organisation_unit_id: selectedUnit, scheme_code: value("scheme_code"), name: value("name"), scheme_type: value("scheme_type"), description: value("description") || null, registration_number: value("registration_number") || null, ...(initial ? { start_date: initial.start_date?.slice(0, 10) ?? null, end_date: initial.end_date?.slice(0, 10) ?? null } : {}), status: initial ? value("status") : "ACTIVE", is_active: isActive, created_by: createdBy, ...(initial || drafts.length === 0 ? {} : { packages: drafts.map(draftToPackagePayload) }) }); if (!initial && drafts.length) onPackagesChanged?.(); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Could not save scheme."); } finally { setSaving(false); } }
   const unitIDs = new Set(organisations.map((unit) => unit.id));
   const roots = organisations.filter((unit) => unit.parent_id == null || !unitIDs.has(unit.parent_id));
-  const assignedFacility = !loading && !unitsError && roots.length === 1 && roots[0].hierarchy_level === 6 && selectedUnit === roots[0].id ? roots[0] : null;
+  const assignedFacility = !loading && !unitsError && roots.length === 1 && roots[0].hierarchy_level === 6 && roots[0].selectable !== false && selectedUnit === roots[0].id ? roots[0] : null;
   const showFacilityPicker = !loading && !unitsError && !assignedFacility;
   return <div className="member-create-panel entity-registration-panel"><RegistrationHeader eyebrow={<> Scheme management </>} title={initial ? "Edit scheme" : "Register scheme"} description={assignedFacility ? "Capture scheme information." : "Capture facility and scheme information."} onClose={onClose} busy={saving} />{error && <InlineNotification kind="error" lowContrast title="Could not save scheme" subtitle={error} onClose={() => setError("")} />}<RegistrationForm className=" entity-registration-form" onSubmit={submit}>
     <div className="member-form-sections">
@@ -50,7 +59,8 @@ export function SchemeCreatePanel({ createdBy, onClose, onCreated, initial }: { 
           <SelectItem value="FACILITY" text="FACILITY TYPE" />
           <SelectItem value="COMMUNITY" text="COMMUNITY TYPE" />
         </Select>
-      )}<TextInput size="sm" id="scheme-registration-number" name="registration_number" defaultValue={initial?.registration_number ?? ""} labelText="Registration number" /><TextArea id="scheme-description" name="description" defaultValue={initial?.description ?? ""} labelText="Description" rows={3} />{initial && <><Select size="sm" id="scheme-status" name="status" labelText="Status" defaultValue={initial.status}><SelectItem value="ACTIVE" text="Active" /><SelectItem value="PENDING" text="Pending" /><SelectItem value="INACTIVE" text="Inactive" />{!["ACTIVE", "PENDING", "INACTIVE"].includes(initial.status) && <SelectItem value={initial.status} text={initial.status} />}</Select><Checkbox id="scheme-active" labelText="Scheme is active" checked={isActive} onChange={(_, { checked }) => setIsActive(checked)} /></>}</div></FormSection></div>
-    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={onClose}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || !!unitsError || selectedUnit == null}>{saving ? "Saving…" : initial ? "Save changes" : "Register scheme"}</Button></FormActions>
+      )}<TextInput size="sm" id="scheme-registration-number" name="registration_number" defaultValue={initial?.registration_number ?? ""} labelText="Registration number" /><TextArea id="scheme-description" name="description" defaultValue={initial?.description ?? ""} labelText="Description" rows={3} />{initial && <><Select size="sm" id="scheme-status" name="status" labelText="Status" defaultValue={initial.status}><SelectItem value="ACTIVE" text="Active" /><SelectItem value="PENDING" text="Pending" /><SelectItem value="INACTIVE" text="Inactive" />{!["ACTIVE", "PENDING", "INACTIVE"].includes(initial.status) && <SelectItem value={initial.status} text={initial.status} />}</Select><Checkbox id="scheme-active" labelText="Scheme is active" checked={isActive} onChange={(_, { checked }) => setIsActive(checked)} /></>}</div></FormSection>
+      <SchemePackagesManager key={initial?.id ?? "new"} schemeID={initial?.id} organisationUnitID={selectedUnit} drafts={drafts} onDraftsChange={setDrafts} disabled={saving} onCardOpenChange={setPackageCardOpen} onChanged={(message) => { toast.success(message); onPackagesChanged?.(); }} /></div>
+    <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving || loading || !!unitsError || selectedUnit == null}>{saving ? "Saving…" : initial ? "Save changes" : drafts.length ? `Register scheme and ${drafts.length} package${drafts.length === 1 ? "" : "s"}` : "Register scheme"}</Button></FormActions>
   </RegistrationForm></div>;
 }

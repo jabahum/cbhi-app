@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -33,22 +32,42 @@ type createPolicyRequest struct {
 }
 
 func (h *Handler) ListPolicies(w http.ResponseWriter, r *http.Request) {
-	items, err := h.policies.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	query := listQuery(r)
+	var schemeID int64
+	if value := r.URL.Query().Get("scheme_id"); value != "" {
+		id, err := strconv.ParseInt(value, 10, 64)
+		if err != nil || id <= 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "scheme_id must be a positive integer"})
+			return
+		}
+		schemeID = id
+	}
+	items, total, err := h.policies.List(r.Context(), principal.UserID, query, schemeID)
 	if err != nil {
 		slog.Error("list policies", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list policies"})
 		return
 	}
-	writeJSON(w, http.StatusOK, items)
+	writePage(w, items, total, query)
 }
 
 func (h *Handler) GetPolicy(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
 	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	if err != nil || id <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy id must be a positive integer"})
 		return
 	}
-	item, err := h.policies.FindByID(r.Context(), id)
+	item, err := h.policies.FindVisibleByID(r.Context(), principal.UserID, id)
 	if errors.Is(err, repository.ErrPolicyNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "policy not found"})
 		return
@@ -102,7 +121,7 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 			writeJSON(w, 500, map[string]string{"error": "could not load package"})
 			return
 		}
-		schemes, _, err := h.schemes.ListPage(r.Context(), principal.UserID, 1, 1000000)
+		schemes, _, err := h.schemes.ListPage(r.Context(), principal.UserID, model.ListQuery{Page: 1, PageSize: 1_000_000})
 		if err != nil {
 			writeJSON(w, 500, map[string]string{"error": "could not verify scheme access"})
 			return
@@ -116,44 +135,21 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 			return
 		}
 	}
-	request.PolicyCode = strings.TrimSpace(request.PolicyCode)
-	request.Name = strings.TrimSpace(request.Name)
-	request.Status = strings.ToUpper(strings.TrimSpace(request.Status))
-	if request.Status == "" {
-		request.Status = "ACTIVE"
-	}
-	if request.PolicyCode == "" || request.Name == "" || request.SchemeID <= 0 {
+	if request.SchemeID <= 0 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_code, name and scheme_id are required"})
 		return
 	}
-	effectiveDate, err := parseDate(request.EffectiveDate)
+	item, err := preparePolicy(request)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "effective_date must use YYYY-MM-DD"})
-		return
-	}
-	expiryDate, err := parseOptionalDate(request.ExpiryDate)
-	if err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date must use YYYY-MM-DD"})
-		return
-	}
-	if expiryDate != nil && expiryDate.Before(effectiveDate) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "expiry_date cannot precede effective_date"})
-		return
-	}
-	for i := range request.Premiums {
-		request.Premiums[i].EffectiveDate = time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
-		request.Premiums[i].ExpiryDate = nil
-		request.Premiums[i].Status = "ACTIVE"
-	}
-	if err := validatePolicyBenefits(request.Services, request.Premiums); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	item.ID = id
 	save := h.policies.Create
 	if id > 0 {
 		save = h.policies.Update
 	}
-	created, err := save(r.Context(), &model.Policy{ID: id, Services: request.Services, Premiums: request.Premiums, PolicyCode: request.PolicyCode, Name: request.Name, Description: trimNullable(request.Description), SchemeID: request.SchemeID, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, CreatedBy: request.CreatedBy})
+	created, err := save(r.Context(), item)
 	if err != nil {
 		if errors.Is(err, repository.ErrPackageServiceUnavailable) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -173,6 +169,40 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 	} else {
 		writeJSON(w, http.StatusCreated, created)
 	}
+}
+
+// preparePolicy checks a package request and turns it into the package to save.
+// It does not check scheme_id, which a package registered with its scheme lacks.
+func preparePolicy(request createPolicyRequest) (*model.Policy, error) {
+	request.PolicyCode = strings.TrimSpace(request.PolicyCode)
+	request.Name = strings.TrimSpace(request.Name)
+	request.Status = strings.ToUpper(strings.TrimSpace(request.Status))
+	if request.Status == "" {
+		request.Status = "ACTIVE"
+	}
+	if request.PolicyCode == "" || request.Name == "" {
+		return nil, errors.New("policy_code, name and scheme_id are required")
+	}
+	effectiveDate, err := parseDate(request.EffectiveDate)
+	if err != nil {
+		return nil, errors.New("effective_date must use YYYY-MM-DD")
+	}
+	expiryDate, err := parseOptionalDate(request.ExpiryDate)
+	if err != nil {
+		return nil, errors.New("expiry_date must use YYYY-MM-DD")
+	}
+	if expiryDate != nil && expiryDate.Before(effectiveDate) {
+		return nil, errors.New("expiry_date cannot precede effective_date")
+	}
+	for i := range request.Premiums {
+		request.Premiums[i].EffectiveDate = effectiveDate.Format("2006-01-02")
+		request.Premiums[i].ExpiryDate = nil
+		request.Premiums[i].Status = "ACTIVE"
+	}
+	if err := validatePolicyBenefits(request.Services, request.Premiums); err != nil {
+		return nil, err
+	}
+	return &model.Policy{Services: request.Services, Premiums: request.Premiums, PolicyCode: request.PolicyCode, Name: request.Name, Description: trimNullable(request.Description), SchemeID: request.SchemeID, EffectiveDate: effectiveDate, ExpiryDate: expiryDate, Status: request.Status, CreatedBy: request.CreatedBy}, nil
 }
 
 func validPolicyAmount(value float64) bool {
@@ -207,8 +237,8 @@ func validatePolicyBenefits(services []model.PolicyService, premiums []model.Pol
 	}
 	for i := range premiums {
 		p := &premiums[i]
-		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) || p.MaxDependants < 0 {
-			return fmt.Errorf("premium %d: amount is required and amount and dependants must be nonnegative", i+1)
+		if p.PremiumAmount == nil || !validPolicyAmount(*p.PremiumAmount) {
+			return fmt.Errorf("premium %d: amount is required and must be nonnegative", i+1)
 		}
 		p.PaymentFrequency = strings.ToUpper(strings.TrimSpace(p.PaymentFrequency))
 		switch p.PaymentFrequency {
@@ -262,6 +292,38 @@ func (h *Handler) ListSchemeServices(w http.ResponseWriter, r *http.Request) {
 	items, err := repository.NewPolicyRepository(h.db).ListSchemeServices(r.Context(), principal.UserID, id)
 	if err != nil {
 		slog.Error("list scheme services", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "could not load provider services"})
+		return
+	}
+	writeJSON(w, 200, items)
+}
+
+// ListOrganisationServices lists the services a package may include when it is
+// registered together with a new scheme at this organisation unit.
+func (h *Handler) ListOrganisationServices(w http.ResponseWriter, r *http.Request) {
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, 401, map[string]string{"error": "authentication is required"})
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, 400, map[string]string{"error": "organisation unit id must be a positive integer"})
+		return
+	}
+	allowed, err := h.schemes.CanAccessOrganisation(r.Context(), principal.UserID, id)
+	if err != nil {
+		slog.Error("check organisation services access", "error", err)
+		writeJSON(w, 500, map[string]string{"error": "failed to check organisation access"})
+		return
+	}
+	if !allowed {
+		writeJSON(w, 403, map[string]string{"error": "you do not have access to this organisation"})
+		return
+	}
+	items, err := repository.NewPolicyRepository(h.db).ListOrganisationServices(r.Context(), id)
+	if err != nil {
+		slog.Error("list organisation services", "error", err)
 		writeJSON(w, 500, map[string]string{"error": "could not load provider services"})
 		return
 	}

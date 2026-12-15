@@ -1,0 +1,37 @@
+.group-premium-summary {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  grid-auto-columns: max-content;
+  gap: 8px 16px;
+  margin: 0;
+  padding: 10px;
+  overflow-x: auto;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.group-premium-summary:focus-visible {
+  outline: 2px solid #0f62fe;
+  outline-offset: -2px;
+}
+
+.group-premium-summary > div {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+
+.group-premium-summary > div:nth-child(n + 3) {
+  border-inline-start: 1px solid #e0e0e0;
+  padding-inline-start: 16px;
+}
+
+.group-premium-summary .cds--label,
+.group-premium-summary dd {
+  margin: 0;
+}
+
+.group-premium-summary dd {
+  font-weight: 600;
+}

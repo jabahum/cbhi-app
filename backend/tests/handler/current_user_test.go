@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/jackc/pgx/v5/pgtype"
+
 	"github.com/moh-uganda/cbhi/backend/internal/handler"
 	"github.com/moh-uganda/cbhi/backend/internal/middleware"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
@@ -16,14 +18,24 @@ import (
 
 type accountCheckerStub struct {
 	active     bool
-	mustChange bool
 	activeErr  error
 	roles      []string
 	rolesErr   error
+	ended      string
+	mustChange bool
 }
 
-func (s accountCheckerStub) AccountState(context.Context, int64) (bool, bool, error) {
-	return s.active, s.mustChange, s.activeErr
+func (s accountCheckerStub) SessionStatus(_ context.Context, _ int64, session string) (string, bool, error) {
+	if session != "sid" {
+		return "", false, errors.New("session id not passed")
+	}
+	if s.active || s.activeErr != nil {
+		return "", s.mustChange, s.activeErr
+	}
+	if s.ended == "" {
+		return "account_inactive", false, nil
+	}
+	return s.ended, false, nil
 }
 
 func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]string, error) {
@@ -33,7 +45,7 @@ func (s accountCheckerStub) ListActiveRoleCodes(context.Context, int64) ([]strin
 type rolesTokenStub struct{ roles []string }
 
 func (s rolesTokenStub) Verify(string) (model.Principal, error) {
-	return model.Principal{UserID: 7, Username: "user", Roles: s.roles}, nil
+	return model.Principal{UserID: 7, Username: "user", Roles: s.roles, SessionID: "sid"}, nil
 }
 
 func TestRequireCurrentUser(t *testing.T) {
@@ -116,6 +128,7 @@ func TestPasswordChangeRequiredLimitsRoutes(t *testing.T) {
 		{"password change is allowed", true, http.MethodPost, "/api/v1/auth/password", http.StatusNoContent},
 		{"current user is allowed", true, http.MethodGet, "/api/v1/auth/me", http.StatusNoContent},
 		{"session renewal is allowed", true, http.MethodPost, "/api/v1/auth/refresh", http.StatusNoContent},
+		{"logout is allowed", true, http.MethodPost, "/api/v1/auth/logout", http.StatusNoContent},
 		{"changed password opens every route", false, http.MethodGet, "/api/v1/members", http.StatusNoContent},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -127,7 +140,7 @@ func TestPasswordChangeRequiredLimitsRoutes(t *testing.T) {
 				w.WriteHeader(http.StatusNoContent)
 			})
 			mux := http.NewServeMux()
-			for _, pattern := range []string{"GET /api/v1/members", "POST /api/v1/auth/password", "GET /api/v1/auth/me", "POST /api/v1/auth/refresh"} {
+			for _, pattern := range []string{"GET /api/v1/members", "POST /api/v1/auth/password", "GET /api/v1/auth/me", "POST /api/v1/auth/refresh", "POST /api/v1/auth/logout"} {
 				mux.Handle(pattern, middleware.Authenticate(rolesTokenStub{})(h.RequireCurrentUser(next)))
 			}
 			request := httptest.NewRequest(tc.method, tc.path, nil)
@@ -144,5 +157,67 @@ func TestPasswordChangeRequiredLimitsRoutes(t *testing.T) {
 				t.Fatalf("principal flag = %v, want %v", flagged, tc.mustChange)
 			}
 		})
+	}
+}
+
+type sessionRevokerStub struct {
+	called bool
+	by     int64
+}
+
+func (s *sessionRevokerStub) RevokeUserSessions(_ context.Context, _ pgtype.UUID, by int64, _ string) (int64, error) {
+	s.called, s.by = true, by
+	return 2, nil
+}
+
+type sessionTokenStub struct{ uuid string }
+
+func (s sessionTokenStub) Verify(string) (model.Principal, error) {
+	return model.Principal{UserID: 7, UserUUID: s.uuid, Username: "admin"}, nil
+}
+
+func TestRevokeUserSessions(t *testing.T) {
+	const self, other = "00000000-0000-0000-0000-000000000007", "00000000-0000-0000-0000-000000000009"
+	for _, tc := range []struct {
+		name, uuid string
+		want       int
+	}{
+		{"ends the user's sessions", other, http.StatusOK},
+		{"invalid uuid", "x", http.StatusBadRequest},
+		{"own account", self, http.StatusBadRequest},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			sessions := &sessionRevokerStub{}
+			h := handler.NewWithSessionRevoker(sessions)
+			req := httptest.NewRequest(http.MethodDelete, "/api/v1/users/"+tc.uuid+"/sessions", nil)
+			req.SetPathValue("uuid", tc.uuid)
+			req.Header.Set("Authorization", "Bearer test")
+			res := httptest.NewRecorder()
+			middleware.Authenticate(sessionTokenStub{uuid: self})(http.HandlerFunc(h.RevokeUserSessions)).ServeHTTP(res, req)
+			if res.Code != tc.want {
+				t.Fatalf("status = %d, want %d: %s", res.Code, tc.want, res.Body.String())
+			}
+			if sessions.called != (tc.want == http.StatusOK) || (sessions.called && sessions.by != 7) {
+				t.Fatalf("revoked = %v by %d", sessions.called, sessions.by)
+			}
+		})
+	}
+}
+
+func TestEndedSessionSaysWhy(t *testing.T) {
+	for reason, want := range map[string]string{
+		"signed_in_elsewhere": "another device",
+		"revoked_by_admin":    "administrator",
+		"something new":       "expired",
+	} {
+		h := handler.NewWithAccountChecker(accountCheckerStub{ended: reason})
+		request := httptest.NewRequest(http.MethodGet, "/", nil)
+		request.Header.Set("Authorization", "Bearer test")
+		response := httptest.NewRecorder()
+		middleware.Authenticate(rolesTokenStub{})(h.RequireCurrentUser(http.NotFoundHandler())).ServeHTTP(response, request)
+		body := response.Body.String()
+		if response.Code != http.StatusUnauthorized || !strings.Contains(body, `"code":"SESSION_`) || !strings.Contains(body, want) {
+			t.Fatalf("%s: unexpected response %d: %s", reason, response.Code, body)
+		}
 	}
 }

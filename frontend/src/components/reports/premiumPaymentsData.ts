@@ -1,5 +1,5 @@
 import { formatNumber } from "../../utils/numberFormat";
-import { REPORT_CATEGORY, REPORT_BUREAU } from "./reportCategory";
+import { REPORT_CATEGORY } from "./reportCategory";
 import type { PremiumPaymentRow } from "../../api/reports/premiumPayments";
 import type { OrganisationUnit } from "../../api/users";
 import { hierarchyMatcher } from "./dashboardData";
@@ -20,7 +20,7 @@ export function preparePremiumRows(rows: PremiumPaymentRow[], units: Organisatio
   const match = hierarchyMatcher(units);
   const geography = (unitID: number, level: number) => units.find(unit => unit.hierarchy_level === level && match(unitID, unit.id))?.org_unit_name ?? "";
   return rows.filter(row => (!scope || match(row.unit_id, Number(scope))) && (status === "payments" ? row.household_payment > 0 : !status || row.payment_status === status))
-    .map(row => ({ ...row, category: REPORT_CATEGORY, bureau: REPORT_BUREAU, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
+    .map(row => ({ ...row, category: REPORT_CATEGORY, sex: row.sex?.toLowerCase() === "male" ? "M" : row.sex?.toLowerCase() === "female" ? "F" : row.sex,
       district: geography(row.unit_id, 3), region: geography(row.unit_id, 2) }));
 }
 
@@ -36,6 +36,47 @@ export function aggregatePremiumRows(rows: PremiumDisplayRow[], dimensions: Prem
     group.amount += row.premium_paid;
   }
   return [...groups.values()].map(group => [...group.values, group.members.size, group.payments.size, group.amount]);
+}
+
+/** The colour tone used for a premium payment status. */
+export type PaymentStatusTone = "paid" | "partial" | "unpaid" | "overdue" | "waived";
+
+export type PremiumSortDirection = "ASC" | "DESC";
+
+// Status order used when sorting the payment status column, most urgent first.
+const paymentStatusRank: Record<string, number> = {
+  overdue: 0,
+  unpaid: 1,
+  partial: 2,
+  paid: 3,
+  "waived/free": 4,
+  waived: 4,
+};
+
+function paymentStatusOrder(value: unknown) {
+  const status = String(value ?? "").trim().toLowerCase();
+  return status in paymentStatusRank ? paymentStatusRank[status] : Number.MAX_SAFE_INTEGER;
+}
+
+/** Sorts rows by the payment status order, leaving them alone when the column is not present. */
+export function sortPremiumRowsByStatus(rows: (string | number | null)[][], statusColumn: number, direction: PremiumSortDirection) {
+  if (statusColumn < 0) return rows;
+  const factor = direction === "ASC" ? 1 : -1;
+  return [...rows].sort((a, b) => {
+    const rank = paymentStatusOrder(a[statusColumn]) - paymentStatusOrder(b[statusColumn]);
+    if (rank !== 0) return factor * rank;
+    return factor * String(a[statusColumn] ?? "").localeCompare(String(b[statusColumn] ?? ""));
+  });
+}
+
+export function paymentStatusTone(status: string): PaymentStatusTone | "" {
+  const normalized = status.trim().toLowerCase();
+  if (normalized === "paid") return "paid";
+  if (normalized === "partial") return "partial";
+  if (normalized === "unpaid") return "unpaid";
+  if (normalized === "overdue") return "overdue";
+  if (normalized.startsWith("waived")) return "waived";
+  return "";
 }
 
 export function premiumValue(key: string, value: unknown): string {

@@ -1,32 +1,37 @@
+import { GroupPremiumPanel } from "./GroupPremiumPanel";
 import { formatNumber } from "../../utils/numberFormat";
 import { deleteRecords, type DeletableResource } from "../../api/delete";
 import { PolicyEditPanel } from "./PolicyEditPanel";
-import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, usePagination } from "../layout/ListPage";
+import { useToast } from "../layout/AppLayout";
+import { ListPage, ListPageFooter, PageHeading, TablePagination, TableSearch, TABLE_PAGE_SIZES, useDebouncedValue } from "../layout/ListPage";
 import { RegistrationModal } from "../layout/Registration";
-import { useEffect, useMemo, useState } from "react";
+import { useConfirm } from "../layout/AppLayout";
+import { useEffect, useState } from "react";
 import { Button, Checkbox, InlineNotification, Select, SelectItem } from "@carbon/react";
 import { Add, Edit, Filter, Group, Location, Plan, Security, TrashCan, UserFollow, UserMultiple } from "@carbon/icons-react";
-import { listGroups, listMembers, listMemberPolicyEnrollments, listOrganisationPage, listPolicies, listResourceLocations, listSchemePage } from "../../api/resources";
+import { listGroupPage, listMemberPage, listMemberPolicyEnrollments, listOrganisationPage, listOrganisationTypes, listPolicyPage, listResourceLocations, listSchemePage } from "../../api/resources";
+import { listSchemeOrganisationUnits } from "../../api/users";
 import { GroupCreatePanel } from "./GroupCreatePanel";
 import { GroupEditPanel } from "./GroupEditPanel";
 import { MemberCreatePanel } from "./MemberCreatePanel";
 import { MemberEditPanel } from "./MemberEditPanel";
 import { OrganisationCreatePanel } from "./OrganisationCreatePanel";
 import { SchemePackagesPanel } from "./SchemePackagesPanel";
+import { PackageServicesPanel } from "./PackageServicesPanel";
 import { SchemeCreatePanel } from "./SchemeCreatePanel";
 import { PolicyCreatePanel } from "./PolicyCreatePanel";
 import { PolicyMemberEnrollPanel } from "./PolicyMemberEnrollPanel";
 import { PolicyMemberEditPanel } from "./PolicyMemberEditPanel";
 import { MemberDependantsPanel } from "./MemberDependantsPanel";
 import { GroupMemberAssignPanel } from "./GroupMemberAssignPanel";
-import type { GroupRecord, MemberRecord, SchemeRecord } from "../../api/resources";
+import type { GroupRecord, MemberRecord, ResourcePage, SchemeRecord } from "../../api/resources";
 
 type ResourceName = "Members" | "Groups" | "Organisations" | "Schemes" | "Policies" | "Locations";
 type Row = Record<string, unknown> & { id: number };
 
 const configs: Record<ResourceName, { description: string; columns: [string, string][]; icon: typeof Group; action: string }> = {
   Members: { description: "View registered CBHF members and manage package enrollments.", icon: UserMultiple, action: "Add member", columns: [["number", "Member number"], ["name", "Full name"], ["gender", "Sex"], ["phone", "Phone"], ["group_name", "Group"], ["scheme_name", "Scheme"], ["organisation_name", "Organisation"]] },
-  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_number", "Group number"], ["group_name", "Group name"], ["total_members", "Total members"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
+  Groups: { description: "View community insurance groups and register new groups.", icon: Group, action: "Add group", columns: [["group_name", "Group name"], ["facility_name", "Facility"], ["total_members", "Total members"], ["package_name", "Package"], ["total_premium_amount", "Premium (UGX)"], ["amount_paid", "Amount paid (UGX)"], ["paid_as_of", "As of date"], ["registration_number", "Registration number"], ["phone_number", "Phone"]] },
   Organisations: { description: "View facilities participating in the CBHF programme.", icon: Group, action: "Add facility", columns: [["code", "Code"], ["name", "Facility"], ["type_name", "Type"], ["phone_number", "Phone"], ["email", "Email"]] },
   Schemes: { description: "Manage insurance schemes under participating facilities.", icon: Plan, action: "Add scheme", columns: [["scheme_code", "Scheme code"], ["name", "Scheme"], ["scheme_type", "Type"], ["organisation_name", "Facility"]] },
   Policies: { description: "Create and manage packages issued under insurance schemes.", icon: Security, action: "Add package", columns: [["policy_code", "Package code"], ["name", "Package"], ["scheme_name", "Scheme"], ["premium_summary", "Premium (UGX)"], ["effective_date", "Effective date"]] },
@@ -46,7 +51,9 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [selected, setSelected] = useState<number[]>([]);
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
+  // Action outcomes are toasts.
+  const setNotice = (message: string) => toast.success(message);
   const [deleting, setDeleting] = useState(false);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(TABLE_PAGE_SIZES[0]);
@@ -55,6 +62,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const [packagesRevision, setPackagesRevision] = useState(0);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [billingGroup, setBillingGroup] = useState<GroupRecord | null>(null);
   const [enrolling, setEnrolling] = useState(false);
   const [editingEnrollment, setEditingEnrollment] = useState(false);
   const [enrollmentCheck, setEnrollmentCheck] = useState<{ memberID: number; enrolled: boolean } | null>(null);
@@ -64,35 +72,55 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
   const config = configs[resource];
   const Icon = config.icon;
 
+  // Only national-level users manage several schemes. Below national level the page
+  // holds the user's one scheme, so it has no search, filter or add button.
+  const [nationalSchemes, setNationalSchemes] = useState<boolean | null>(null);
+  const search = useDebouncedValue(searchQuery.trim());
+  const [organisationTypes, setOrganisationTypes] = useState<string[]>([]);
+
+  // Every list is paged, searched and filtered on the server.
   function load() {
     setLoading(true); setError("");
-    let request: Promise<Row[]>;
+    // Below national level the Schemes page has no search box or filter, so nothing narrows it.
+    const searchesHidden = resource === "Schemes" && nationalSchemes !== true;
+    const params = { page, page_size: pageSize, q: searchesHidden ? "" : search, status: searchesHidden ? "all" : statusFilter };
+    let request: Promise<ResourcePage<Row>>;
     if (resource === "Members") {
-      request = listMembers().then((records) => records.map((record) => ({ ...record, name: `${record.first_name} ${record.last_name}`, phone: record.primary_phone_number })));
+      request = listMemberPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({ ...record, name: `${record.first_name} ${record.last_name}`, phone: record.primary_phone_number })) }));
     } else if (resource === "Groups") {
-      request = listGroups().then((records) => records.map((record) => ({ ...record })));
+      request = listGroupPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({
+        ...record,
+        package_name: record.enrollment?.package_name,
+        total_premium_amount: record.enrollment?.total_premium_amount,
+        amount_paid: record.enrollment?.amount_paid,
+        paid_as_of: record.enrollment?.paid_as_of,
+      })) }));
     } else if (resource === "Organisations") {
-      request = listOrganisationPage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listOrganisationPage({ page, page_size: pageSize, q: search, type: statusFilter === "all" ? "" : statusFilter });
     } else if (resource === "Schemes") {
-      request = listSchemePage(page, pageSize).then((result) => { setTotal(result.total); return result.items.map((record) => ({ ...record })); });
+      request = listSchemePage(params);
+      // A national unit (level 1) is only listed for users assigned at national level.
+      listSchemeOrganisationUnits().then((units) => setNationalSchemes(units.some((unit) => unit.hierarchy_level === 1))).catch(() => setNationalSchemes(false));
     } else if (resource === "Policies") {
-      request = listPolicies().then((records) => records.map((record) => ({
+      request = listPolicyPage(params).then((result) => ({ ...result, items: result.items.map((record) => ({
         ...record,
         premium_summary: record.premiums?.map((premium) => `${premium.premium_amount.toLocaleString("en-UG", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${premium.payment_frequency.toLowerCase().replaceAll("_", "-")}`).join("; ") || "Not configured",
-      })));
+      })) }));
     } else {
-      request = listResourceLocations(page, pageSize).then((result) => {
-        setTotal(result.total);
-        return result.items.map((record) => ({ ...record }));
-      });
+      request = listResourceLocations({ page, page_size: pageSize, q: search });
     }
-    request.then(setRows).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
+    request.then((result) => {
+      // A page past the end (rows removed meanwhile) comes back empty: go back to the first page.
+      if (!result.items.length && page > 1) { setPage(1); return; }
+      setTotal(result.total); setRows(result.items.map((record) => ({ ...record })));
+    }).catch((cause: Error) => setError(cause.message)).finally(() => setLoading(false));
   }
 
-  useEffect(() => { setPage(1); setSchemePackages(null); }, [resource]);
-  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); setStatusFilter("all"); load(); }, [resource, page, pageSize]);
-  const visible = useMemo(() => rows.filter((row) => JSON.stringify(row).toLowerCase().includes(searchQuery.toLowerCase()) && (statusFilter === "all" || (resource === "Organisations" ? String(row.type_name ?? "").toLowerCase() === statusFilter : String(row.status ?? "").toLowerCase() === statusFilter))), [rows, searchQuery, statusFilter, resource]);
-  const organisationTypes = useMemo(() => [...new Set(rows.map((row) => String(row.type_name ?? "")).filter(Boolean))].sort(), [rows]);
+  useEffect(() => { setPage(1); setSchemePackages(null); setStatusFilter("all"); }, [resource]);
+  useEffect(() => { setPage(1); }, [search, statusFilter]);
+  useEffect(() => { setSelected([]); setEnrolling(false); setEditingEnrollment(false); setAssigningGroup(false); load(); }, [resource, page, pageSize, search, statusFilter]);
+  useEffect(() => { if (resource === "Organisations") listOrganisationTypes().then((types) => setOrganisationTypes(types.map((type) => type.name).sort())).catch(() => setOrganisationTypes([])); }, [resource]);
+  const visible = rows;
   const managed = true;
   const displayResource = resource === "Policies" ? "Packages" : resource === "Organisations" ? "Facilities" : resource;
   const singular = resource === "Organisations" ? "facility" : resource === "Policies" ? "package" : resource.toLowerCase().replace(/s$/, "");
@@ -114,9 +142,7 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     return () => { cancelled = true; };
   }, [selectedMemberID, rows]);
 
-  const serverPaged = ["Locations", "Organisations", "Schemes"].includes(resource);
-  const clientPaging = usePagination(visible, `${resource}|${searchQuery}|${statusFilter}`);
-  const shownRows = serverPaged ? visible : clientPaging.pageItems;
+  const shownRows = visible;
   const allVisibleSelected = shownRows.length > 0 && shownRows.every((row) => selected.includes(row.id));
   const usesPersistentActions = ["Members", "Groups", "Organisations", "Schemes", "Policies"].includes(resource);
 
@@ -137,78 +163,84 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
     if (openOperations) onOpenOperations();
   }
 
+  const confirm = useConfirm();
   async function deleteRows(records = selectedRows) {
-    if (deleting || !records.length || !window.confirm(`Delete ${records.length} selected ${singular}${records.length === 1 ? "" : "s"}? Records will be retained in the database.`)) return;
-    setDeleting(true); setError(""); setNotice("");
+    if (deleting || !records.length || !(await confirm({ title: `Delete ${records.length} ${singular}${records.length === 1 ? "" : "s"}?`, body: "Records will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
+    setDeleting(true); setError("");
     try {
       const result = await deleteRecords(resource.toLowerCase() as DeletableResource, records.map((row) => row.id));
       setSelected([]); setEditing(false); setSchemePackages(null);
       if (result.deleted) setNotice(`${result.deleted} record${result.deleted === 1 ? "" : "s"} deleted.`);
       load();
-      if (result.errors.length) setError(`${result.errors.length} deletion(s) failed: ${result.errors[0]}`);
+      if (result.errors.length) toast.error(`${result.errors.length} deletion${result.errors.length === 1 ? "" : "s"} failed`, result.errors[0]);
     } finally { setDeleting(false); }
   }
 
   return <ListPage className={`resource-${resource.toLowerCase()}${usesPersistentActions ? " actions-table-page" : ""}`}>
-    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div><div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => setNotice(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div></PageHeading>
+    <PageHeading><div><h1>{displayResource}</h1><p>{config.description}</p></div>{(resource !== "Schemes" || nationalSchemes === true) && <div className="users-heading-actions"><TableSearch id={`${resource}-search`} label={`Search ${displayResource.toLowerCase()}`} placeholder={resource === "Members" ? "Type here to search members" : undefined} value={searchQuery} onChange={onSearchChange} />{["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? <div className="filter-control"><Filter size={16} /><Select id={`${resource}-filter`} labelText={`${displayResource} filter`} hideLabel value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} size="md"><SelectItem value="all" text="Filter" />{resource === "Organisations" ? organisationTypes.map((type) => <SelectItem key={type} value={type.toLowerCase()} text={type} />) : <><SelectItem value="active" text="Active" /><SelectItem value="pending" text="Pending" /><SelectItem value="inactive" text="Inactive" /></>}</Select></div> : <Button className="diagram-filter-button" kind="secondary" size="md" renderIcon={Filter} onClick={() => toast.info(`Use the search box to filter ${resource.toLowerCase()}.`)}>Filter</Button>}<Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={["Groups", "Members", "Organisations", "Schemes", "Policies"].includes(resource) ? () => { setCreating(true); setEditing(false); setEnrolling(false); setSelected([]); } : onOpenOperations}>{config.action}</Button></div>}</PageHeading>
     {error && <InlineNotification kind="error" lowContrast title={`Could not load ${displayResource.toLowerCase()}`} subtitle={error} onClose={() => setError("")} />}
-    {notice && <InlineNotification kind="success" lowContrast title={notice} onClose={() => setNotice("")} />}
     <RegistrationModal layout="entity" open={resource === "Schemes" && !!schemePackages} onClose={() => setSchemePackages(null)} size="lg">
       {resource === "Schemes" && schemePackages && <PolicyCreatePanel key={schemePackages.id} scheme={schemePackages} createdBy={createdBy} onClose={() => setSchemePackages(null)} onCreated={() => { setSchemePackages(null); setPackagesRevision((value) => value + 1); setNotice("Package created successfully."); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && creating} onClose={() => setCreating(false)} size="lg">
-      <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully."); load(); }} />
+      {resource === "Members" && creating && <MemberCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Member registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && creating} onClose={() => setCreating(false)} size="md">
-      <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />
+      {resource === "Groups" && creating && <GroupCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Group registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && creating} onClose={() => setCreating(false)} size="md">
-      {resource === "Schemes" && creating && <SchemeCreatePanel createdBy={createdByID} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Scheme registered successfully."); load(); }} />}
+      {resource === "Schemes" && creating && <SchemeCreatePanel createdBy={createdByID} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Scheme registered successfully."); load(); }} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Policies" && creating} onClose={() => setCreating(false)} size="md">
       {resource === "Policies" && creating && <PolicyCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Package created successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="organisation" open={resource === "Organisations" && creating} onClose={() => setCreating(false)} size="md">
-      <OrganisationCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Facility registered successfully."); load(); }} />
+      {resource === "Organisations" && creating && <OrganisationCreatePanel createdBy={createdBy} onClose={() => setCreating(false)} onCreated={() => { setCreating(false); setNotice("Facility registered successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Schemes" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
-      {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
+      {resource === "Schemes" && editing && selectedRow && <SchemeCreatePanel key={selectedRow.id} initial={selectedRow as unknown as SchemeRecord} createdBy={createdByID} onPackagesChanged={() => setPackagesRevision((value) => value + 1)} onClose={() => setEditing(false)} onCreated={() => { setEditing(false); setNotice("Scheme updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="entity" open={resource === "Policies" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)}>
-      {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); load(); }} />}
+      {resource === "Policies" && editing && selectedRow && <PolicyEditPanel key={selectedRow.id} id={selectedRow.id} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Package updated successfully."); setPackagesRevision((value) => value + 1); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="group" open={resource === "Groups" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="md">
-      {selectedRow && <GroupEditPanel group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
+      {resource === "Groups" && editing && selectedRow && <GroupEditPanel key={selectedRow.id} group={selectedRow as unknown as GroupRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Group updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="member" open={resource === "Members" && editing && Boolean(selectedRow)} onClose={() => setEditing(false)} size="lg">
-      {selectedRow && <MemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onAddDependant={selectedRow.is_principal ? () => { setEditing(false); setAddingDependant(true); } : undefined} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
+      {resource === "Members" && editing && selectedRow && <MemberEditPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditing(false)} onUpdated={() => { setEditing(false); setNotice("Member updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && enrolling && Boolean(selectedRow)} onClose={() => setEnrolling(false)} size="md" aria-label="Enroll member in package">
       {resource === "Members" && enrolling && selectedRow && <PolicyMemberEnrollPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setEnrolling(false)} onEnrolled={() => { setEnrolling(false); setNotice("Member enrolled in package successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal layout="edit" open={resource === "Members" && editingEnrollment && hasEnrollment} onClose={() => setEditingEnrollment(false)} size="md">
-      {selectedRow && <PolicyMemberEditPanel member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
+      {resource === "Members" && editingEnrollment && selectedRow && <PolicyMemberEditPanel key={selectedRow.id} member={selectedRow as unknown as MemberRecord} updatedBy={createdBy} onClose={() => setEditingEnrollment(false)} onUpdated={() => { setEditingEnrollment(false); setNotice("Member enrollment updated successfully."); load(); }} />}
     </RegistrationModal>
     <RegistrationModal  open={resource === "Members" && addingDependant && Boolean(selectedRow)} onClose={() => setAddingDependant(false)} size="lg">
-      {selectedRow && <MemberCreatePanel dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
+      {resource === "Members" && addingDependant && selectedRow && <MemberCreatePanel key={selectedRow.id} dependentOf={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAddingDependant(false)} onCreated={() => { setAddingDependant(false); setNotice("Dependant registered and linked successfully."); load(); }} />}
     </RegistrationModal>
-    <RegistrationModal layout="edit" open={resource === "Members" && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
-      {selectedRow && <GroupMemberAssignPanel member={selectedRow as unknown as MemberRecord} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
+    <RegistrationModal layout="edit" open={(resource === "Members" || resource === "Groups") && assigningGroup && Boolean(selectedRow)} onClose={() => setAssigningGroup(false)} size="md">
+      {(resource === "Members" || resource === "Groups") && assigningGroup && selectedRow && <GroupMemberAssignPanel key={selectedRow.id}
+        {...(resource === "Groups" ? { group: selectedRow as unknown as GroupRecord } : { member: selectedRow as unknown as MemberRecord })} createdBy={createdBy} onClose={() => setAssigningGroup(false)} onAssigned={() => { setAssigningGroup(false); setNotice("Member assigned to group successfully."); load(); }} />}
+    </RegistrationModal>
+    <RegistrationModal layout="edit" open={resource === "Groups" && Boolean(billingGroup)} onClose={() => setBillingGroup(null)} size="md">
+      {billingGroup?.enrollment && <GroupPremiumPanel key={billingGroup.enrollment.id} enrollment={billingGroup.enrollment} groupName={billingGroup.group_name} onPaymentRecorded={load} onClose={() => setBillingGroup(null)} />}
     </RegistrationModal>
     {managed && selected.length > 0 && <div className={`selection-toolbar resource-selection-toolbar${usesPersistentActions ? " resource-actions-bar" : ""}`}><strong>{selected.length} {singular}{selected.length > 1 ? "s" : ""} selected</strong>
       {selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Members", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow?.name ?? selectedRow?.group_name)}.`)}>Edit</Button>}
+      {resource === "Groups" && Boolean(selectedRow?.enrollment) && <Button kind="ghost" size="sm" onClick={() => setBillingGroup(selectedRow as unknown as GroupRecord)}>Add Payment</Button>}
       {resource === "Schemes" && selectedRow && <><Button kind="ghost" size="sm" renderIcon={Add} onClick={() => setSchemePackages({ id: selectedRow.id, name: String(selectedRow.name) })}>Add package</Button></>}
       {resource === "Members" && canEnroll && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setEnrolling(true); setEditing(false); setEditingEnrollment(false); }}>Enroll in package</Button>}
       {resource === "Members" && selected.length === 1 && Boolean(selectedRow?.is_principal) && <Button kind="ghost" size="sm" renderIcon={UserFollow} onClick={() => { setAddingDependant(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); }}>Add dependant</Button>}
       {resource === "Members" && hasEnrollment && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => { setEditingEnrollment(true); setEnrolling(false); setEditing(false); }}>Edit enrollment</Button>}
       {resource === "Members" && selected.length === 1 && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => { setAssigningGroup(true); setEditing(false); setEnrolling(false); setEditingEnrollment(false); setAddingDependant(false); }}>Assign to group</Button>}
-      <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button>
-      {resource === "Groups" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Opening member assignment transaction.", true)}>Add members</Button>}
+      {/* Delete is disabled for now. */}
+      {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void deleteRows()}>{deleting ? "Deleting…" : "Delete"}</Button> */}
+      {resource === "Groups" && selectedRow && <Button kind="ghost" size="sm" renderIcon={UserMultiple} disabled={String(selectedRow.status).toLowerCase() !== "active"} onClick={() => setAssigningGroup(true)}>Add members</Button>}
       {resource === "Organisations" && <Button kind="ghost" size="sm" renderIcon={UserMultiple} onClick={() => perform("Facility users selected.")}>Manage users</Button>}
       {resource === "Locations" && <Button kind="ghost" size="sm" renderIcon={Group} onClick={() => perform("Related organisations selected.")}>View organisations</Button>}
       <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
     </div>}
-        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && <th><Checkbox id={`${resource}-all`} labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /></th>}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead><tbody>{shownRows.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}</tr>)}</tbody></table>
+        <div className={managed ? "resource-master-detail" : ""}><div className="resource-table-wrap"><table className="resource-table"><thead><tr>{managed && <th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id={`${resource}-all`} labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} onChange={(_, data) => toggleAll(data.checked)} /> */}</th>}{config.columns.map(([, label]) => <th key={label}>{label}</th>)}</tr></thead><tbody>{shownRows.map((row) => <tr key={row.id} className={`${selected.includes(row.id) ? "selected " : ""}${resource === "Members" ? "member-link-row" : ""}`} onClick={() => resource === "Members" && row.number && onOpenMember ? onOpenMember(String(row.number)) : managed && toggle(row.id, !selected.includes(row.id))}>{managed && <td onClick={(event) => event.stopPropagation()}><Checkbox id={`${resource}-${row.id}`} labelText={`Select record ${row.id}`} hideLabel checked={selected.includes(row.id)} onChange={(_, data) => toggle(row.id, data.checked)} /></td>}{config.columns.map(([key]) => <td key={key}>{formatCellValue(key, row[key])}</td>)}</tr>)}</tbody></table>
         {loading && <div className="resource-empty"><Icon size={28} /><p>Loading {displayResource.toLowerCase()} from the database…</p></div>}
         {!loading && !error && visible.length === 0 && <div className="resource-empty"><Icon size={28} /><p>No {displayResource.toLowerCase()} found.</p></div>}
       </div>
@@ -219,11 +251,12 @@ export function ResourceBrowser({ resource, onOpenOperations, onOpenMember, crea
           <dl>{config.columns.map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{formatCellValue(key, selectedRow[key])}</dd></div>)}</dl>
           {resource === "Groups" && <dl>{[["male_members", "Male members"], ["female_members", "Female members"]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{typeof selectedRow[key] === "number" ? formatNumber(selectedRow[key]) : String(selectedRow[key] ?? "—")}</dd></div>)}</dl>}
           {resource === "Schemes" && <><SchemePackagesPanel key={selectedRow.id} schemeID={selectedRow.id} refreshKey={packagesRevision} /></>}
+          {resource === "Policies" && <PackageServicesPanel key={selectedRow.id} packageID={selectedRow.id} refreshKey={packagesRevision} />}
           {resource === "Members" && <MemberDependantsPanel memberID={selectedRow.id} />}
           {resource !== "Members" && resource !== "Schemes" && <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => ["Groups", "Policies", "Schemes"].includes(resource) ? setEditing(true) : perform(`Editing ${String(selectedRow.name ?? selectedRow.group_name ?? selectedRow.policy_code ?? selectedRow.code)}.`)}>Edit {singular}</Button>}
         </> : <div className="context-empty"><div><Icon size={34} /></div><h2>{selected.length > 1 ? `${selected.length} ${displayResource.toLowerCase()} selected` : `No ${singular} selected`}</h2><p>{selected.length > 1 ? "Choose an action from the toolbar." : `Select a ${singular} to view details and available actions.`}</p></div>}
       </aside>}
     </div>
-    <ListPageFooter>{serverPaged ? <TablePagination page={page} pageSize={pageSize} totalItems={total} onChange={(next, size) => { setPage(next); setPageSize(size); }} /> : clientPaging.pager}</ListPageFooter>
+    <ListPageFooter><TablePagination page={page} pageSize={pageSize} totalItems={total} onChange={(next, size) => { setPage(next); setPageSize(size); }} /></ListPageFooter>
   </ListPage>;
 }

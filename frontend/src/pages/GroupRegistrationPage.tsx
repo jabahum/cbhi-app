@@ -1,9 +1,11 @@
+import { GroupEnrollmentFields, readGroupEnrollment } from "../components/admin/GroupEnrollmentFields";
 import { GroupMembershipFields, readGroupMembershipCounts } from "../components/admin/GroupMembershipFields";
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { listActiveGroupTypes, registerGroup } from "../api/groups";
 import { listLocations } from "../api/locations";
 import type { GroupMemberInput, GroupRegistrationPayload, GroupType, Location } from "../types/api";
 import { apiErrorFields } from "../api/client";
+import { useToast } from "../components/layout/AppLayout";
 import { apiFieldErrors, checkContactFields, contactBlurHandler, type FieldErrors } from "../validation";
 
 const today = new Date().toISOString().slice(0, 10);
@@ -52,7 +54,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   const [error, setError] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const clearFieldError = (name: string) => setFieldErrors((current) => ({ ...current, [name]: "" }));
-  const [success, setSuccess] = useState<{ name: string; number: string } | null>(null);
+  const toast = useToast();
 
   useEffect(() => {
     listActiveGroupTypes()
@@ -90,7 +92,6 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError(null);
-    setSuccess(null);
     const form = event.currentTarget;
     if (!form.reportValidity()) return;
     const data = new FormData(form);
@@ -100,8 +101,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
 
     try {
       const payload: GroupRegistrationPayload = {
+        enrollment: readGroupEnrollment(data),
         ...readGroupMembershipCounts(data),
-        group_number: String(data.get("group_number")),
         group_name: String(data.get("group_name")),
         group_type: String(data.get("group_type")),
         registration_date: optional(data, "registration_date"),
@@ -138,7 +139,7 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
 
       setSubmitting(true);
       const created = await registerGroup(payload);
-      setSuccess({ name: created.group_name, number: created.group_number });
+      toast.success("Group registered", `${created.group_name} (${created.facility_group_number}) was created successfully.`);
       form.reset();
       setMembershipRevision(value => value + 1);
       setMembers([]);
@@ -179,12 +180,11 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
           </div>
 
           {error && <div className="alert error-alert" role="alert"><strong>Registration needs attention</strong><span>{error}</span><button onClick={() => setError(null)} aria-label="Dismiss">×</button></div>}
-          {success && <div className="alert success-alert" role="status"><strong>Group registered</strong><span>{success.name} ({success.number}) was created successfully.</span><button onClick={() => setSuccess(null)} aria-label="Dismiss">×</button></div>}
+
 
           <form onSubmit={handleSubmit}>
             <FormSection number="01" title="Group details" description="Core identity and registration information.">
               <div className="form-grid">
-                <Field label="Group number" required><input name="group_number" placeholder="e.g. GRP-000124" required /></Field>
                 <Field label="Group name" required><input name="group_name" placeholder="e.g. Bukoto Traders Association" required /></Field>
                 <Field label="Group type" required>
                   <select name="group_type" required disabled={loadingTypes}><option value="">{loadingTypes ? "Loading group types…" : "Select group type"}</option>{groupTypes.map((type) => <option key={type.id} value={type.type_name}>{type.type_name}</option>)}</select>
@@ -221,7 +221,8 @@ export function GroupRegistrationPage({ createdBy = "", onBack }: { createdBy?: 
               </div>
             </FormSection>
 
-            <FormSection number="03" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
+            <FormSection number="03" title="Package enrollment" description="Optional package, coverage dates, and copayments."><GroupEnrollmentFields key={membershipRevision} /></FormSection>
+            <FormSection number="04" title="Initial members" description="Optional — attach members who are already registered in CBHF.">
               {members.length === 0 ? <div className="empty-members"><div className="people-icon">♙</div><div><strong>No members added yet</strong><p>You can register the group now and add members later.</p></div><button type="button" className="secondary-button" onClick={() => setMembers([emptyMember()])}>+ Add member</button></div> : (
                 <div className="member-list">{members.map((member, index) => <div className="member-row" key={index}>
                   <span className="member-index">{String(index + 1).padStart(2, "0")}</span>

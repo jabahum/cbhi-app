@@ -19,7 +19,7 @@ type MemberRegistrar interface {
 	Register(context.Context, *model.MemberRegistration) (*model.Member, error)
 	List(context.Context) ([]model.Member, error)
 	FindByID(context.Context, int64) (*model.Member, error)
-	Search(context.Context, repository.MemberSearchFilters) ([]model.Member, error)
+	Search(context.Context, repository.MemberSearchFilters) ([]model.Member, int64, error)
 }
 
 type MemberUpdater interface {
@@ -27,25 +27,28 @@ type MemberUpdater interface {
 }
 
 type MemberSearchFilters struct {
+	model.ListQuery
 	UserID      int64
 	Name        *string
 	PhoneNumber *string
 	NIN         *string
+	Number      string
 }
 
 func (s *MemberService) List(ctx context.Context) ([]model.Member, error) {
-	return s.Search(ctx, MemberSearchFilters{})
-
+	members, _, err := s.Search(ctx, MemberSearchFilters{ListQuery: model.ListQuery{Page: 1, PageSize: 100}})
+	return members, err
 }
 
-func (s *MemberService) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, error) {
-	members, err := s.members.Search(ctx, repository.MemberSearchFilters{
-		UserID: filters.UserID, Name: filters.Name, PhoneNumber: filters.PhoneNumber, NIN: filters.NIN,
+func (s *MemberService) Search(ctx context.Context, filters MemberSearchFilters) ([]model.Member, int64, error) {
+	members, total, err := s.members.Search(ctx, repository.MemberSearchFilters{
+		ListQuery: filters.ListQuery, UserID: filters.UserID, Name: filters.Name, PhoneNumber: filters.PhoneNumber,
+		NIN: filters.NIN, Number: filters.Number,
 	})
 	if err != nil {
-		return nil, fmt.Errorf("list members: %w", err)
+		return nil, 0, fmt.Errorf("list members: %w", err)
 	}
-	return members, nil
+	return members, total, nil
 }
 
 func (s *MemberService) GetByID(ctx context.Context, id int64) (*model.Member, error) {
@@ -101,7 +104,90 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 	if registration == nil {
 		return nil, invalidMemberRegistration("registration is required")
 	}
+	if err := normalizeRegistration(registration); err != nil {
+		return nil, err
+	}
+	if len(registration.Dependants) > 0 {
+		if registration.PolicyEnrollment == nil || !registration.PolicyEnrollment.IsPrincipal {
+			return nil, invalidMemberRegistration("dependants can only be added when the member is enrolled on a package as a principal")
+		}
+		if err := validateDependants(registration.Dependants, registration.Member.CreatedBy); err != nil {
+			return nil, err
+		}
+	}
 
+	member, err := s.members.Register(ctx, registration)
+	if err != nil {
+		return nil, fmt.Errorf("register member: %w", err)
+	}
+	return member, nil
+}
+
+// DependantRegistrar adds dependants under an existing principal enrollment.
+type DependantRegistrar interface {
+	RegisterDependants(context.Context, int64, []model.MemberRegistration) ([]model.Member, error)
+}
+
+// RegisterDependants validates new dependants and enrolls them under the
+// principal enrollment, all in one transaction.
+func (s *MemberService) RegisterDependants(ctx context.Context, principalPolicyMemberID int64, createdBy string, dependants []model.MemberRegistration) ([]model.Member, error) {
+	if principalPolicyMemberID <= 0 {
+		return nil, invalidMemberRegistration("a principal enrollment is required to add dependants")
+	}
+	if err := validateDependants(dependants, createdBy); err != nil {
+		return nil, err
+	}
+	registrar, ok := s.members.(DependantRegistrar)
+	if !ok {
+		return nil, errors.New("register dependants: repository does not support dependants")
+	}
+	created, err := registrar.RegisterDependants(ctx, principalPolicyMemberID, dependants)
+	if err != nil {
+		return nil, fmt.Errorf("register dependants: %w", err)
+	}
+	return created, nil
+}
+
+// validateDependants applies the member registration rules to each dependant.
+// Their package, dates and status come from the principal's enrollment, so
+// only the relationship to the principal is checked here.
+func validateDependants(dependants []model.MemberRegistration, createdBy string) error {
+	for i := range dependants {
+		dependant := &dependants[i]
+		if strings.TrimSpace(dependant.Member.CreatedBy) == "" {
+			dependant.Member.CreatedBy = createdBy
+		}
+		label := fmt.Sprintf("dependant %d", i+1)
+		if name := strings.TrimSpace(dependant.Member.FirstName + " " + dependant.Member.LastName); name != "" {
+			label += " (" + name + ")"
+		}
+		enrollment := dependant.PolicyEnrollment
+		switch {
+		case len(dependant.Dependants) > 0:
+			return invalidMemberRegistration(label + ": a dependant cannot have dependants")
+		case enrollment == nil || enrollment.RelationshipType == nil || *enrollment.RelationshipType <= 0:
+			return invalidMemberRegistration(label + ": relationship to the principal is required")
+		case enrollment.Payment != nil:
+			return invalidMemberRegistration(label + ": dependants are covered by the principal member's premium")
+		}
+		dependant.PolicyEnrollment = nil
+		err := normalizeRegistration(dependant)
+		dependant.PolicyEnrollment = enrollment
+		if err != nil {
+			var field *FieldError
+			detail := strings.TrimPrefix(err.Error(), ErrInvalidMemberRegistration.Error()+": ")
+			if errors.As(err, &field) {
+				detail = field.Message
+			}
+			return invalidMemberRegistration(label + ": " + detail)
+		}
+		enrollment.CreatedBy = dependant.Member.CreatedBy
+	}
+	return nil
+}
+
+// normalizeRegistration trims a registration and checks its required fields.
+func normalizeRegistration(registration *model.MemberRegistration) error {
 	m := &registration.Member
 	a := &registration.Address
 	m.Number = strings.TrimSpace(m.Number)
@@ -130,36 +216,36 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 
 	switch {
 	case m.FirstName == "":
-		return nil, invalidMemberRegistration("first_name is required")
+		return invalidMemberRegistration("first_name is required")
 	case m.LastName == "":
-		return nil, invalidMemberRegistration("last_name is required")
+		return invalidMemberRegistration("last_name is required")
 	case m.DateOfBirth.IsZero():
-		return nil, invalidMemberRegistration("date_of_birth is required")
+		return invalidMemberRegistration("date_of_birth is required")
 	case m.Status == "":
-		return nil, invalidMemberRegistration("status is required")
+		return invalidMemberRegistration("status is required")
 	case m.CreatedBy == "":
-		return nil, invalidMemberRegistration("created_by is required")
+		return invalidMemberRegistration("created_by is required")
 	case m.PrimaryPhoneNumber != nil && *m.PrimaryPhoneNumber != "" && !ugandaPhonePattern.MatchString(*m.PrimaryPhoneNumber):
-		return nil, fieldError(ErrInvalidMemberRegistration, "primary_phone_number", "primary_phone_number must be a valid Ugandan phone number")
+		return fieldError(ErrInvalidMemberRegistration, "primary_phone_number", "primary_phone_number must be a valid Ugandan phone number")
 	case m.AlternatePhoneNumber != nil && *m.AlternatePhoneNumber != "" && !ugandaPhonePattern.MatchString(*m.AlternatePhoneNumber):
-		return nil, fieldError(ErrInvalidMemberRegistration, "alternate_phone_number", "alternate_phone_number must be a valid Ugandan phone number")
+		return fieldError(ErrInvalidMemberRegistration, "alternate_phone_number", "alternate_phone_number must be a valid Ugandan phone number")
 	case a.AddressTypeCode == "":
-		return nil, invalidMemberRegistration("address_type_code is required")
+		return invalidMemberRegistration("address_type_code is required")
 	case a.Status == "":
-		return nil, invalidMemberRegistration("address status is required")
+		return invalidMemberRegistration("address status is required")
 	case a.EffectiveStartDate.IsZero():
-		return nil, invalidMemberRegistration("address effective_start_date is required")
+		return invalidMemberRegistration("address effective_start_date is required")
 	}
 	if r := registration.Relationship; r != nil {
 		switch {
 		case r.RelatedMemberNumber == "":
-			return nil, invalidMemberRegistration("related_member_number is required")
+			return invalidMemberRegistration("related_member_number is required")
 		case r.RelationshipTypeCode == "":
-			return nil, invalidMemberRegistration("relationship_type_code is required")
+			return invalidMemberRegistration("relationship_type_code is required")
 		case r.Status == "":
-			return nil, invalidMemberRegistration("relationship status is required")
+			return invalidMemberRegistration("relationship status is required")
 		case r.EffectiveFrom.IsZero():
-			return nil, invalidMemberRegistration("relationship effective_from is required")
+			return invalidMemberRegistration("relationship effective_from is required")
 		}
 	}
 	if assignment := registration.GroupAssignment; assignment != nil {
@@ -170,11 +256,11 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 		}
 		switch {
 		case assignment.GroupNumber == "":
-			return nil, invalidMemberRegistration("group_assignment.group_number is required")
+			return invalidMemberRegistration("group_assignment.group_number is required")
 		case assignment.GroupMember.JoinDate.IsZero():
-			return nil, invalidMemberRegistration("group_assignment.join_date is required")
+			return invalidMemberRegistration("group_assignment.join_date is required")
 		case assignment.GroupMember.ExitDate != nil && assignment.GroupMember.ExitDate.Before(assignment.GroupMember.JoinDate):
-			return nil, invalidMemberRegistration("group_assignment.exit_date cannot precede join_date")
+			return invalidMemberRegistration("group_assignment.exit_date cannot precede join_date")
 		}
 	}
 	if enrollment := registration.PolicyEnrollment; enrollment != nil {
@@ -182,26 +268,21 @@ func (s *MemberService) Register(ctx context.Context, registration *model.Member
 		enrollment.CreatedBy = strings.TrimSpace(enrollment.CreatedBy)
 		switch {
 		case enrollment.PolicyID <= 0:
-			return nil, invalidMemberRegistration("policy_enrollment.policy_id is required")
+			return invalidMemberRegistration("policy_enrollment.policy_id is required")
 		case enrollment.EffectiveDate.IsZero():
-			return nil, invalidMemberRegistration("policy_enrollment.effective_date is required")
+			return invalidMemberRegistration("policy_enrollment.effective_date is required")
 		case enrollment.ExpiryDate != nil && enrollment.ExpiryDate.Before(enrollment.EffectiveDate):
-			return nil, invalidMemberRegistration("policy_enrollment.expiry_date cannot precede effective_date")
+			return invalidMemberRegistration("policy_enrollment.expiry_date cannot precede effective_date")
 		case enrollment.Status == "":
-			return nil, invalidMemberRegistration("policy_enrollment.status is required")
+			return invalidMemberRegistration("policy_enrollment.status is required")
 		case enrollment.CreatedBy == "":
 			enrollment.CreatedBy = m.CreatedBy
 		}
 		if !enrollment.IsPrincipal && (enrollment.RelationshipType == nil || enrollment.PrincipalPolicyMemberID == nil) {
-			return nil, invalidMemberRegistration("policy_enrollment principal and relationship type are required for a dependant")
+			return invalidMemberRegistration("policy_enrollment principal and relationship type are required for a dependant")
 		}
 	}
-
-	member, err := s.members.Register(ctx, registration)
-	if err != nil {
-		return nil, fmt.Errorf("register member: %w", err)
-	}
-	return member, nil
+	return nil
 }
 
 func invalidMemberRegistration(message string) error {

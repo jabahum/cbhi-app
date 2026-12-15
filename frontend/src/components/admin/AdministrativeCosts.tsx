@@ -1,12 +1,14 @@
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
 import { REPORT_CATEGORY } from "../reports/reportCategory";
 import { useEffect, useState, type FormEvent } from "react";
-import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem, Modal } from "@carbon/react";
-import { Building, Calendar, Cost, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
-import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader } from "../layout/Registration";
+import { Button, Checkbox, InlineNotification, TextInput, Select, SelectItem } from "@carbon/react";
+import { Building, Calendar, Money, Wallet, Save, Add, TrashCan, Download, Edit, Filter, Tag } from "@carbon/icons-react";
+import { FormActions, FormSection, RegistrationForm, RegistrationModal, RegistrationHeader, useGuardedClose } from "../layout/Registration";
+import { useConfirm } from "../layout/AppLayout";
 import { ListPage, ListPageFooter, PageHeading, TableSearch, usePagination } from "../layout/ListPage";
+import { useToast } from "../layout/AppLayout";
 import { administrativeCostEntries, listAdministrativeCosts, saveAdministrativeCost, deleteAdministrativeCost, type AdministrativeCost, type FinancialDetails } from "../../api/administrativeCosts";
-import "./AdministrativeCosts.css";
+import "../../styles/AdministrativeCosts.css";
 import { costCategories, downloadFinancialLedgerCSV, formatMonth, ledgerLines } from "./financialRecordsCSV";
 
 const addCostsTitle = "Additional Revenue and Administrative Costs";
@@ -24,11 +26,9 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   const [costs, setCosts] = useState<AdministrativeCost[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const toast = useToast();
   const [selected, setSelected] = useState<number[]>([]);
-  const [deleting, setDeleting] = useState<AdministrativeCost[]>([]);
-  const [deleteBusy, setDeleteBusy] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const confirm = useConfirm();
   const [monthFilter, setMonthFilter] = useState("all");
   const [facilityFilter, setFacilityFilter] = useState("all");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -40,24 +40,25 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   useEffect(load, []);
   function saved(cost: AdministrativeCost) {
     setCosts(current => [...current.filter(row => row.id !== cost.id), cost].sort((a,b) => b.month.localeCompare(a.month) || a.organisation_name.localeCompare(b.organisation_name)));
-    setNotice(`Costs for ${formatMonth(cost.month)} saved for ${cost.organisation_name}.`);
+    toast.success("Financial records updated", `Costs for ${formatMonth(cost.month)} saved for ${cost.organisation_name}.`);
     setOpen(false); setEditing(null); setBusy(false); setSelected([]);
   }
-  async function remove() {
-    if (!deleting.length || deleteBusy) return;
-    setDeleteBusy(true); setDeleteError("");
+  // Asks first; the dialog shows progress and any error, and records deleted before a failure leave the list.
+  async function remove(records: AdministrativeCost[]) {
+    if (!records.length) return;
     const removed: number[] = [];
-    try {
-      for (const cost of deleting) { await deleteAdministrativeCost(cost.id); removed.push(cost.id); }
-      setNotice(deleting.length === 1 ? `Costs for ${formatMonth(deleting[0].month)} deleted.` : `${deleting.length} financial records deleted.`);
-      setDeleting([]); setSelected([]);
-    } catch (cause) { setDeleteError(cause instanceof Error ? cause.message : "Could not delete costs."); }
-    finally {
-      setCosts(current => current.filter(cost => !removed.includes(cost.id)));
-      setDeleting(current => current.filter(cost => !removed.includes(cost.id)));
-      setDeleteBusy(false);
-    }
+    const deleted = await confirm({
+      title: records.length === 1 ? "Delete financial record?" : `Delete ${records.length} financial records?`,
+      body: `${records.length === 1 ? `Delete costs for ${formatMonth(records[0].month)} at ${records[0].details?.facility_name ?? records[0].organisation_name}?` : `Delete the ${records.length} selected records?`} This removes the costs and revenue entries in ${records.length === 1 ? "this record" : "these records"}.`,
+      confirmLabel: "Delete", busyLabel: "Deleting…", danger: true,
+      action: async () => {
+        try { for (const cost of records) if (!removed.includes(cost.id)) { await deleteAdministrativeCost(cost.id); removed.push(cost.id); } }
+        finally { setCosts(current => current.filter(cost => !removed.includes(cost.id))); }
+      },
+    });
+    if (deleted) { toast.success("Financial records updated", records.length === 1 ? `Costs for ${formatMonth(records[0].month)} deleted.` : `${records.length} financial records deleted.`); setSelected([]); }
   }
+
   const lines = costs.flatMap(ledgerLines);
   const months = [...new Set(lines.map(line => line.cost.month))].sort((a, b) => b.localeCompare(a));
   const facilities = [...new Set(lines.map(line => line.facility))].sort((a, b) => a.localeCompare(b));
@@ -81,14 +82,9 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
   return <ListPage className="administrative-costs-page actions-table-page">
     <PageHeading><div><h1>Scheme Monthly Report</h1><p>Manage revenue and monthly costs for your assigned scheme and facility.</p></div></PageHeading>
     {error && <InlineNotification kind="error" title="Could not load financial records" subtitle={error} lowContrast onClose={() => setError("")} />}
-    {notice && <InlineNotification kind="success" title="Financial records updated" subtitle={notice} lowContrast onClose={() => setNotice("")} />}
-    {open && <RegistrationModal open size="lg" className="financial-cost-modal" preventCloseOnClickOutside aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
+    {open && <RegistrationModal open size="lg" className="financial-cost-modal" aria-label={editing ? "Edit costs" : addCostsTitle} onClose={() => { if (!busy) setOpen(false); }}>
       <FinancialCostForm record={editing} onSaved={saved} onCancel={() => { if (!busy) setOpen(false); }} onBusyChange={setBusy} />
     </RegistrationModal>}
-    {deleting.length > 0 && <Modal open danger size="sm" modalHeading={deleting.length === 1 ? "Delete financial record?" : `Delete ${deleting.length} financial records?`} primaryButtonText={deleteBusy ? "Deleting…" : "Delete"} secondaryButtonText="Cancel" primaryButtonDisabled={deleteBusy} preventCloseOnClickOutside onRequestClose={() => { if (!deleteBusy) setDeleting([]); }} onRequestSubmit={() => void remove()}>
-      <p>{deleting.length === 1 ? `Delete costs for ${formatMonth(deleting[0].month)} at ${deleting[0].details?.facility_name ?? deleting[0].organisation_name}?` : `Delete the ${deleting.length} selected records?`} This removes the costs and revenue entries in {deleting.length === 1 ? "this record" : "these records"}.</p>
-      {deleteError && <InlineNotification kind="error" title="Could not delete record" subtitle={deleteError} hideCloseButton />}
-    </Modal>}
     <section className="financial-ledger-filters" aria-label="Filter and manage financial records">
       <div className="filter-control"><Calendar size={16} /><Select id="administrative-costs-month-filter" labelText="Month" hideLabel size="md" value={monthFilter} onChange={event => setMonthFilter(event.target.value)}><SelectItem value="all" text="All months" />{months.map(month => <SelectItem key={month} value={month} text={formatMonth(month)} />)}</Select></div>
       <div className="filter-control"><Building size={16} /><Select id="administrative-costs-facility-filter" labelText="Facility" hideLabel size="md" value={facilityFilter} onChange={event => setFacilityFilter(event.target.value)}><SelectItem value="all" text="All facilities" />{facilities.map(facility => <SelectItem key={facility} value={facility} text={facility} />)}</Select></div>
@@ -98,31 +94,32 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
       <div className="financial-ledger-actions users-heading-actions">
         <TableSearch id="administrative-costs-search" label="Search costs" value={searchQuery} onChange={onSearchChange} />
         <Button className="financial-export-button" kind="secondary" size="md" renderIcon={Download} disabled={loading || !visibleLines.length} onClick={() => downloadFinancialLedgerCSV(visibleLines)}>Export CSV</Button>
-        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Add costs</Button>
+        <Button className="diagram-primary-action" kind="primary" size="md" renderIcon={Add} onClick={() => openEditor(null)}>Generate Report</Button>
       </div>
     </section>
     {selected.length > 0 && <div className="selection-toolbar resource-selection-toolbar resource-actions-bar">
       <strong>{selected.length} record{selected.length > 1 ? "s" : ""} selected</strong>
         {selectedCosts.length === 1 && <Button kind="ghost" size="sm" renderIcon={Edit} onClick={() => openEditor(selectedCosts[0])}>Edit</Button>}
-        <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => { setDeleting(selectedCosts); setDeleteError(""); }}>Delete</Button>
+        {/* Delete is disabled for now. */}
+        {/* <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} onClick={() => void remove(selectedCosts)}>Delete</Button> */}
         <button className="toolbar-close" aria-label="Clear selection" onClick={() => setSelected([])}>×</button>
 
     </div>}
     <section className="resource-table-wrap administrative-cost-table" aria-label="Financial ledger" aria-busy={loading}>
-      <table className="resource-table"><thead><tr><th><Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /></th><th>Month</th><th>Facility</th><th>Scheme</th><th>Organisation</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
+      <table className="resource-table"><thead><tr><th>{/* Select all is hidden: no action follows it. */}{/* <Checkbox id="administrative-costs-select-all" labelText={allVisibleSelected ? "Unselect all" : "Select all"} hideLabel checked={allVisibleSelected} disabled={!visibleLines.length} onChange={(_, data) => toggleAll(data.checked)} /> */}</th><th>Month</th><th>Created at</th><th>Facility</th><th>Scheme</th><th>Health facility</th><th>Cost Category</th><th>Type</th><th>Revenue category</th><th>Revenue source</th><th>Category</th><th>Amount (UGX)</th></tr></thead>
         <tbody>{!loading && pageItems.map(line => {
           const isSelected = selected.includes(line.cost.id);
           return <tr key={line.key} className={`financial-ledger-row${isSelected ? " selected" : ""}`} onClick={() => toggle(line.cost.id, !isSelected)}>
             <td onClick={event => event.stopPropagation()}><Checkbox id={`administrative-cost-line-${line.key}`} labelText={`Select costs for ${formatMonth(line.cost.month)} at ${line.facility}`} hideLabel checked={isSelected} onChange={(_, data) => toggle(line.cost.id, data.checked)} /></td>
-            <td>{line.month}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
+            <td>{line.month}</td><td>{line.createdAt}</td><td>{line.facility}</td><td>{line.scheme}</td><td>{line.cost.organisation_name}</td>
             <td><span className={`financial-entry-tag ${line.costCategory === "Revenue" ? "revenue" : "cost"}`}>{line.costCategory}</span></td>
             <td>{line.type}</td><td>{line.revenueCategory}</td><td>{line.revenueSource}</td><td>{REPORT_CATEGORY}</td>
             <td className="financial-amount">{currency(line.amount)}</td>
           </tr>;
         })}</tbody>
       </table>
-      {loading && <div className="resource-empty" role="status"><Cost size={28} /><p>Loading administrative costs…</p></div>}
-      {!loading && !visibleLines.length && <div className="resource-empty"><Cost size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Add costs to create a record."}</p></div>}
+      {loading && <div className="resource-empty" role="status"><Wallet size={28} /><p>Loading administrative costs…</p></div>}
+      {!loading && !visibleLines.length && <div className="resource-empty"><Wallet size={28} /><p>{costs.length ? "No financial records match your search or filters." : "No administrative costs found. Select Generate Report to create a record."}</p></div>}
       {!loading && error && <Button size="sm" kind="ghost" onClick={load}>Reload records</Button>}
     </section>
     <ListPageFooter>{pager}</ListPageFooter>
@@ -130,6 +127,7 @@ export function AdministrativeCosts({ searchQuery = "", onSearchChange }: { sear
 }
 
 export function FinancialCostForm({ record: editing = null, onSaved, onCancel, onBusyChange }: { record?: AdministrativeCost | null; onSaved: (cost: AdministrativeCost) => void; onCancel: () => void; onBusyChange?: (busy: boolean) => void }) {
+  const guardClose = useGuardedClose();
   const [revenueKeys, setRevenueKeys] = useState<number[]>(editing?.details?.revenues?.map((_, i) => i) ?? []);
   const [nextRevenueKey, setNextRevenueKey] = useState(editing?.details?.revenues?.length ?? 0);
   const [categories, setCategories] = useState<Record<number,string>>({});
@@ -169,9 +167,9 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
           <TextInput size="sm" id="administrative-cost-month" name="month" type="month" labelText="Month" value={month} max={currentMonth()} min="0001-01" onChange={event => setMonth(event.target.value)} required disabled={saving || !!editing} />
         </div>
       </FormSection>
-      <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Cost size={19} />}>
+      <FormSection id="administrative-cost-form-section" title="Additional Costs (excluding utilization)" icon={<Wallet size={19} />}>
         <div className="member-section-grid administrative-cost-fields">
-          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} required disabled={saving} />)}
+          {[["hr_cost","HR costs (UGX)"]].map(([key,label]) => <FormattedNumberInput key={key} size="sm" id={key} name={key} labelText={label} maxDigits={12} defaultValue={Number(editing?.details?.[key as keyof FinancialDetails] ?? 0)} disabled={saving} />)}
         </div>
         {costKeys.map((key, count) => {
           const type = costTypes[key] ?? initialCosts[key]?.type ?? "";
@@ -190,7 +188,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || costKeys.length >= 100} onClick={() => { setCostKeys(keys => [...keys, nextCostKey]); setNextCostKey(key => key + 1); }}>Add Administrative Cost entry</Button>
         <p className="administrative-cost-form-note">Add each administration cost separately. Scheme, facility and location information is linked automatically. Edit updates only the selected record.</p>
       </FormSection>
-      <FormSection id="financial-revenues" title="Additional Revenue information" icon={<Cost size={19} />}>
+      <FormSection id="financial-revenues" title="Additional Revenue information" icon={<Money size={19} />}>
         {revenueKeys.map((key,index) => { const entry=editing?.details?.revenues?.[key];
           const source = sources[key] ?? (entry?.source === "Clients" ? "" : entry?.source) ?? "";
           const category = categories[key] ?? entry?.category ?? "Financial";
@@ -206,7 +204,7 @@ export function FinancialCostForm({ record: editing = null, onSaved, onCancel, o
         <Button className="financial-entry-add" kind="ghost" size="sm" type="button" renderIcon={Add} disabled={saving || revenueKeys.length>=100} onClick={()=>{setRevenueKeys(keys=>[...keys,nextRevenueKey]);setNextRevenueKey(key=>key+1);}}>Add revenue entry</Button>
       </FormSection>
       </div>
-      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={onCancel}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save financial details"}</Button></FormActions>
+      <FormActions><Button kind="secondary" size="sm" type="button" disabled={saving} onClick={guardClose(onCancel)}>Cancel</Button><Button size="sm" type="submit" renderIcon={Save} disabled={saving}>{saving ? "Saving…" : "Save report"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }

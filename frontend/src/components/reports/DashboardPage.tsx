@@ -1,4 +1,3 @@
-import { REPORT_CATEGORY } from "./reportCategory";
 import { CoPaymentsReport } from "./CoPaymentsReport";
 import { ServiceUtilizationReport } from "./ServiceUtilizationReport";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -7,13 +6,14 @@ import { InlineNotification } from "@carbon/react";
 import { UserMultiple, UserFollow, Renew, Umbrella, Hospital, ChartLine, Download, Information } from "@carbon/icons-react";
 import { getDashboard, type DashboardReport } from "../../api/reports/dashboard";
 import { hierarchyMatcher, percent, summarize, summarizeDemographics } from "./dashboardData";
-import "./DashboardPage.css";
+import "../../styles/DashboardPage.css";
 import { PremiumPaymentsReport } from "./PremiumPaymentsReport";
 import { MembershipReport, type MembershipReportHandle, type MembershipReportStatus } from "./MembershipReport";
-const empty: DashboardReport = { units: [], metrics: [] };
+const empty: DashboardReport = { units: [], metrics: [], implementing_facilities: [], facility_groups: [] };
 const number = (value: number) => value.toLocaleString("en-UG");
-const dateString = (d: Date) => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
-const today = () => dateString(new Date());
+const reportingDate = new Intl.DateTimeFormat("sv-SE", { timeZone: "Africa/Kampala", year: "numeric", month: "2-digit", day: "2-digit" });
+const today = () => reportingDate.format();
+const dateString = (date: Date) => date.toISOString().slice(0, 10);
 const icons = [UserMultiple, UserFollow, UserMultiple, Renew, Umbrella, Hospital, ChartLine, ChartLine];
 function IndicatorCard({ label, value, definition, note, index }: { label: string; value: string; definition: string; note: string; index: number }) {
   const [dismissed, setDismissed] = useState(false);
@@ -21,8 +21,8 @@ function IndicatorCard({ label, value, definition, note, index }: { label: strin
   const definitionID = `performance-definition-${index}`;
   return <article className={`performance-stat tone-${index}${dismissed ? " tooltip-dismissed" : ""}`} tabIndex={0} aria-describedby={definitionID}
     onMouseEnter={() => setDismissed(false)} onFocus={() => setDismissed(false)} onKeyDown={event => { if (event.key === "Escape") setDismissed(true); }}>
-    <span className="performance-stat-icon" aria-hidden="true"><Icon size={23} /></span>
-    <h2>{label} <Information size={12} aria-hidden="true" /></h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
+    <span className="performance-stat-icon" aria-hidden="true"><Icon size={26} /></span>
+    <h2>{label}</h2><strong>{value}</strong><p className="performance-stat-note">{note}</p>
     <div className="performance-definition" id={definitionID} role="tooltip"><strong>{label}</strong><p>{definition}</p></div>
   </article>;
 }
@@ -95,13 +95,18 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     return () => controller.abort();
   }, [start,end,revision]);
   const inScope = useMemo(() => hierarchyMatcher(data.units), [data.units]);
-  const scope = facility || district || region;
+  const facilityGroups = data.facility_groups ?? [];
+  const facilityAccount = facilityGroups.length > 0;
+  const showGeographyFilters = updated !== null && !error && !facilityAccount;
+  const scope = showGeographyFilters ? facility || district || region : "";
   const scoped = useMemo(() => data.metrics.filter(row => !scope || inScope(row.unit_id,Number(scope))), [data,scope,inScope]);
   const totals = summarize(scoped);
   const regions = data.units.filter(u => u.hierarchy_level === 2);
   const districts = data.units.filter(u => u.hierarchy_level === 3 && (!region || inScope(u.id,Number(region))));
   const facilities = data.units.filter(u => u.hierarchy_level === 6 && (!(district || region) || inScope(u.id,Number(district || region))));
-  const implementing = facilities.filter(u => (!facility || u.id === Number(facility)) && scoped.some(row => row.enrolled > 0 && inScope(row.unit_id,u.id)));
+  const scopedUnitCount = (facilityAccount ? facilityGroups : data.implementing_facilities)
+    .filter(row => !scope || inScope(row.unit_id, Number(scope)))
+    .reduce((sum, row) => sum + row.count, 0);
   const scopeName = data.units.find(u => u.id === Number(scope))?.org_unit_name ?? "All assigned facilities";
   const monthly = new Map<string,number>(); scoped.forEach(row => row.trend.forEach(p => monthly.set(p.month,(monthly.get(p.month) ?? 0)+p.enrolled)));
   const points = [...monthly].sort(([a],[b]) => a.localeCompare(b));
@@ -110,36 +115,41 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
   const cards = [
     ["Ever enrolled members",number(totals.enrolled),"Distinct current member records enrolled on or before the period end.",`${percent(totals.enrolled,totals.registered)} of registered members`],
     ["Currently enrolled members",number(totals.active),"Active, living members with an active package enrollment covering the period end. Uses current record statuses.",`${percent(totals.active,totals.registered)} of registered members`],
-    ["Retention rate",percent(totals.active,totals.enrolled),"Currently enrolled members ÷ ever enrolled members × 100, using the selected reporting period end and organisation scope.","Currently enrolled / ever enrolled"],
+    ["Growth rate",percent(totals.active,totals.enrolled),"Currently enrolled members ÷ ever enrolled members × 100, using the selected reporting period end and organisation scope.","Currently enrolled / ever enrolled"],
     ["CBHF coverage","—","Active covered members ÷ target population for the selected geography × 100.","Target population not configured"],
-    ["Implementing facilities",number(implementing.length),"Facilities in the organisation hierarchy with enrolled members at that facility or its descendants.","Of assigned facilities"],
+    !updated || error ? null : facilityAccount
+      ? ["Groups",number(scopedUnitCount),"Current groups registered at your assigned facilities.","Current groups in scope"]
+      : ["Implementing facilities",number(scopedUnitCount),"Providers with an active scheme at their organisation unit, within your assigned scope and the selected geography.","Providers with active schemes"],
     ["Utilization rate",percent(totals.users,totals.active),"Distinct active members with services recorded in completed encounters during the period ÷ active members at period end × 100.","Active members accessing services"],
     ["Utilization ratio",percent(totals.costs,totals.premiums),"Utilization cost (covered service costs) ÷ premiums collected × 100 for the selected period and organisation scope. Undefined when no premiums are collected.","Utilization cost / premiums collected"],
   ];
   const changeScope = (update: () => void) => { update(); };
   const setPreset = (label: string) => {
     setPeriod(label); if (label === "Custom") return;
-    const now = new Date(); let from = new Date(now.getFullYear(),0,1), to = now;
-    if (label === "Current Month") from = new Date(now.getFullYear(),now.getMonth(),1);
-    if (label === "Last Month") { from = new Date(now.getFullYear(),now.getMonth()-1,1); to = new Date(now.getFullYear(),now.getMonth(),0); }
-    if (label === "Current Quarter") from = new Date(now.getFullYear(),Math.floor(now.getMonth()/3)*3,1);
+    const currentDate = today();
+    const [year, monthNumber] = currentDate.split("-").map(Number);
+    const month = monthNumber - 1;
+    let from = new Date(Date.UTC(year, 0, 1));
+    let to = new Date(currentDate);
+    if (label === "Current Month") from = new Date(Date.UTC(year, month, 1));
+    if (label === "Last Month") {
+      from = new Date(Date.UTC(year, month - 1, 1));
+      to = new Date(Date.UTC(year, month, 0));
+    }
+    if (label === "Current Quarter") from = new Date(Date.UTC(year, Math.floor(month / 3) * 3, 1));
     setStart(dateString(from)); setEnd(dateString(to));
   };
-  const exportReport = () => {
-    const rows = [["Indicator","Value","Scope","Period start","Period end","Category"],...cards.map(([label,value]) => [label,value,scopeName,start,end,REPORT_CATEGORY])];
-    const csv = rows.map(row => row.map(value => `"${value.replaceAll('"','""')}"`).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
-    const link = document.createElement("a"); link.href = url; link.download = `cbhf-overview-${end}.csv`; link.click(); URL.revokeObjectURL(url);
-  };
   const reportStatus = tab === "co-payments" ? coPaymentsStatus : tab === "utilization" ? utilizationStatus : tab === "premiums" ? premiumsStatus : tab === "membership" ? membershipStatus : { loading, error, updated };
-  const navigation = (<div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership", "premiums", "co-payments", "utilization"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : value === "membership" ? "Membership" : value === "premiums" ? "Premiums" : value === "co-payments" ? "Co-Payments" : " Utilization"}</button>)}</div>);
-  const toolbar = (<header className="overview-toolbar"><div className="dashboard-header-navigation">{navigation}</div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label><span className="overview-updated"><i />{reportStatus.loading ? "Updating…" : reportStatus.error ? "Update failed" : reportStatus.updated ? `Updated ${reportStatus.updated.toLocaleTimeString("en-UG",{hour:"2-digit",minute:"2-digit"})}` : "Not loaded"}</span><button className="overview-refresh" aria-label="Refresh dashboard" onClick={() => setRevision(v => v+1)} disabled={reportStatus.loading}><Renew size={17} /></button><button className="overview-export" onClick={() => tab === "co-payments" ? coPaymentsRef.current?.exportCSV() : tab === "utilization" ? utilizationRef.current?.exportCSV() : tab === "premiums" ? premiumsRef.current?.exportCSV() : tab === "membership" ? membershipRef.current?.exportCSV() : exportReport()} disabled={reportStatus.loading || !!reportStatus.error}><Download size={16} />Export</button></div></header>);
+  const navigation = (<div className="dashboard-report-tabs" role="group" aria-label="Dashboard reports">{["overview", "membership", "premiums", "co-payments", "utilization"].map(value => <button key={value} aria-pressed={tab === value} onClick={() => setTab(value)}>{value === "overview" ? "Overview" : value === "membership" ? "Membership" : value === "premiums" ? "Premiums" : value === "co-payments" ? "Copayment" : "Utilization"}</button>)}</div>);
+  const toolbar = (<header className="overview-toolbar"><div className="dashboard-header-navigation">{navigation}</div><div className="overview-toolbar-actions"><label>From<input type="date" value={start} max={end} onChange={e => { setStart(e.target.value); setPeriod("Custom"); }} /></label><span className="date-separator">–</span><label>To<input type="date" value={end} min={start} max={today()} onChange={e => { setEnd(e.target.value); setPeriod("Custom"); }} /></label>{tab !== "overview" && <button className="overview-export" onClick={() => tab === "co-payments" ? coPaymentsRef.current?.exportCSV() : tab === "utilization" ? utilizationRef.current?.exportCSV() : tab === "premiums" ? premiumsRef.current?.exportCSV() : tab === "membership" ? membershipRef.current?.exportCSV() : undefined} disabled={reportStatus.loading || !!reportStatus.error}><Download size={16} />Export</button>}</div></header>);
   return <div className="dashboard-page performance-dashboard" aria-label={`CBHF overview for ${accountName}`}>
     {toolbarTarget === undefined ? toolbar : toolbarTarget ? createPortal(toolbar,toolbarTarget) : null}
     <section className="performance-filters" aria-label="Dashboard filters">
+      {showGeographyFilters && <>
       <label>Region<select value={region} onChange={e => changeScope(() => { setRegion(e.target.value); setDistrict(""); setFacility(""); })}><option value="">All assigned regions</option>{regions.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
       <label>District<select value={district} onChange={e => changeScope(() => { setDistrict(e.target.value); setFacility(""); })}><option value="">All assigned districts</option>{districts.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
       <label>Facility<select value={facility} onChange={e => changeScope(() => setFacility(e.target.value))}><option value="">All assigned facilities</option>{facilities.map(u => <option key={u.id} value={u.id}>{u.org_unit_name}</option>)}</select></label>
+      </>}
       <div className="overview-periods" aria-label="Reporting period">{["Current Month","Last Month","Current Quarter","Current Year","Custom"].map(label => <button key={label} className={period===label ? "selected" : ""} aria-pressed={period===label} onClick={() => setPreset(label)}>{label}</button>)}</div>
       {scope && <button className="overview-reset" onClick={() => changeScope(() => { setRegion(""); setDistrict(""); setFacility(""); })}>Reset geography</button>}
     </section>
@@ -149,7 +159,11 @@ export function DashboardPage({ accountName, toolbarTarget }: { toolbarTarget?: 
     <div hidden={tab !== "premiums"}><PremiumPaymentsReport units={data.units} start={start} end={end} scope={scope} revision={revision} reportRef={premiumsRef} onStatusChange={setPremiumsStatus} /></div>
     <div className="overview-dashboard-content" hidden={tab !== "overview"}>
     {error && <div className="performance-error"><InlineNotification kind="error" lowContrast title="Could not load dashboard" subtitle={error} hideCloseButton /><button onClick={() => setRevision(v => v+1)}>Try again</button></div>}
-    <section className="performance-stats" aria-label="Performance indicators" aria-busy={loading}>{cards.map(([label,value,definition,note],index) => <IndicatorCard key={label} label={label} value={available ? value : "—"} definition={definition} note={available ? note : "Awaiting dashboard data"} index={index+1} />)}</section>
+    <section className="performance-stats" aria-label="Performance indicators" aria-busy={loading}>{cards.map((card,index) => {
+      if (!card) return null;
+      const [label,value,definition,note] = card;
+      return <IndicatorCard key={label} label={label} value={available ? value : "—"} definition={definition} note={available ? note : "Awaiting dashboard data"} index={index+1} />;
+    })}</section>
     <section className="overview-primary">
       <Panel title="Member demographics"><p className="overview-detail-note">Registered members · age at period end</p>{loading ? <p className="performance-empty" role="status">Loading demographics…</p> : error ? <EmptyReport>Demographics could not be loaded.</EmptyReport> : !totals.registered ? <EmptyReport>No registered members in this scope.</EmptyReport> : <DemographicsChart metrics={scoped} />}</Panel>
       <Panel title="Enrollment trend" className="performance-enrollment"><div className="performance-legend"><i />Cumulative members</div>{loading ? <p className="performance-empty" role="status">Loading enrollment…</p> : points.length ? <svg viewBox="0 0 420 220" role="img" aria-label={`Cumulative enrollment: ${points.map(([m,v]) => `${m}: ${v}`).join(", ")}`}>

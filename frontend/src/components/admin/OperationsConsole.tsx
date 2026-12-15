@@ -1,4 +1,5 @@
 import { TableSearch } from "../layout/ListPage";
+import { useConfirm } from "../layout/AppLayout";
 import { useMemo, useState } from "react";
 import { Button, InlineNotification, TextArea, TextInput } from "@carbon/react";
 import { ArrowRight, Checkmark, Code, Renew } from "@carbon/icons-react";
@@ -36,14 +37,14 @@ const allEndpoints: Endpoint[] = [
   { method: "GET", path: "/api/v1/members/1/policy-enrollments", name: "List member enrollments", group: "Package enrollment", description: "Retrieve a member's package enrollments." },
   { method: "PUT", path: "/api/v1/policy-members/1", name: "Update member enrollment", group: "Package enrollment", description: "Update an existing member package enrollment.", body: { policy_id: 1, relationship_type: null, principal_policy_member_id: null, is_principal: true, effective_date: "2026-08-18", expiry_date: null, status: "active", updated_by: "portal" } },
   { method: "GET", path: "/api/v1/users", name: "List users", group: "Users", description: "Retrieve users stored in the CBHF database." },
-  { method: "POST", path: "/api/v1/users", name: "Create user", group: "Users", description: "Create a system user and assign their primary role.", body: { username: "new.user", password: "ChangeMe123!", first_name: "New", last_name: "User", email: "new.user@example.org", status: "active", is_active: true, created_by: "portal", role_name: "Data Entry Clerk", is_primary: true } },
+  { method: "POST", path: "/api/v1/users", name: "Create user", group: "Users", description: "Create a system user and assign their primary role.", body: { username: "new.user", password: "ChangeMe123!", first_name: "New", last_name: "User", email: "new.user@example.org", status: "active", is_active: true, created_by: "portal", role_name: "Scheme User", is_primary: true } },
   { method: "GET", path: "/api/v1/members", name: "List members", group: "Members", description: "Search and list enrolled CBHF members." },
   { method: "GET", path: "/api/v1/members/1", name: "Get member", group: "Members", description: "Retrieve a member by numeric ID." },
   { method: "POST", path: "/api/v1/members", name: "Register member", group: "Members", description: "Register a new CBHF member.", body: { number: "CBHI-0001", first_name: "Jane", last_name: "Doe", gender: "female", date_of_birth: "1990-01-01", primary_phone_number: "0700000000", status: "active", is_current: true, created_by: "portal", address: { country: "Uganda", district: "Kampala", address_type_code: "RESIDENTIAL", is_primary: true, status: "active", effective_start_date: "2026-08-17T00:00:00Z" } } },
   { method: "GET", path: "/api/v1/group-types", name: "List group types", group: "Groups", description: "Retrieve available community group types." },
   { method: "GET", path: "/api/v1/groups", name: "List groups", group: "Groups", description: "Retrieve registered community insurance groups." },
   { method: "POST", path: "/api/v1/group-types", name: "Create group type", group: "Groups", description: "Create a category for community groups.", body: { type_code: "COMMUNITY", type_name: "Community Association", description: "Community-managed health insurance group", status: "active", created_by: "portal" } },
-  { method: "POST", path: "/api/v1/groups", name: "Register group", group: "Groups", description: "Register a new CBHF community group.", body: { group_number: "GRP-0001", group_name: "Example Community Group", total_members: 20, male_members: 8, female_members: 12, group_type: "Community Association", status: "active", created_by: "portal", is_current: true, address: { country: "Uganda", district: "Kampala", is_primary: true, status: "active", effective_start_date: "2026-08-17T00:00:00Z" }, members: [] } },
+  { method: "POST", path: "/api/v1/groups", name: "Register group", group: "Groups", description: "Register a new CBHF community group.", body: { group_name: "Example Community Group", total_members: 20, male_members: 8, female_members: 12, group_type: "Community Association", status: "active", created_by: "portal", is_current: true, address: { country: "Uganda", district: "Kampala", is_primary: true, status: "active", effective_start_date: "2026-08-17T00:00:00Z" }, members: [] } },
   { method: "POST", path: "/api/v1/group-members", name: "Assign group member", group: "Groups", description: "Assign an existing member to a registered group.", body: { group_number: "GRP-0001", member_number: "CBHI-0001", member_role: "member", join_date: "2026-08-17", is_current: true, created_by: "portal" } },
 ];
 
@@ -71,8 +72,9 @@ export function OperationsConsole({ searchQuery, onSearchChange, canAdminister =
     setError("");
   }
 
+  const confirm = useConfirm();
   async function execute() {
-    if (selected.method === "DELETE" && !window.confirm("Delete this record? It will be retained in the database.")) return;
+    if (selected.method === "DELETE" && !(await confirm({ title: "Delete this record?", body: "It will be retained in the database.", confirmLabel: "Delete", danger: true }))) return;
     setRunning(true);
     setError("");
     setResponse("");

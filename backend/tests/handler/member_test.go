@@ -25,9 +25,9 @@ func (s *memberRegistrarStub) List(context.Context) ([]model.Member, error) {
 	return s.members, s.err
 }
 
-func (s *memberRegistrarStub) Search(_ context.Context, filters service.MemberSearchFilters) ([]model.Member, error) {
+func (s *memberRegistrarStub) Search(_ context.Context, filters service.MemberSearchFilters) ([]model.Member, int64, error) {
 	s.filters = filters
-	return s.members, s.err
+	return s.members, int64(len(s.members)), s.err
 }
 
 func (s *memberRegistrarStub) GetByID(context.Context, int64) (*model.Member, error) {
@@ -53,8 +53,19 @@ func TestListMembers(t *testing.T) {
 		t.Fatal("member listing must use authenticated user scope")
 	}
 
-	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"number":"MEM-001"`) {
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"number":"MEM-001"`) ||
+		!strings.Contains(response.Body.String(), `"total":1`) || !strings.Contains(response.Body.String(), `"page_size":25`) {
 		t.Fatalf("unexpected response: %d %s", response.Code, response.Body.String())
+	}
+
+	// Paging, search, status and an exact member number reach the search; page_size is capped at 100.
+	response = httptest.NewRecorder()
+	request = httptest.NewRequest(http.MethodGet, "/api/v1/members?page=3&page_size=500&q=%20jane%20&status=active&number=MEM-001", nil)
+	request.Header.Set("Authorization", "Bearer test")
+	middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.ListMembers)).ServeHTTP(response, request)
+	f := registrar.filters
+	if f.Page != 3 || f.PageSize != 100 || f.Search != "jane" || f.Status != "active" || f.Number != "MEM-001" {
+		t.Fatalf("filters = %+v", f)
 	}
 }
 

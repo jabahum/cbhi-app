@@ -10,13 +10,13 @@ import (
 // including inactive and expired enrollments. Unenrolled registrations use their creator's scope.
 func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (json.RawMessage, error) {
 	rows, err := db.Query(ctx, repository.AssignedOrganisationHierarchy+`, report AS (
- SELECT m.*, affiliation.unit_id, affiliation.scheme_name, affiliation.scheme_code,
- affiliation.enrollment_id, affiliation.principal_id, affiliation.enrollment_date,
+ SELECT m.*, affiliation.unit_id, affiliation.scheme_name, affiliation.scheme_affiliation, affiliation.level_of_care,
+ affiliation.enrollment_id, affiliation.enrollment_date,
  affiliation.enrollment_status, affiliation.expiry_date, affiliation.policy_status,
  affiliation.policy_start, affiliation.policy_end
  FROM member m JOIN LATERAL (
- SELECT s.organisation_unit_id AS unit_id, s.name AS scheme_name, s.scheme_code,
- pm.id AS enrollment_id, COALESCE(pm.principal_policy_member_id,pm.id) AS principal_id,
+ SELECT s.organisation_unit_id AS unit_id, s.name AS scheme_name, s.affiliation AS scheme_affiliation, s.level_of_care,
+ pm.id AS enrollment_id,
  pm.effective_date AS enrollment_date, pm.status AS enrollment_status, pm.expiry_date,
  p.status AS policy_status,p.effective_date AS policy_start,p.expiry_date AS policy_end
  FROM policy_member pm JOIN policy p ON p.id=pm.policy_id AND p.is_current=TRUE
@@ -24,7 +24,7 @@ func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (js
  JOIN accessible a ON a.id=s.organisation_unit_id
  WHERE pm.member_id=m.id AND pm.is_current=TRUE
  UNION ALL
- SELECT membership.organisation_unit_id,'','',NULL::bigint,NULL::bigint,NULL::date,NULL::text,NULL::date,NULL::text,NULL::date,NULL::date
+ SELECT membership.organisation_unit_id,'',NULL::text,NULL::text,NULL::bigint,NULL::date,NULL::text,NULL::date,NULL::text,NULL::date,NULL::date
  FROM "user" creator JOIN user_organization membership ON membership.user_id=creator.id
  JOIN accessible a ON a.id=membership.organisation_unit_id
  WHERE creator.username=m.created_by AND creator.is_current=TRUE
@@ -46,11 +46,11 @@ func MembershipReport(ctx context.Context, db repository.DBTX, userID int64) (js
  'enrollment_date',r.enrollment_date,'sex',COALESCE(r.gender,''),
  'age',CASE WHEN r.date_of_birth<=CURRENT_DATE THEN EXTRACT(YEAR FROM age(CURRENT_DATE,r.date_of_birth))::int ELSE NULL END,
  'group_name',COALESCE((SELECT string_agg(DISTINCT g.group_name,', ' ORDER BY g.group_name) FROM group_member gm JOIN "group" g ON g.id=gm.group_id AND g.is_current=TRUE WHERE gm.member_id=r.id AND gm.is_current=TRUE AND gm.join_date<=CURRENT_DATE AND (gm.exit_date IS NULL OR gm.exit_date>=CURRENT_DATE)),''),
- 'household_id',CASE WHEN r.principal_id IS NOT NULL THEN r.scheme_code||'-'||lpad(r.principal_id::text,6,'0') ELSE '' END,
+ 'household_id',CASE WHEN r.enrollment_id IS NOT NULL THEN regexp_replace(COALESCE(r.number,''), '-[^-]+$', '') ELSE '' END,
  'scheme',r.scheme_name,'facility_name',CASE WHEN unit.hierarchy_level=6 THEN unit.org_unit_name ELSE '' END,
  'facility_category',COALESCE(to_jsonb(unit)->>'facility_category',''),
- 'facility_type',COALESCE(to_jsonb(unit)->>'facility_type',''),
- 'bureau',COALESCE(to_jsonb(unit)->>'affiliated_bureau','')) AS item
+ 'facility_type',COALESCE(r.level_of_care,''),
+ 'bureau',COALESCE(r.scheme_affiliation,'')) AS item
  FROM report r JOIN organisation_unit_hierrachy unit ON unit.id=r.unit_id
  ) SELECT COALESCE(jsonb_agg(item ORDER BY id,enrollment_id),'[]'::jsonb) FROM result`, userID)
 	if err != nil {

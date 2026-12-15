@@ -61,7 +61,13 @@ type createUserRequest struct {
 }
 
 func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
-	users, err := h.userLister.List(r.Context())
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	query := listQuery(r)
+	users, total, err := h.userLister.List(r.Context(), principal.UserID, query)
 	if err != nil {
 		slog.Error("list users", "error", err)
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "failed to list users"})
@@ -79,7 +85,7 @@ func (h *Handler) ListUsers(w http.ResponseWriter, r *http.Request) {
 			users[index].Roles = []string{}
 		}
 	}
-	writeJSON(w, http.StatusOK, users)
+	writePage(w, users, total, query)
 }
 
 func (h *Handler) ListRoles(w http.ResponseWriter, r *http.Request) {
@@ -144,15 +150,15 @@ func (h *Handler) ReplaceUserRoles(w http.ResponseWriter, r *http.Request) {
 	if request.AssignedBy, ok = actor(w, r); !ok {
 		return
 	}
-	if len(request.RoleNames) == 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "at least one role is required"})
+	if len(request.RoleNames) != 1 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "exactly one role is required"})
 		return
 	}
-	if err := h.roles.ReplaceActive(r.Context(), uuid, request.RoleNames, request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
+	if err := h.roles.AssignPrimary(r.Context(), uuid, request.RoleNames[0], request.AssignedBy); errors.Is(err, repository.ErrUserNotFound) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "user not found"})
 		return
 	} else if errors.Is(err, repository.ErrRoleNotFound) {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "one or more roles were not found"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "role not found"})
 		return
 	} else if err != nil {
 		slog.Error("replace user roles", "error", err)

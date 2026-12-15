@@ -20,28 +20,40 @@ const policyColumns = `policy.id, policy.policy_code, policy.name, policy.descri
 	policy.scheme_id, scheme.name, policy.effective_date, policy.expiry_date,
 	policy.status, policy.created_by, policy.created_at`
 
-func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
-	rows, err := r.db.Query(ctx, `SELECT `+policyColumns+` FROM policy
-		JOIN scheme ON scheme.id = policy.scheme_id
-		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE ORDER BY policy.created_at DESC, policy.id DESC`)
+const visiblePolicies = ` FROM policy
+	JOIN scheme ON scheme.id = policy.scheme_id
+	JOIN accessible ON accessible.id = scheme.organisation_unit_id
+	WHERE policy.is_current=TRUE AND scheme.is_current=TRUE`
+
+// List returns one page of the packages the user can see, newest first, with their active
+// premiums, and how many match. Search matches the package or scheme name or the package code;
+// schemeID (0 for any) limits it to one scheme.
+func (r *PolicyRepository) List(ctx context.Context, userID int64, query model.ListQuery, schemeID int64) ([]model.Policy, int64, error) {
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT `+policyColumns+pageColumns+visiblePolicies+`
+		AND ($2 = '' OR policy.name ILIKE '%' || $2 || '%' OR policy.policy_code ILIKE '%' || $2 || '%' OR scheme.name ILIKE '%' || $2 || '%')
+		AND ($3 = '' OR LOWER(policy.status) = LOWER($3))
+		AND ($4::bigint = 0 OR policy.scheme_id = $4)
+		ORDER BY policy.created_at DESC, policy.id DESC LIMIT $5 OFFSET $6`,
+		userID, query.Search, query.Status, schemeID, query.PageSize, query.Offset())
 	if err != nil {
-		return nil, fmt.Errorf("list policies: %w", err)
+		return nil, 0, fmt.Errorf("list policies: %w", err)
 	}
 	defer rows.Close()
 	items := make([]model.Policy, 0)
+	var total int64
 	for rows.Next() {
-		item, err := scanPolicy(rows)
+		item, err := scanPolicy(countingScanner{rows, &total})
 		if err != nil {
-			return nil, fmt.Errorf("scan policy: %w", err)
+			return nil, 0, fmt.Errorf("scan policy: %w", err)
 		}
 		items = append(items, *item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate policies: %w", err)
+		return nil, 0, fmt.Errorf("iterate policies: %w", err)
 	}
 	rows.Close()
 	if len(items) == 0 {
-		return items, nil
+		return items, total, nil
 	}
 	ids := make([]int64, len(items))
 	byID := make(map[int64]int, len(items))
@@ -50,27 +62,36 @@ func (r *PolicyRepository) List(ctx context.Context) ([]model.Policy, error) {
 		byID[items[i].ID] = i
 		items[i].Premiums = []model.PolicyPremium{}
 	}
-	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
+	premiums, err := r.db.Query(ctx, `SELECT policy_id,id,premium_amount,payment_frequency,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=ANY($1::bigint[]) AND LOWER(status)='active' ORDER BY policy_id,effective_date DESC,id`, ids)
 	if err != nil {
-		return nil, fmt.Errorf("list package premiums: %w", err)
+		return nil, 0, fmt.Errorf("list package premiums: %w", err)
 	}
 	defer premiums.Close()
 	for premiums.Next() {
 		var policyID int64
 		var premium model.PolicyPremium
-		if err := premiums.Scan(&policyID, &premium.ID, &premium.PremiumAmount, &premium.PaymentFrequency, &premium.MaxDependants, &premium.EffectiveDate, &premium.ExpiryDate, &premium.Status); err != nil {
-			return nil, err
+		if err := premiums.Scan(&policyID, &premium.ID, &premium.PremiumAmount, &premium.PaymentFrequency, &premium.EffectiveDate, &premium.ExpiryDate, &premium.Status); err != nil {
+			return nil, 0, err
 		}
 		i := byID[policyID]
 		items[i].Premiums = append(items[i].Premiums, premium)
 	}
-	return items, premiums.Err()
+	return items, total, premiums.Err()
 }
 
 func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Policy, error) {
-	item, err := scanPolicy(r.db.QueryRow(ctx, `SELECT `+policyColumns+` FROM policy
+	return r.loadPolicy(ctx, id, r.db.QueryRow(ctx, `SELECT `+policyColumns+` FROM policy
 		JOIN scheme ON scheme.id = policy.scheme_id
 		WHERE policy.is_current=TRUE AND scheme.is_current=TRUE AND policy.id = $1`, id))
+}
+
+func (r *PolicyRepository) FindVisibleByID(ctx context.Context, userID, id int64) (*model.Policy, error) {
+	return r.loadPolicy(ctx, id, r.db.QueryRow(ctx, AssignedOrganisationHierarchy+
+		`SELECT `+policyColumns+visiblePolicies+` AND policy.id = $2`, userID, id))
+}
+
+func (r *PolicyRepository) loadPolicy(ctx context.Context, id int64, row pgx.Row) (*model.Policy, error) {
+	item, err := scanPolicy(row)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrPolicyNotFound
 	}
@@ -95,7 +116,7 @@ func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Polic
 	if err != nil {
 		return nil, err
 	}
-	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,max_dependants,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
+	rows, err = r.db.Query(ctx, `SELECT id,premium_amount,payment_frequency,effective_date::text,expiry_date::text,status FROM policy_premium WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC`, id)
 	if err != nil {
 		return nil, err
 	}
@@ -103,7 +124,7 @@ func (r *PolicyRepository) FindByID(ctx context.Context, id int64) (*model.Polic
 	item.Premiums = []model.PolicyPremium{}
 	for rows.Next() {
 		var v model.PolicyPremium
-		if err = rows.Scan(&v.ID, &v.PremiumAmount, &v.PaymentFrequency, &v.MaxDependants, &v.EffectiveDate, &v.ExpiryDate, &v.Status); err != nil {
+		if err = rows.Scan(&v.ID, &v.PremiumAmount, &v.PaymentFrequency, &v.EffectiveDate, &v.ExpiryDate, &v.Status); err != nil {
 			return nil, err
 		}
 		item.Premiums = append(item.Premiums, v)
@@ -124,6 +145,22 @@ func (r *PolicyRepository) Create(ctx context.Context, item *model.Policy) (*mod
 		return nil, fmt.Errorf("begin policy transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
+	created, err := createPolicyIn(ctx, tx, item)
+	if err != nil {
+		return nil, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return nil, fmt.Errorf("commit policy: %w", err)
+	}
+	return created, nil
+}
+
+// createPolicyIn writes a package, its services and its premium using tx, so a
+// caller can create it inside a larger transaction (see SchemeRepository.Create).
+func createPolicyIn(ctx context.Context, tx DBTX, item *model.Policy) (*model.Policy, error) {
+	if len(item.Premiums) != 1 {
+		return nil, errors.New("exactly one premium is required")
+	}
 	for _, benefit := range item.Services {
 		var offered bool
 		if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1`+offeredSchemeServices+` AND s.id=$2)`, item.SchemeID, benefit.ServiceID).Scan(&offered); err != nil {
@@ -156,13 +193,10 @@ func (r *PolicyRepository) Create(ctx context.Context, item *model.Policy) (*mod
 		}
 	}
 	for _, premium := range item.Premiums {
-		_, err := tx.Exec(ctx, `INSERT INTO policy_premium (policy_id, premium_amount, payment_frequency, max_dependants, effective_date, expiry_date, status, created_by) VALUES ($1,$2,$3,$4,$5::text::date,$6::text::date,$7,$8)`, created.ID, premium.PremiumAmount, premium.PaymentFrequency, premium.MaxDependants, premium.EffectiveDate, premium.ExpiryDate, premium.Status, item.CreatedBy)
+		_, err := tx.Exec(ctx, `INSERT INTO policy_premium (policy_id, premium_amount, payment_frequency, effective_date, expiry_date, status, created_by) VALUES ($1,$2,$3,$4::text::date,$5::text::date,$6,$7)`, created.ID, premium.PremiumAmount, premium.PaymentFrequency, premium.EffectiveDate, premium.ExpiryDate, premium.Status, item.CreatedBy)
 		if err != nil {
 			return nil, fmt.Errorf("create policy premium: %w", err)
 		}
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return nil, fmt.Errorf("commit policy: %w", err)
 	}
 	created.Services = item.Services
 	created.Premiums = item.Premiums
@@ -195,25 +229,56 @@ func (r *PolicyRepository) ListServices(ctx context.Context) ([]model.ServiceOpt
 }
 
 // Only active, currently effective provider services belong in the selector.
-const offeredSchemeServices = ` FROM provider_service ps
+// offeredProviderServices limits provider_service ps, provider p and service s
+// to services a provider currently offers.
+const offeredProviderServices = ` ps.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE
+ AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
+ AND LOWER(ps.status) = 'active' AND ps.effective_from <= CURRENT_DATE
+ AND (ps.effective_to IS NULL OR ps.effective_to >= CURRENT_DATE) `
+
+// offeredServicesFor is the FROM/WHERE for the services a scheme's provider
+// currently offers; schemeParam is the placeholder holding the scheme id.
+func offeredServicesFor(schemeParam string) string {
+	return ` FROM provider_service ps
  JOIN provider p ON p.id = ps.provider_id
  JOIN scheme sc ON sc.organisation_unit_id = p.organisation_unit_id
  JOIN service s ON s.id = ps.service_id
- WHERE sc.is_current=TRUE AND ps.is_current=TRUE AND p.is_current=TRUE AND s.is_current=TRUE AND sc.id = $1 AND LOWER(p.status) = 'active' AND LOWER(s.status) = 'active'
- AND LOWER(ps.status) = 'active' AND ps.effective_from <= CURRENT_DATE
- AND (ps.effective_to IS NULL OR ps.effective_to >= CURRENT_DATE) `
+ WHERE sc.is_current=TRUE AND sc.id = ` + schemeParam + ` AND` + offeredProviderServices
+}
+
+var offeredSchemeServices = offeredServicesFor("$1")
 
 var ErrPackageServiceUnavailable = errors.New("selected service is not currently offered by the scheme organisation's provider")
 
 func (r *PolicyRepository) ListSchemeServices(ctx context.Context, userID, schemeID int64) ([]model.ServiceOption, error) {
-	rows, err := r.db.Query(ctx, `SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredSchemeServices+`
- AND EXISTS (SELECT 1 FROM user_organization membership
- JOIN organisation_unit_hierrachy unit ON unit.id=membership.organisation_unit_id
- WHERE membership.user_id=$2 AND membership.organisation_unit_id=sc.organisation_unit_id
- AND membership.status='ACTIVE' AND unit.status='ACTIVE'
- AND membership.effective_from<=CURRENT_DATE
- AND (membership.effective_to IS NULL OR membership.effective_to>=CURRENT_DATE))
- ORDER BY s.service_name,s.id`, schemeID, userID)
+	// The user sees the services of a scheme in any organisation unit they are
+	// assigned to or that sits below one of their units, as elsewhere in the app.
+	rows, err := r.db.Query(ctx, AssignedOrganisationHierarchy+`SELECT DISTINCT s.id,s.service_code,s.service_name`+offeredServicesFor("$2")+`
+ AND sc.organisation_unit_id IN (SELECT id FROM accessible)
+ ORDER BY s.service_name,s.id`, userID, schemeID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []model.ServiceOption{}
+	for rows.Next() {
+		var item model.ServiceOption
+		if err := rows.Scan(&item.ID, &item.ServiceCode, &item.ServiceName); err != nil {
+			return nil, err
+		}
+		items = append(items, item)
+	}
+	return items, rows.Err()
+}
+
+// ListOrganisationServices lists the services the provider of an organisation
+// unit currently offers: what a package of a scheme registered there may include.
+func (r *PolicyRepository) ListOrganisationServices(ctx context.Context, unitID int64) ([]model.ServiceOption, error) {
+	rows, err := r.db.Query(ctx, `SELECT DISTINCT s.id,s.service_code,s.service_name FROM provider_service ps
+ JOIN provider p ON p.id = ps.provider_id
+ JOIN service s ON s.id = ps.service_id
+ WHERE p.organisation_unit_id = $1 AND`+offeredProviderServices+`
+ ORDER BY s.service_name,s.id`, unitID)
 	if err != nil {
 		return nil, err
 	}
@@ -317,18 +382,18 @@ func (r *PolicyRepository) Update(ctx context.Context, item *model.Policy) (*mod
 func replaceChangedPremium(ctx context.Context, tx pgx.Tx, item *model.Policy) error {
 	p := item.Premiums[0]
 	var current model.PolicyPremium
-	err := tx.QueryRow(ctx, `SELECT premium_amount,payment_frequency,max_dependants FROM policy_premium
- WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency, &current.MaxDependants)
+	err := tx.QueryRow(ctx, `SELECT premium_amount,payment_frequency FROM policy_premium
+ WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active' ORDER BY effective_date DESC,id DESC LIMIT 1 FOR UPDATE`, item.ID).Scan(&current.PremiumAmount, &current.PaymentFrequency)
 	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return err
 	}
-	if err == nil && current.PremiumAmount != nil && p.PremiumAmount != nil && *current.PremiumAmount == *p.PremiumAmount && current.PaymentFrequency == p.PaymentFrequency && current.MaxDependants == p.MaxDependants {
+	if err == nil && current.PremiumAmount != nil && p.PremiumAmount != nil && *current.PremiumAmount == *p.PremiumAmount && current.PaymentFrequency == p.PaymentFrequency {
 		return nil
 	}
 	today := time.Now().In(time.FixedZone("EAT", 3*60*60)).Format("2006-01-02")
 	if _, err = tx.Exec(ctx, `UPDATE policy_premium SET expiry_date=$2::text::date,status='INACTIVE' WHERE is_current=TRUE AND policy_id=$1 AND LOWER(status)='active'`, item.ID, today); err != nil {
 		return err
 	}
-	_, err = tx.Exec(ctx, `INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,max_dependants,effective_date,expiry_date,status,created_by) VALUES($1,$2,$3,$4,$5::text::date,NULL,'ACTIVE',$6)`, item.ID, p.PremiumAmount, p.PaymentFrequency, p.MaxDependants, today, item.CreatedBy)
+	_, err = tx.Exec(ctx, `INSERT INTO policy_premium(policy_id,premium_amount,payment_frequency,effective_date,expiry_date,status,created_by) VALUES($1,$2,$3,$4::text::date,NULL,'ACTIVE',$5)`, item.ID, p.PremiumAmount, p.PaymentFrequency, today, item.CreatedBy)
 	return err
 }

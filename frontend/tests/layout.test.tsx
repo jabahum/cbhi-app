@@ -1,15 +1,18 @@
 import { financialLedgerCSV, ledgerLines } from "../src/components/admin/financialRecordsCSV";
 import { AdministrativeCosts, FinancialCostForm } from "../src/components/admin/AdministrativeCosts";
-import { GroupMembershipFields, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
+import { GroupMembershipFields, autoFillGroupCounts, readGroupMembershipCounts } from "../src/components/admin/GroupMembershipFields";
 import { GroupCreatePanel } from "../src/components/admin/GroupCreatePanel";
 import { GroupEditPanel } from "../src/components/admin/GroupEditPanel";
 import { AdminUsersPage } from "../src/pages/AdminUsersPage";
-import './reports/dashboard.test';
-import './reports/premiumPayments.test';
+import './dashboard.test';
+import './coPayments.test';
+import './premiumPayments.test';
 import './permissions.test';
 import './validation.test';
+import './dependants.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { logout } from "../src/api/auth";
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/reports/DashboardPage';
@@ -50,7 +53,8 @@ test('list pages share existing CSS hooks', () => {
 
 test('dashboard overview renders remaining panels without removed sections or sample totals', () => {
  const html = renderToStaticMarkup(h(DashboardPage, { accountName: 'reporter', onNavigate: () => {} }));
- assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 7);
+ assert.equal((html.match(/class="performance-stat tone-/g)||[]).length, 6);
+ assert.doesNotMatch(html, /Implementing facilities/, "wait for account scope before showing the scope-specific card");
  assert.match(html, /Utilization ratio/);
  for (const title of ['Enrollment trend', 'Member demographics', 'Financial performance']) assert.ok(html.includes(title), title);
  assert.match(html, /Loading demographics/);
@@ -58,7 +62,7 @@ test('dashboard overview renders remaining panels without removed sections or sa
  assert.ok(primary.includes("Enrollment trend") && primary.includes("Member demographics"));
  assert.ok(primary.indexOf("Member demographics") < primary.indexOf("Enrollment trend"));
  assert.doesNotMatch(html, /Enrollment status|overview-donut|conic-gradient|Enrollment by package|Reporting target achievement|Claims|Membership cascade|Quick actions|Utilization overview|Regional enrollment|District enrollment|Facility enrollment|This Month|This Quarter|This Year|<h2>Registered members/);
- assert.match(html, /class="overview-export" disabled/);
+ assert.doesNotMatch(html, /overview-export|Refresh dashboard/);
  assert.match(html, /aria-busy="true"/);
  for (const label of ["Current Month", "Current Quarter", "Current Year"]) assert.ok(html.includes(label), label);
  assert.doesNotMatch(html, /<strong>0<\/strong>/);
@@ -99,13 +103,33 @@ test('group counts are compact and accept total membership without gender data',
  data.set('total_members','20');
  assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:null,female_members:null});
  data.set('male_members','8');
- assert.throws(() => readGroupMembershipCounts(data),/both male and female/);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:8,female_members:null});
+ data.delete('male_members');
  data.set('female_members','12');
- assert.equal(readGroupMembershipCounts(data).total_members,20);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:20,male_members:null,female_members:12});
+ data.set('male_members','8');
  data.set('total_members','19');
- assert.throws(() => readGroupMembershipCounts(data),/add up/);
+ assert.deepEqual(readGroupMembershipCounts(data),{total_members:19,male_members:8,female_members:12});
  data.set('male_members','-1');
  assert.throws(() => readGroupMembershipCounts(data),/whole number/);
+});
+
+test('group gender counts auto-fill from the total and vice versa', () => {
+ const base = { total_members: '20', male_members: '', female_members: '' };
+ // Entering male fills female so the pair sums to the total.
+ assert.deepEqual(autoFillGroupCounts({ ...base, male_members: '8' }, 'male_members'), { total_members: '20', male_members: '8', female_members: '12' });
+ // Entering female fills male (vice versa).
+ assert.deepEqual(autoFillGroupCounts({ ...base, female_members: '5' }, 'female_members'), { total_members: '20', male_members: '15', female_members: '5' });
+ // Editing the total fills the single gender count that is already present.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '30', male_members: '8', female_members: '' }, 'total_members'), { total_members: '30', male_members: '8', female_members: '22' });
+ // No total yet: nothing is derived.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '', male_members: '8', female_members: '' }, 'male_members'), { total_members: '', male_members: '8', female_members: '' });
+ // A count larger than the total leaves the counterpart untouched.
+ assert.deepEqual(autoFillGroupCounts({ total_members: '20', male_members: '25', female_members: '' }, 'male_members'), { total_members: '20', male_members: '25', female_members: '' });
+ // A valid auto-filled pair passes form validation.
+ const data = new FormData();
+ data.set('total_members', '20'); data.set('male_members', '8'); data.set('female_members', '12');
+ assert.deepEqual(readGroupMembershipCounts(data), { total_members: 20, male_members: 8, female_members: 12 });
 });
 
 test('registration and edit forms include group membership fields', () => {
@@ -117,7 +141,7 @@ test('registration and edit forms include group membership fields', () => {
 
 test('administrative cost popup uses Carbon controls and shared form sections', () => {
  const html = renderToStaticMarkup(h(FinancialCostForm,{onSaved:()=>{},onCancel:()=>{}}));
- for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save financial details','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
+ for (const text of ['Additional Revenue and Administrative Costs','Reporting Period','>Administrative costs entry 1</legend>','type="month"','name="month"','name="cost-amount-0"','inputMode="decimal"','Save report','Cancel','name="cost-type-0"','name="hr_cost"','Additional Revenue information','Add revenue entry','Add Administrative Cost entry','Remove cost entry','member-form-section','member-section-grid','cds--form']) assert.ok(html.includes(text),text);
  for (const name of ['type-0','category-0','source-0','revenue-amount-0']) assert.ok(!html.includes(`name="${name}"`));
  assert.ok(!html.includes('utilisation_cost'));
  assert.ok(!html.includes('name="period_date"'));
@@ -132,11 +156,11 @@ test('financial form omits registry information and the entire scheme section', 
 });
 
 test('administrative costs are reachable from the application navigation', () => {
- const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:null,initialSection:'Administrative costs'}));
+ const html = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'test',username:'clerk',roles:['SCHEME_USER']},initialSection:'Administrative costs'}));
  assert.match(html,/Scheme Monthly Report/);
  assert.match(html,/Financial ledger/);
- assert.match(html,/Select all/);
- assert.match(html,/Add costs/);
+ assert.ok(!html.includes('Select all'));
+ assert.match(html,/Generate Report/);
  assert.ok(!html.includes('name="month"'));
 });
 
@@ -160,11 +184,11 @@ test('legacy financial records appear without inventing HR costs or revenues', (
  assert.deepEqual(ledgerLines(cost).map(line=>[line.costCategory,line.type,line.scheme,line.amount]),[['Administrative cost','Not recorded','Legacy record',0]]);
 });
 test('financial CSV has the same columns and rows as the ledger table', () => {
- const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
+ const record={id:12,month:'2026-01',amount:123.45,organisation_unit_id:6,organisation_name:'Facility, "Central"',created_at:'2026-01-31T12:00:00Z',updated_at:'2026-01-31',details:{scheme_id:'42',scheme_name:'Scheme',facility_name:'Clinic',period_date:'2026-01-31',cost_type:"Transport",hr_cost:0,revenues:[{type:'Grants',category:'In kind',source:'Other',entity_name:'Partner',amount:500,description:'Medicines'},{type:'Premiums',category:'Financial',source:'Clients',entity_name:'',amount:1000,description:''}]}};
  const csv=financialLedgerCSV(ledgerLines(record));
- assert.ok(csv.startsWith('\uFEFF"Month","Facility","Scheme","Organisation","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
+ assert.ok(csv.startsWith('\uFEFF"Month","Created at","Facility","Scheme","Health facility","Cost Category","Type","Revenue category","Revenue source","Category","Amount (UGX)"'));
  assert.equal(csv.split('\r\n').length,5);
- assert.ok(csv.includes('"January 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
+ assert.ok(csv.includes('"January 2026","31 Jan 2026","Clinic","Scheme","Facility, ""Central""","Administrative cost","Transport","—","—","GoV","123.45"'));
  assert.ok(csv.includes('"HR cost","HR costs","—","—","GoV","0.00"'));
  assert.ok(csv.includes('"Revenue","Grants","In kind","Other: Partner","GoV","500.00"'));
  assert.ok(csv.includes('"Revenue","Premiums","Financial","Clients","GoV","1000.00"'));
@@ -205,4 +229,195 @@ test('other administrative costs show their saved description in the editor, his
  assert.doesNotMatch(create, /name="cost-description-0"/);
  assert.equal(ledgerLines(record)[0].type, 'Other: Office supplies');
  assert.match(financialLedgerCSV(ledgerLines(record)), /"Other: Office supplies","—","—","GoV","25.00"/);
+});
+
+import { PackageServiceList } from '../src/components/admin/PackageServicesPanel';
+test('package details list every service in a scrollable list', () => {
+ const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, service_code: `SVC-${i + 1}` }));
+ const html = renderToStaticMarkup(h(PackageServiceList, { services }));
+ assert.match(html, /class="package-services-list"/);
+ assert.match(html, /tabindex="0"/);
+ assert.equal((html.match(/<li>/g) ?? []).length, 30);
+ assert.match(html, /Service 30<\/strong><small>SVC-30/);
+ assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
+});
+
+import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
+test('package form lists the selected services with a way to remove each', () => {
+ const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
+ const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
+ assert.match(html, /Selected services <span>2<\/span>/);
+ assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
+ assert.match(html, /Remove X-ray/);
+ assert.match(html, /Clear all/);
+ const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
+ assert.match(empty, /No services selected yet/);
+ assert.ok(!empty.includes('Clear all'));
+});
+
+import { mergeServiceCatalog, solePackageScheme } from '../src/components/admin/PolicyCreatePanel';
+test('editing a package offers every scheme service with the package services ticked', () => {
+ const offered = [{ id: 1, service_name: 'Antenatal care', service_code: 'ANC' }, { id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 3, service_name: 'Lab', service_code: 'LAB' }];
+ const existing = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 9, service_name: 'Retired service', service_code: 'OLD' }];
+ const { catalog, selected } = mergeServiceCatalog(offered, existing);
+ assert.deepEqual(catalog.map(s => s.id), [1, 2, 3, 9]);
+ assert.equal(selected[0], catalog[1], 'selected item is the catalog entry itself');
+ assert.deepEqual(selected.map(s => s.id), [2, 9]);
+});
+
+import { SchemePackageList, SchemePackagesManager } from '../src/components/admin/SchemePackagesManager';
+test('scheme form lists its packages, each with a remove button', () => {
+ const packages = [{ id: 1, name: 'Basic', policy_code: 'B-1', premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY' }] }, { id: 2, name: 'Plus', policy_code: 'P-1', premiums: [] }];
+ const noop = () => {};
+ const html = renderToStaticMarkup(h(SchemePackageList, { packages, onRemove: noop }));
+ assert.match(html, /class="scheme-packages-list"/);
+ assert.match(html, /B-1 · 50,000.00 \/ annually/);
+ assert.match(html, /P-1 · Not configured/);
+ assert.match(html, /Remove Basic/);
+ assert.match(html, /Remove Plus/);
+ const unsaved = renderToStaticMarkup(h(SchemePackagesManager, { organisationUnitID: null, drafts: [], onDraftsChange: noop, onChanged: noop }));
+ assert.match(unsaved, /saved when you register the scheme/);
+ assert.match(unsaved, /Choose the scheme&#x27;s facility first/);
+});
+
+import { DraftPackageList, PackageCard, draftToPackagePayload, emptyDraft } from '../src/components/admin/SchemePackagesManager';
+test('a new scheme collects packages inline and sends them with the scheme', () => {
+ const noop = () => {};
+ const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
+ assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
+ const list = renderToStaticMarkup(h(DraftPackageList, { drafts: [draft], catalog: [], onEdit: noop, onRemove: noop }));
+ assert.match(list, /Not saved yet/);
+ assert.match(list, /50,000.00 \/ annually · 1 service/);
+ assert.match(list, /Not offered at the selected facility: X-ray/);
+ const card = renderToStaticMarkup(h(PackageCard, { initial: emptyDraft(2), catalog: [], loadingServices: false, servicesError: '', saveLabel: 'Add to scheme', onSave: noop, onCancel: noop }));
+ for (const id of ['name', 'code', 'start', 'premium']) assert.match(card, new RegExp(`id="package-card-2-${id}"[^>]*required|required[^>]*id="package-card-2-${id}"`), id);
+ assert.equal((card.match(/form="scheme-package-card"/g) ?? []).length, 6, 'card fields stay out of the scheme form');
+ assert.doesNotMatch(card, /Number of dependants/);
+ assert.match(card, /New package/);
+ assert.match(card, /Add to scheme/);
+});
+
+test("logging out clears the stored session and ends it on the server", async () => {
+  const sent: { path: string; auth: string | null }[] = [];
+  const store = new Map([["cbhi_access_token", "tok"], ["cbhi_user", "{}"]]);
+  const storage = { getItem: (name: string) => store.get(name) ?? null, removeItem: (name: string) => { store.delete(name); } };
+  const saved = { fetch: globalThis.fetch, localStorage: (globalThis as Record<string, unknown>).localStorage, sessionStorage: (globalThis as Record<string, unknown>).sessionStorage };
+  Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    sent.push({ path, auth: new Headers(init?.headers).get("Authorization") });
+    throw new Error("offline");
+  }) as typeof fetch;
+  try {
+    await logout();
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+  assert.deepEqual(sent, [{ path: "/api/v1/auth/logout", auth: "Bearer tok" }]);
+  assert.equal(store.size, 0, "a network failure must not keep the user signed in locally");
+});
+
+import { changedFields } from '../src/components/admin/AuditLogs';
+
+test('the audit log shows only fields that changed', () => {
+ const changed = changedFields({id:1,occurred_at:'2026-12-07T10:00:00Z',table_name:'member',operation:'UPDATE',actor:'mutoni',before:{first_name:'Audit',last_name:'Member',updated_at:'a',updated_by:'x'},after:{first_name:'Audited',last_name:'Member',updated_at:'b',updated_by:'y'}});
+ assert.deepEqual(changed, [{key:'first_name',before:'Audit',after:'Audited'}]);
+ const added = changedFields({id:2,occurred_at:'2026-12-07T10:00:00Z',table_name:'role',operation:'INSERT',actor:'solema',after:{role_code:'FIELD_AGENT',min_level:5}});
+ assert.deepEqual(added.map((f) => [f.key, f.before, f.after]), [['role_code','—','FIELD_AGENT'],['min_level','—','5']]);
+});
+
+test('the Audit Logs section is for Scheme Administrators', () => {
+ const admin = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']},initialSection:'Audit Logs'}));
+ assert.ok(admin.includes('Who changed what and when'), 'audit page');
+ assert.ok(admin.includes('aria-label="Audit Logs"'), 'navigation entry');
+ const clerk = renderToStaticMarkup(h(AdminUsersPage,{currentUser:{user_id:2,user_uuid:'c',username:'clerk',roles:['SCHEME_USER']},initialSection:'Dashboard'}));
+ assert.ok(!clerk.includes('aria-label="Audit Logs"'), 'menu hidden for scheme users');
+});
+
+import { listPath } from '../src/api/resources';
+
+test('list URLs leave out empty values and the "all" status', () => {
+ assert.equal(listPath('/api/v1/members', {page:2,page_size:30,q:'  jane ',status:'all',number:''}), '/api/v1/members?page=2&page_size=30&q=jane');
+ assert.equal(listPath('/api/v1/policies', {status:'active',scheme_id:5}), '/api/v1/policies?status=active&scheme_id=5');
+});
+
+import { ToastProvider, TOAST_TIMEOUTS, useToast } from '../src/components/layout/AppLayout';
+
+test('toasts render in one live region, close on their own, and are dropped without a provider', () => {
+ const html = renderToStaticMarkup(h(ToastProvider, null, h('p', null, 'page')));
+ assert.match(html, /<p>page<\/p><div class="toast-stack" aria-live="polite"><\/div>/);
+ assert.ok(TOAST_TIMEOUTS.success > 0 && TOAST_TIMEOUTS.error > TOAST_TIMEOUTS.success, 'errors stay longer than successes');
+ let api: ReturnType<typeof useToast> | undefined;
+ const Probe = () => { api = useToast(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.doesNotThrow(() => api!.success('saved'));
+});
+
+import { ConfirmProvider, useConfirm } from '../src/components/layout/AppLayout';
+
+test('the shared confirmation renders nothing until asked, and confirms nothing without a provider', async () => {
+ assert.equal(renderToStaticMarkup(h(ConfirmProvider, null, h('p', null, 'page'))), '<p>page</p>');
+ let ask: ReturnType<typeof useConfirm> | undefined;
+ const Probe = () => { ask = useConfirm(); return null; };
+ renderToStaticMarkup(h(Probe));
+ assert.equal(await ask!({ title: 'Delete?' }), false);
+});
+
+test('a breadcrumb leads back from each page, using the menu name for the section', () => {
+ const admin = {user_id:1,user_uuid:'u',username:'admin',roles:['SCHEME_ADMINISTRATOR']};
+ const packages = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Policies'}));
+ assert.match(packages, /class="[^"]*admin-breadcrumb/);
+ assert.match(packages, /<a href="#"[^>]*>Dashboard<\/a>/);
+ assert.match(packages, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>Packages</);
+ const member = renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Members',initialMemberNumber:'KISE-000023-A'}));
+ assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
+ assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
+ assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
+});
+import { login } from '../src/api/auth';
+import { ApiError, SIGNED_OUT_REASON } from '../src/api/client';
+import { LoginPage } from '../src/pages/LoginPage';
+
+test('sign-in asks the API to replace the other session only when confirmed, and surfaces it', async () => {
+  const storage = () => { const items = new Map<string, string>(); return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }; };
+  const realFetch = globalThis.fetch;
+  Object.assign(globalThis, { localStorage: storage(), sessionStorage: storage() });
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ error: 'This account is already signed in on another device.', code: 'SESSION_ACTIVE', session: { device: 'Chrome on Windows', signed_in_at: '2026-12-10T09:12:00Z', last_active_at: '2026-12-10T10:41:00Z' } }), { status: 409 });
+  }) as typeof fetch;
+  try {
+    const failure = await login('kisenyi', 'secret').catch((cause) => cause);
+    assert.ok(failure instanceof ApiError && failure.status === 409);
+    assert.equal(failure.body?.code, 'SESSION_ACTIVE');
+    assert.equal((failure.body?.session as { device: string }).device, 'Chrome on Windows');
+    await login('kisenyi', 'secret', true).catch(() => undefined);
+    assert.deepEqual(bodies, [{ identifier: 'kisenyi', password: 'secret' }, { identifier: 'kisenyi', password: 'secret', replace_session: true }]);
+
+    sessionStorage.setItem(SIGNED_OUT_REASON, 'You were signed out because your account was used to sign in on another device.');
+    const html = renderToStaticMarkup(<LoginPage onLogin={() => undefined} />);
+    assert.match(html, /Signed out/);
+    assert.match(html, /used to sign in on another device/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test("package creation defaults only to a single accessible active scheme", () => {
+  const active = { id: 1, is_active: true };
+  const inactive = { id: 2, is_active: false };
+  assert.equal(solePackageScheme([active], 1), active);
+  assert.equal(solePackageScheme([inactive, active], 2), active);
+  assert.equal(solePackageScheme([inactive], 1), null);
+  assert.equal(solePackageScheme([active, { ...active, id: 3 }], 2), null);
+  assert.equal(solePackageScheme([active], 2), null);
+});
+
+import { GroupMemberAssignPanel } from "../src/components/admin/GroupMemberAssignPanel";
+test("group assignment keeps the selected group and offers member search", () => {
+ const group = { id: 7, group_name: "Community Circle", group_number: "G7", facility_group_number: "F7", group_type_id: 1, status: "ACTIVE", is_current: true };
+ const html = renderToStaticMarkup(<GroupMemberAssignPanel group={group} createdBy="admin" onClose={() => {}} onAssigned={() => {}} />);
+ assert.match(html, /Community Circle \(F7\)/);
+ assert.match(html, /id="assignment-member"/);
+ assert.doesNotMatch(html, /id="assignment-group"/);
 });
