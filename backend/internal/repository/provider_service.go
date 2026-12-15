@@ -107,3 +107,25 @@ func (r *ProviderServiceRepository) Create(ctx context.Context, userID int64, us
 	}
 	return item, nil
 }
+
+// Update changes only the selected provider's offering, leaving the shared catalogue intact.
+func (r *ProviderServiceRepository) Update(ctx context.Context, userID int64, username string, id int64, input model.CreateProviderService, status string) (*model.ProviderService, error) {
+	item := &model.ProviderService{}
+	err := r.db.QueryRow(ctx, `WITH permitted AS (SELECT p.id,unit.org_unit_name`+userProviderScope+`)
+	UPDATE provider_service ps SET service_cost=$5, effective_from=$6::text::date,
+		effective_to=$7::text::date, remarks=$8, status=$9, updated_by=$10, updated_at=CURRENT_TIMESTAMP
+	FROM permitted, service s
+	WHERE ps.id=$2 AND ps.provider_id=$3 AND ps.service_id=$4
+		AND ps.provider_id=permitted.id AND ps.service_id=s.id AND ps.is_current AND s.is_current
+	RETURNING ps.id,ps.provider_id,permitted.org_unit_name,ps.service_id,s.service_name,s.service_code,
+		ps.service_cost,ps.effective_from::text,ps.effective_to::text,ps.status,ps.remarks`,
+		userID, id, input.ProviderID, input.ServiceID, input.ServiceCost, input.EffectiveFrom, input.EffectiveTo, input.Remarks, status, username).
+		Scan(&item.ID, &item.ProviderID, &item.ProviderName, &item.ServiceID, &item.ServiceName, &item.ServiceCode, &item.ServiceCost, &item.EffectiveFrom, &item.EffectiveTo, &item.Status, &item.Remarks)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, ErrProviderOutsideScope
+	}
+	if err != nil {
+		return nil, err
+	}
+	return item, nil
+}

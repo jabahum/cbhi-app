@@ -33,7 +33,8 @@ type EligiblePolicyService struct {
 	ServiceName           string   `json:"service_name"`
 	Description           *string  `json:"description,omitempty"`
 	CoveragePercentage    float64  `json:"coverage_percentage"`
-	CopaymentAmount       float64  `json:"copayment_amount"`
+	ServiceCost           *float64 `json:"service_cost"`
+	TopUpAmount           *float64 `json:"top_up_amount"`
 	QuantityLimit         *int     `json:"quantity_limit,omitempty"`
 	AmountLimit           *float64 `json:"amount_limit,omitempty"`
 	RequiresAuthorization bool     `json:"requires_authorization"`

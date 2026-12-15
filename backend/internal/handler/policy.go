@@ -139,6 +139,15 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "policy_code, name and scheme_id are required"})
 		return
 	}
+	// Older clients omit coverage when editing. Keep the stored percentage in that case.
+	var omittedCoverage []int
+	if id > 0 {
+		for i, service := range request.Services {
+			if service.CoveragePercentage == nil {
+				omittedCoverage = append(omittedCoverage, i)
+			}
+		}
+	}
 	item, err := preparePolicy(request)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
@@ -147,6 +156,9 @@ func (h *Handler) savePolicy(w http.ResponseWriter, r *http.Request, id int64) {
 	item.ID = id
 	save := h.policies.Create
 	if id > 0 {
+		for _, i := range omittedCoverage {
+			item.Services[i].CoveragePercentage = nil
+		}
 		save = h.policies.Update
 	}
 	created, err := save(r.Context(), item)
@@ -224,8 +236,8 @@ func validatePolicyBenefits(services []model.PolicyService, premiums []model.Pol
 			v := 100.0
 			s.CoveragePercentage = &v
 		}
-		if (s.UnitPrice != nil && !validPolicyAmount(*s.UnitPrice)) || !validPolicyAmount(*s.CoveragePercentage) || *s.CoveragePercentage > 100 || !validPolicyAmount(s.CopaymentAmount) || (s.AmountLimit != nil && !validPolicyAmount(*s.AmountLimit)) || (s.QuantityLimit != nil && *s.QuantityLimit <= 0) || s.WaitingPeriodDays < 0 {
-			return fmt.Errorf("service %d: invalid coverage, copayment, limits or waiting period", i+1)
+		if (s.UnitPrice != nil && !validPolicyAmount(*s.UnitPrice)) || !validPolicyAmount(*s.CoveragePercentage) || *s.CoveragePercentage > 100 || (s.AmountLimit != nil && !validPolicyAmount(*s.AmountLimit)) || (s.QuantityLimit != nil && *s.QuantityLimit <= 0) || s.WaitingPeriodDays < 0 {
+			return fmt.Errorf("service %d: invalid coverage, limits or waiting period", i+1)
 		}
 		s.Status = strings.ToUpper(strings.TrimSpace(s.Status))
 		if s.Status == "" {

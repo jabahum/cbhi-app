@@ -233,24 +233,27 @@ test('other administrative costs show their saved description in the editor, his
 
 import { PackageServiceList } from '../src/components/admin/PackageServicesPanel';
 test('package details list every service in a scrollable list', () => {
- const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, service_code: `SVC-${i + 1}` }));
+ const services = Array.from({ length: 30 }, (_, i) => ({ service_id: i + 1, service_name: `Service ${i + 1}`, coverage_percentage: 50, service_code: `SVC-${i + 1}` }));
  const html = renderToStaticMarkup(h(PackageServiceList, { services }));
  assert.match(html, /class="package-services-list"/);
  assert.match(html, /tabindex="0"/);
  assert.equal((html.match(/<li>/g) ?? []).length, 30);
- assert.match(html, /Service 30<\/strong><small>SVC-30/);
+ assert.match(html, /Service 30<\/strong><small>SVC-30 · 50% covered/);
  assert.match(renderToStaticMarkup(h(PackageServiceList, { services: [] })), /No services have been added/);
 });
 
 import { SelectedServicesList } from '../src/components/admin/PolicyCreatePanel';
 test('package form lists the selected services with a way to remove each', () => {
  const services = [{ id: 2, service_name: 'X-ray', service_code: 'XR' }, { id: 1, service_name: 'Antenatal care', service_code: 'ANC' }];
- const html = renderToStaticMarkup(h(SelectedServicesList, { services, onRemove: () => {}, onClear: () => {} }));
+ const html = renderToStaticMarkup(h(SelectedServicesList, { coverage: { 2: "50" }, onCoverage: () => {}, services, onRemove: () => {}, onClear: () => {} }));
  assert.match(html, /Selected services <span>2<\/span>/);
  assert.ok(html.indexOf('Antenatal care') < html.indexOf('X-ray'), 'sorted by name');
+ assert.match(html, /cds--text-input/);
+ assert.match(html, /Coverage for X-ray .*?value="50"/);
+ assert.match(html, /Coverage for Antenatal care .*?value="100"/);
  assert.match(html, /Remove X-ray/);
  assert.match(html, /Clear all/);
- const empty = renderToStaticMarkup(h(SelectedServicesList, { services: [], onRemove: () => {}, onClear: () => {} }));
+ const empty = renderToStaticMarkup(h(SelectedServicesList, { coverage: {}, onCoverage: () => {}, services: [], onRemove: () => {}, onClear: () => {} }));
  assert.match(empty, /No services selected yet/);
  assert.ok(!empty.includes('Clear all'));
 });
@@ -283,8 +286,8 @@ test('scheme form lists its packages, each with a remove button', () => {
 import { DraftPackageList, PackageCard, draftToPackagePayload, emptyDraft } from '../src/components/admin/SchemePackagesManager';
 test('a new scheme collects packages inline and sends them with the scheme', () => {
  const noop = () => {};
- const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
- assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
+ const draft = { ...emptyDraft(1), name: ' Basic ', policy_code: ' PKG-1 ', expiry_date: '', premium_amount: '50000', coverage: { 3: '50' }, services: [{ id: 3, service_name: 'X-ray', service_code: 'XR' }] };
+ assert.deepEqual(draftToPackagePayload(draft), { policy_code: 'PKG-1', name: 'Basic', description: null, effective_date: draft.effective_date, expiry_date: null, status: 'ACTIVE', services: [{ service_id: 3, coverage_percentage: 50 }], premiums: [{ premium_amount: 50000, payment_frequency: 'ANNUALLY', status: 'ACTIVE' }] });
  const list = renderToStaticMarkup(h(DraftPackageList, { drafts: [draft], catalog: [], onEdit: noop, onRemove: noop }));
  assert.match(list, /Not saved yet/);
  assert.match(list, /50,000.00 \/ annually · 1 service/);
