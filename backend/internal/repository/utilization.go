@@ -181,12 +181,12 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 		return nil, ErrEncounterNotInProgress
 	}
 	var serviceID int64
-	var coverage, copayment float64
+	var coverage float64
 	var quantityLimit *int
 	var amountLimit *float64
 	var authorizationRequired bool
 	err = tx.QueryRow(ctx, `SELECT policy_service.service_id, policy_service.coverage_percentage,
-		policy_service.copayment_amount, policy_service.quantity_limit,
+		policy_service.quantity_limit,
 		policy_service.amount_limit, policy_service.requires_authorization
 		FROM policy_service
 		JOIN service ON service.id = policy_service.service_id
@@ -196,7 +196,7 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 			AND service_encounter.id = $3 AND policy_service.is_current=TRUE AND LOWER(policy_service.status) = 'active'
 			AND service.is_current=TRUE AND LOWER(service.status) = 'active'
 			AND policy_member.effective_date + policy_service.waiting_period_days <= CURRENT_DATE`, input.PolicyServiceID, policyID, input.EncounterID).
-		Scan(&serviceID, &coverage, &copayment, &quantityLimit, &amountLimit, &authorizationRequired)
+		Scan(&serviceID, &coverage, &quantityLimit, &amountLimit, &authorizationRequired)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, ErrServiceNotCovered
 	}
@@ -223,8 +223,7 @@ func (r *EncounterRepository) RecordUtilization(ctx context.Context, input *mode
 		return nil, fmt.Errorf("calculate service usage: %w", err)
 	}
 	total := roundMoney(input.Quantity * input.UnitAmount)
-	covered := roundMoney(math.Max(0, total*(coverage/100)-copayment))
-	memberAmount := roundMoney(total - covered)
+	covered, memberAmount := serviceCostSplit(total, coverage)
 	if (quantityLimit != nil && usedQuantity+input.Quantity > float64(*quantityLimit)) || (amountLimit != nil && usedAmount+covered > *amountLimit) {
 		return nil, ErrServiceLimitExceeded
 	}
@@ -268,6 +267,12 @@ func (r *EncounterRepository) SetStatus(ctx context.Context, encounterID int64, 
 		return nil, fmt.Errorf("update encounter status: %w", err)
 	}
 	return r.CurrentByMember(ctx, memberNumber)
+}
+
+func serviceCostSplit(total, coverage float64) (float64, float64) {
+	covered := roundMoney(total * (coverage / 100))
+	memberAmount := roundMoney(total - covered)
+	return covered, memberAmount
 }
 
 func roundMoney(value float64) float64 { return math.Round(value*100) / 100 }

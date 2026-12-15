@@ -24,7 +24,7 @@ export type RelationshipTypeRecord = { id: number; code: string; description: st
 export type PrincipalPolicyMember = { group_enrollment_id?: number; policy_member_id: number; member_id: number; member_number: string; member_name: string };
 export type PolicyEnrollmentRecord = { group_enrollment_id?: number; dependants_covered: number; id: number; member_id: number; relationship_type?: number; principal_policy_member_id?: number; is_principal: boolean; effective_date: string; expiry_date?: string; status: string; policy_id: number; policy_code: string; scheme_name: string };
 export type MemberRegistrationDetails = { address?: { address_type_code: string; country?: string; sub_region?: string; district?: string; county?: string; subcounty?: string; parish?: string; village?: string }; group_assignment?: { group_number: string } };
-export type EligibleService = { policy_service_id: number; service_id: number; service_code: string; service_type: string; service_name: string; description?: string; coverage_percentage: number; copayment_amount: number; quantity_limit?: number; amount_limit?: number; requires_authorization: boolean; waiting_period_days: number };
+export type EligibleService = { policy_service_id: number; service_id: number; service_code: string; service_type: string; service_name: string; description?: string; coverage_percentage: number; service_cost: number | null; top_up_amount: number | null; quantity_limit?: number; amount_limit?: number; requires_authorization: boolean; waiting_period_days: number };
 export type EligiblePolicy = { group_copayments?: GroupEnrollmentInput["copayments"]; id: number; policy_code: string; name: string; effective_date: string; expiry_date?: string; services: EligibleService[] };
 export type MemberEligibility = { member_id: number; member_number: string; member_name: string; as_of_date: string; eligible: boolean; reason: "ELIGIBLE" | "MEMBER_INACTIVE" | "NO_ACTIVE_POLICY"; has_encounter_today: boolean; encounter_active: boolean; policies: EligiblePolicy[] };
 export type EncounterCopaymentMethod = "CASH" | "MOBILE_MONEY" | "BANK_TRANSFER" | "CARD" | "CHEQUE";
@@ -92,7 +92,7 @@ export function listEnrollmentPolicies() { return getJSON<PolicyRecord[]>("/api/
 export type EncounterServiceOption = { policy_service_id: number; service_name: string; service_code: string; unit_amount: number };
 export function listEncounterServices(id: number) { return getJSON<EncounterServiceOption[]>(`/api/v1/encounters/${id}/services`); }
 
-export type PackageDetails = Omit<PolicyRecord, "premiums"> & { services: { service_id: number; service_name: string; service_code: string }[]; premiums: { id?: number; premium_amount: number; payment_frequency: string; max_dependants?: number; effective_date: string; expiry_date?: string }[] };
+export type PackageDetails = Omit<PolicyRecord, "premiums"> & { services: { service_id: number; service_name: string; service_code: string; coverage_percentage: number }[]; premiums: { id?: number; premium_amount: number; payment_frequency: string; max_dependants?: number; effective_date: string; expiry_date?: string }[] };
 export function getPackage(id: number) { return getJSON<PackageDetails>(`/api/v1/policies/${id}`); }
 export function updatePackage(id: number, payload: Record<string, unknown>) { return getJSON<PackageDetails>(`/api/v1/policies/${id}`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }); }
 

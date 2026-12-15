@@ -8,8 +8,14 @@ import { ArrowRight, Close, Gift, Information, Plan as Security } from "@carbon/
 import "../../styles/PolicyCreatePanel.css";
 import { listSchemePage, listSchemeServices, registerPolicy, updatePackage, type PackageDetails, type ServiceOption, type SchemeRecord } from "../../api/resources";
 
+export type Coverage = Record<number, string>;
+
+export function packageServices(services: ServiceOption[], coverage: Coverage) {
+  return services.map(({ id }) => ({ service_id: id, coverage_percentage: Number(coverage[id] ?? 100) }));
+}
+
 /** The services picked for the package, each with a button to take it out again. */
-export function SelectedServicesList({ services, onRemove, onClear, disabled = false }: { services: ServiceOption[]; onRemove: (id: number) => void; onClear: () => void; disabled?: boolean }) {
+export function SelectedServicesList({ services, coverage, onCoverage, onRemove, onClear, disabled = false }: { services: ServiceOption[]; coverage: Coverage; onCoverage: (id: number, value: string) => void; onRemove: (id: number) => void; onClear: () => void; disabled?: boolean }) {
   const sorted = [...services].sort((a, b) => a.service_name.localeCompare(b.service_name));
   return <section className="selected-services" aria-labelledby="selected-services-heading">
     <header>
@@ -19,6 +25,12 @@ export function SelectedServicesList({ services, onRemove, onClear, disabled = f
     {sorted.length ? <ul tabIndex={0} aria-label="Selected services">
       {sorted.map((service) => <li key={service.id}>
         <div><strong>{service.service_name}</strong></div>
+        <div className="service-coverage">
+          <FormattedNumberInput id={`service-coverage-${service.id}`} labelText="Covered (%)" size="sm"
+            aria-label={`Coverage for ${service.service_name} (%)`} required disabled={disabled}
+            minValue={0} maxValue={100} decimals={2} value={coverage[service.id] ?? "100"}
+            onValueChange={(value) => onCoverage(service.id, value)} />
+        </div>
         <Button kind="ghost" size="sm" type="button" hasIconOnly renderIcon={Close} iconDescription={`Remove ${service.service_name}`} tooltipPosition="left" disabled={disabled} onClick={() => onRemove(service.id)} />
       </li>)}
     </ul> : <p>No services selected yet. Choose services from the list above.</p>}
@@ -51,6 +63,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
   const guardClose = useGuardedClose();
   // The edited package's own scheme stays selected even when it is not one of the user's own schemes.
   const [selectedScheme, setSelectedScheme] = useState<Pick<SchemeRecord, "id" | "name"> | null>(scheme ?? (initial ? { id: initial.scheme_id, name: initial.scheme_name } : null)); const [saving, setSaving] = useState(false); const [error, setError] = useState("");
+  const [coverage, setCoverage] = useState<Coverage>({});
   const [catalog, setCatalog] = useState<ServiceOption[]>([]);
   const [selectedServices, setSelectedServices] = useState<ServiceOption[]>([]);
   const schemeID = selectedScheme?.id.toString() ?? "";
@@ -70,6 +83,9 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
   const [serviceRetry, setServiceRetry] = useState(0);
   useEffect(() => {
     let cancelled = false;
+    setCoverage(initial && String(initial.scheme_id) === schemeID
+      ? Object.fromEntries(initial.services.map((s) => [s.service_id, String(s.coverage_percentage ?? 100)]))
+      : {});
     setCatalog([]); setSelectedServices([]); setServicesError("");
     if (!schemeID) { setLoadingServices(false); return; }
     setLoadingServices(true);
@@ -84,7 +100,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
   }, [schemeID, serviceRetry]);
   async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (saving) return; setError(""); setSaving(true); const data = new FormData(event.currentTarget); const value = (key: string) => String(data.get(key) ?? "").trim(); const effectiveDate = value("effective_date"); const expiryDate = value("expiry_date"); if (expiryDate && expiryDate < effectiveDate) { setError("Expiry date cannot precede effective date."); setSaving(false); return; } try {
     if (loadingServices || servicesError || selectedServices.length === 0) throw new Error("Select at least one service for this package.");
-    const services = selectedServices.map((service) => ({ service_id: service.id }));
+    const services = packageServices(selectedServices, coverage);
     const premiums = [{ premium_amount: Number(value("premium")), payment_frequency: "ANNUALLY", status: "ACTIVE" }];
     const save = initial ? (payload: Record<string, unknown>) => updatePackage(initial.id, payload) : registerPolicy;
     await save({ services, premiums, policy_code: value("policy_code"), name: value("name"), description: value("description") || null, scheme_id: scheme?.id ?? Number(schemeID), effective_date: effectiveDate, expiry_date: expiryDate || null, status: "ACTIVE", created_by: createdBy }); onCreated(); } catch (cause) { setError(cause instanceof Error ? cause.message : "Package registration failed."); } finally { setSaving(false); } }
@@ -100,7 +116,7 @@ export function PolicyCreatePanel({ createdBy, onClose, onCreated, initial, sche
           <TextInput size="sm" id="policy-expiry-date" name="expiry_date" type="date" labelText="Expiry date" defaultValue={initial?.expiry_date?.slice(0,10)} />
           <TextArea id="policy-description" name="description" labelText="Description" defaultValue={initial?.description ?? ""} rows={3} />
         </div>
-        {schemeID && !loadingServices && !servicesError && catalog.length > 0 && <SelectedServicesList services={selectedServices} disabled={saving} onRemove={(id) => setSelectedServices((current) => current.filter((service) => service.id !== id))} onClear={() => setSelectedServices([])} />}
+        {schemeID && !loadingServices && !servicesError && catalog.length > 0 && <SelectedServicesList services={selectedServices} coverage={coverage} onCoverage={(id, value) => setCoverage((current) => ({ ...current, [id]: value }))} disabled={saving} onRemove={(id) => setSelectedServices((current) => current.filter((service) => service.id !== id))} onClear={() => setSelectedServices([])} />}
         {servicesError && <><InlineNotification kind="error" lowContrast title="Could not load provider services" subtitle={servicesError} hideCloseButton /><Button kind="ghost" size="sm" onClick={() => setServiceRetry((value) => value + 1)}>Retry</Button></>}
         {schemeID && !loadingServices && !servicesError && catalog.length === 0 && <p>No current provider services are available for this scheme. Add services under its provider before creating a package.</p>}
       </FormSection>

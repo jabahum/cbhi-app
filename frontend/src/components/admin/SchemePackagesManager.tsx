@@ -6,7 +6,7 @@ import { deleteRecord } from "../../api/delete";
 import { FormSection } from "../layout/Registration";
 import { useConfirm } from "../layout/AppLayout";
 import { FormattedNumberInput } from "../layout/FormattedNumberInput";
-import { SelectedServicesList } from "./PolicyCreatePanel";
+import { SelectedServicesList, packageServices, type Coverage } from "./PolicyCreatePanel";
 import { premiumSummary } from "./SchemePackagesPanel";
 import "../../styles/SchemePackagesManager.css";
 
@@ -15,7 +15,7 @@ type PackageRow = Pick<PolicyRecord, "id" | "name" | "policy_code" | "premiums">
 /** A package typed into the scheme form, saved later with the scheme or straight away for an existing scheme. */
 export type PackageDraft = {
   key: number; name: string; policy_code: string; description: string;
-  effective_date: string; expiry_date: string; services: ServiceOption[];
+  effective_date: string; expiry_date: string; services: ServiceOption[]; coverage: Coverage;
   premium_amount: string;
 };
 
@@ -25,7 +25,7 @@ function today() {
 }
 
 export function emptyDraft(key: number): PackageDraft {
-  return { key, name: "", policy_code: "", description: "", effective_date: today(), expiry_date: "", services: [], premium_amount: "" };
+  return { key, name: "", policy_code: "", description: "", effective_date: today(), expiry_date: "", services: [], coverage: {}, premium_amount: "" };
 }
 
 /** The package as the API takes it, without scheme_id (the scheme adds it). */
@@ -33,7 +33,7 @@ export function draftToPackagePayload(draft: PackageDraft) {
   return {
     policy_code: draft.policy_code.trim(), name: draft.name.trim(), description: draft.description.trim() || null,
     effective_date: draft.effective_date, expiry_date: draft.expiry_date || null, status: "ACTIVE",
-    services: draft.services.map((service) => ({ service_id: service.id })),
+    services: packageServices(draft.services, draft.coverage),
     premiums: [{ premium_amount: Number(draft.premium_amount), payment_frequency: "ANNUALLY", status: "ACTIVE" }],
   };
 }
@@ -86,7 +86,7 @@ export function PackageCard({ initial, catalog, loadingServices, servicesError, 
         {servicesError && <p className="scheme-package-card-note error">Could not load services: {servicesError}</p>}
         {!loadingServices && !servicesError && catalog.length === 0 && <p className="scheme-package-card-note">The facility's provider offers no current services. Add services under the provider before adding packages.</p>}
       </div>
-      <div className="scheme-package-card-wide"><SelectedServicesList services={selected} disabled={saving} onRemove={(id) => setServices(selected.filter((service) => service.id !== id))} onClear={() => setServices([])} /></div>
+      <div className="scheme-package-card-wide"><SelectedServicesList services={selected} coverage={draft.coverage} onCoverage={(id, value) => setDraft((current) => ({ ...current, coverage: { ...current.coverage, [id]: value } }))} disabled={saving} onRemove={(id) => setServices(selected.filter((service) => service.id !== id))} onClear={() => setServices([])} /></div>
       <div className="scheme-package-card-wide"><TextArea id={`${prefix}-description`} form={CARD_FORM} labelText="Description (optional)" value={draft.description} onChange={set("description")} rows={2} disabled={saving} /></div>
     </div>
     <div className="scheme-package-card-actions">

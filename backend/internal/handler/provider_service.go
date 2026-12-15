@@ -11,12 +11,14 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
 type ProviderServiceManager interface {
 	Providers(context.Context, int64) ([]model.ProviderOption, error)
 	List(context.Context, int64) ([]model.ProviderService, error)
+	Update(context.Context, int64, string, int64, model.CreateProviderService, string) (*model.ProviderService, error)
 	Create(context.Context, int64, string, model.CreateProviderService) (*model.ProviderService, error)
 }
 
@@ -50,12 +52,28 @@ func (h *Handler) ListProviderServices(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, items)
 }
 func (h *Handler) CreateProviderService(w http.ResponseWriter, r *http.Request) {
+	h.saveProviderService(w, r, 0)
+}
+
+func (h *Handler) UpdateProviderService(w http.ResponseWriter, r *http.Request) {
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, 400, map[string]string{"error": "invalid provider service ID"})
+		return
+	}
+	h.saveProviderService(w, r, id)
+}
+
+func (h *Handler) saveProviderService(w http.ResponseWriter, r *http.Request, id int64) {
 	p, ok := middleware.PrincipalFromContext(r.Context())
 	if !ok {
 		writeJSON(w, 401, map[string]string{"error": "authentication is required"})
 		return
 	}
-	var input model.CreateProviderService
+	var input struct {
+		model.CreateProviderService
+		Status string `json:"status"`
+	}
 	d := json.NewDecoder(r.Body)
 	d.DisallowUnknownFields()
 	if err := d.Decode(&input); err != nil {
@@ -64,6 +82,15 @@ func (h *Handler) CreateProviderService(w http.ResponseWriter, r *http.Request) 
 	}
 	if err := d.Decode(&struct{}{}); !errors.Is(err, io.EOF) {
 		writeJSON(w, 400, map[string]string{"error": "request must contain one JSON object"})
+		return
+	}
+	input.Status = strings.ToUpper(strings.TrimSpace(input.Status))
+	if id > 0 && (input.ServiceID <= 0 || (input.Status != "ACTIVE" && input.Status != "INACTIVE" && input.Status != "PENDING")) {
+		writeJSON(w, 400, map[string]string{"error": "an existing service and valid status are required"})
+		return
+	}
+	if id == 0 && input.Status != "" {
+		writeJSON(w, 400, map[string]string{"error": "status is assigned on creation"})
 		return
 	}
 	input.ServiceName = strings.TrimSpace(input.ServiceName)
@@ -94,7 +121,16 @@ func (h *Handler) CreateProviderService(w http.ResponseWriter, r *http.Request) 
 	if end == nil {
 		input.EffectiveTo = nil
 	}
-	item, err := h.providerServices.Create(r.Context(), p.UserID, p.Username, input)
+	if id > 0 {
+		item, err := h.providerServices.Update(r.Context(), p.UserID, p.Username, id, input.CreateProviderService, input.Status)
+		if err != nil {
+			providerServiceError(w, err)
+			return
+		}
+		writeJSON(w, 200, item)
+		return
+	}
+	item, err := h.providerServices.Create(r.Context(), p.UserID, p.Username, input.CreateProviderService)
 	if err != nil {
 		providerServiceError(w, err)
 		return
