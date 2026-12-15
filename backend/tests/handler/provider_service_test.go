@@ -67,3 +67,41 @@ func TestCreateProviderService(t *testing.T) {
 		})
 	}
 }
+
+func (s *providerServiceStub) Update(_ context.Context, user int64, _ string, id int64, input model.CreateProviderService, status string) (*model.ProviderService, error) {
+	s.called = true
+	s.user = user
+	s.input = input
+	return &model.ProviderService{ID: id, Status: status}, s.err
+}
+
+func TestUpdateProviderService(t *testing.T) {
+	body := `{"provider_id":9,"service_id":2,"service_cost":15000,"effective_from":"2026-12-01","effective_to":null,"remarks":"Updated price","status":"inactive"}`
+	for _, tc := range []struct {
+		name, body string
+		err        error
+		want       int
+	}{
+		{"edit", body, nil, 200},
+		{"outside scope", body, repository.ErrProviderOutsideScope, 403},
+		{"invalid status", strings.Replace(body, "inactive", "unknown", 1), nil, 400},
+		{"invalid cost", strings.Replace(body, "15000", "-1", 1), nil, 400},
+		{"invalid dates", strings.Replace(body, "null", `"2026-01-01"`, 1), nil, 400},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := &providerServiceStub{err: tc.err}
+			h := handler.NewWithProviderServiceManager(s)
+			r := httptest.NewRequest("PUT", "/api/v1/provider-services/33", strings.NewReader(tc.body))
+			r.SetPathValue("id", "33")
+			r.Header.Set("Authorization", "Bearer test")
+			w := httptest.NewRecorder()
+			middleware.Authenticate(schemeTokenStub{})(http.HandlerFunc(h.UpdateProviderService)).ServeHTTP(w, r)
+			if w.Code != tc.want || (tc.want == 400 && s.called) {
+				t.Fatalf("status %d: %s", w.Code, w.Body.String())
+			}
+			if tc.want == 200 && (s.user != 7 || s.input.ProviderID != 9 || *s.input.ServiceCost != 15000 || !strings.Contains(w.Body.String(), `"id":33`) || !strings.Contains(w.Body.String(), `"status":"INACTIVE"`)) {
+				t.Fatalf("unexpected edit: %s", w.Body.String())
+			}
+		})
+	}
+}
