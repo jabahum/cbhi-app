@@ -27,3 +27,6 @@
 .selected-services li small { margin-top: 2px; color: #776f68; font-size: 11px; }
 .selected-services li .cds--btn { flex: 0 0 auto; }
 .selected-services > p { margin: 0; padding: 12px; color: #746d67; font-size: 12px; }
+
+.selected-services li > div { min-width: 0; overflow-wrap: anywhere; }
+.selected-services .service-coverage { flex: 0 0 7rem; margin-left: auto; }

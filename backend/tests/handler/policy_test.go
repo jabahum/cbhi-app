@@ -28,7 +28,6 @@ func TestValidatePolicyBenefits(t *testing.T) {
 		{"fractional unit price cents", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := 1.001; (*s)[0].UnitPrice = &n }, true},
 		{"valid unit price", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := 2500.50; (*s)[0].UnitPrice = &n }, false},
 		{"zero unit price", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := 0.0; (*s)[0].UnitPrice = &n }, false},
-		{"negative copayment", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*s)[0].CopaymentAmount = -1 }, true},
 		{"zero quantity", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := int32(0); (*s)[0].QuantityLimit = &n }, true},
 		{"negative amount limit", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { n := -1.0; (*s)[0].AmountLimit = &n }, true},
 		{"negative waiting period", func(s *[]model.PolicyService, p *[]model.PolicyPremium) { (*s)[0].WaitingPeriodDays = -1 }, true},

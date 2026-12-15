@@ -9,7 +9,7 @@ type PackageService = PackageDetails["services"][number];
 export function PackageServiceList({ services }: { services: PackageService[] }) {
   if (!services.length) return <p>No services have been added to this package.</p>;
   return <ul className="package-services-list" tabIndex={0} aria-label="Package services">
-    {services.map((service) => <li key={service.service_id}><strong>{service.service_name}</strong>{service.service_code && <small>{service.service_code}</small>}</li>)}
+    {services.map((service) => <li key={service.service_id}><strong>{service.service_name}</strong><small>{service.service_code && `${service.service_code} · `}{service.coverage_percentage ?? 100}% covered</small></li>)}
   </ul>;
 }
 
