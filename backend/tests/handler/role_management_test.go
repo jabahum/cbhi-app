@@ -31,6 +31,12 @@ func (s *roleManagerStub) UpdateRole(_ context.Context, role model.Role, _ strin
 	role.RoleCode = "SCHEME_USER"
 	return &role, s.err
 }
+func (s *roleManagerStub) CreateRole(_ context.Context, role model.Role, codes []string, actor int64, _ string) (*model.Role, error) {
+	s.role, s.codes, s.actor = role, codes, actor
+	role.ID, role.RoleCode = 15, "DATA_CLERK"
+	return &role, s.err
+}
+func (s *roleManagerStub) DeleteRole(context.Context, int64, string) error { return s.err }
 func (s *roleManagerStub) ReplaceRolePrivileges(_ context.Context, _ int64, codes []string, actor int64, _ string) error {
 	s.codes, s.actor = codes, actor
 	return s.err
@@ -68,6 +74,22 @@ func TestRoleManagementEndpoints(t *testing.T) {
 			func(h *handler.Handler) http.HandlerFunc { return h.GetRolePrivileges }, http.StatusOK, "MEMBER_VIEW"},
 		{"missing role", http.MethodGet, "/api/v1/roles/3/privileges", ``, &roleManagerStub{err: repository.ErrRoleNotFound},
 			func(h *handler.Handler) http.HandlerFunc { return h.GetRolePrivileges }, http.StatusNotFound, "role not found"},
+		{"create", http.MethodPost, "/api/v1/roles", `{"role_name":"Data Clerk","privilege_codes":["member_view"]}`, &roleManagerStub{},
+			func(h *handler.Handler) http.HandlerFunc { return h.CreateRole }, http.StatusCreated, `"role_code":"DATA_CLERK"`},
+		{"create with a taken name", http.MethodPost, "/api/v1/roles", `{"role_name":"Scheme User"}`, &roleManagerStub{err: repository.ErrDuplicateRole},
+			func(h *handler.Handler) http.HandlerFunc { return h.CreateRole }, http.StatusConflict, "already exists"},
+		{"create cannot set the code", http.MethodPost, "/api/v1/roles", `{"role_name":"Clerk","role_code":"CLERK"}`, &roleManagerStub{},
+			func(h *handler.Handler) http.HandlerFunc { return h.CreateRole }, http.StatusBadRequest, "invalid request body"},
+		{"create with privileges not held", http.MethodPost, "/api/v1/roles", `{"role_name":"Claims","privilege_codes":["CLAIM_APPROVE"]}`, &roleManagerStub{err: repository.ErrPrivilegeNotHeld},
+			func(h *handler.Handler) http.HandlerFunc { return h.CreateRole }, http.StatusForbidden, "privileges that one of your roles grants"},
+		{"delete", http.MethodDelete, "/api/v1/roles/3", ``, &roleManagerStub{},
+			func(h *handler.Handler) http.HandlerFunc { return h.DeleteRole }, http.StatusOK, `"is_current":false`},
+		{"delete a system role", http.MethodDelete, "/api/v1/roles/3", ``, &roleManagerStub{err: repository.ErrSystemRole},
+			func(h *handler.Handler) http.HandlerFunc { return h.DeleteRole }, http.StatusConflict, "cannot be deleted"},
+		{"delete a role users hold", http.MethodDelete, "/api/v1/roles/3", ``, &roleManagerStub{err: repository.RoleInUseError{Users: 2}},
+			func(h *handler.Handler) http.HandlerFunc { return h.DeleteRole }, http.StatusConflict, "2 users have this role"},
+		{"delete a missing role", http.MethodDelete, "/api/v1/roles/3", ``, &roleManagerStub{err: repository.ErrRoleNotFound},
+			func(h *handler.Handler) http.HandlerFunc { return h.DeleteRole }, http.StatusNotFound, "role not found"},
 		{"privilege catalogue", http.MethodGet, "/api/v1/privileges", ``, &roleManagerStub{},
 			func(h *handler.Handler) http.HandlerFunc { return h.ListPrivileges }, http.StatusOK, "View members"},
 	} {
@@ -95,6 +117,16 @@ func TestReplaceRolePrivilegesNormalisesCodesAndUsesTheCaller(t *testing.T) {
 	}
 	if !strings.Contains(res.Body.String(), `"privilege_codes":["MEMBER_VIEW","POLICY_VIEW"]`) {
 		t.Fatalf("response should list the sorted codes: %s", res.Body.String())
+	}
+}
+
+func TestCreateRoleNormalisesCodesAndUsesTheCaller(t *testing.T) {
+	stub := &roleManagerStub{}
+	req := httptest.NewRequest(http.MethodPost, "/api/v1/roles", strings.NewReader(`{"role_name":"Data Clerk","description":"Data entry","privilege_codes":[" member_view ","MEMBER_VIEW"]}`))
+	res := httptest.NewRecorder()
+	serveAs("admin", handler.NewWithRoleManager(stub).CreateRole, res, req)
+	if res.Code != http.StatusCreated || stub.role.RoleName != "Data Clerk" || *stub.role.Description != "Data entry" || !reflect.DeepEqual(stub.codes, []string{"MEMBER_VIEW"}) || stub.actor != 7 {
+		t.Fatalf("got %d %s, role %+v, codes %v, actor %d", res.Code, res.Body.String(), stub.role, stub.codes, stub.actor)
 	}
 }
 

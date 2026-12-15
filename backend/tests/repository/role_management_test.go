@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/moh-uganda/cbhi/backend/internal/model"
 	"github.com/moh-uganda/cbhi/backend/internal/repository"
 )
@@ -109,7 +110,7 @@ func TestRoleManagement(t *testing.T) {
 		t.Fatalf("update: %+v %v", updated, err)
 	}
 	listed, err := roles.List(ctx)
-	if err != nil || !reflect.DeepEqual(listed[1], model.Role{ID: schemeUserRole, RoleCode: "SCHEME_USER", RoleName: "Scheme Operator", Description: updated.Description}) {
+	if err != nil || !reflect.DeepEqual(listed[1], model.Role{ID: schemeUserRole, RoleCode: "SCHEME_USER", RoleName: "Scheme Operator", Description: updated.Description, IsSystem: true}) {
 		t.Fatalf("list after rename: %+v %v", listed, err)
 	}
 	for _, tc := range []struct {
@@ -132,6 +133,82 @@ func TestRoleManagement(t *testing.T) {
 	if err := roles.ReplaceRolePrivileges(ctxAs, retiredRole, []string{}, admin, "auditor"); !errors.Is(err, repository.ErrRoleNotFound) {
 		t.Fatalf("switched-off role replace: %v", err)
 	}
+
+	// Creating roles: the code comes from the name and skips codes any role, listed or not, already uses.
+	clerk, err := roles.CreateRole(ctxAs, model.Role{RoleName: " Data  Clerk! "}, []string{"MEMBER_VIEW"}, admin, "auditor")
+	if err != nil || clerk.RoleCode != "DATA_CLERK" || clerk.RoleName != "Data  Clerk!" || clerk.IsSystem {
+		t.Fatalf("create: %+v %v", clerk, err)
+	}
+	if codes, err := roles.RolePrivileges(ctx, clerk.ID); err != nil || !reflect.DeepEqual(codes, []string{"MEMBER_VIEW"}) {
+		t.Fatalf("new role privileges: %v %v", codes, err)
+	}
+	manager, err := roles.CreateRole(ctxAs, model.Role{RoleName: "Manager"}, []string{}, admin, "auditor")
+	if err != nil || manager.RoleCode != "MANAGER_2" {
+		t.Fatalf("a hidden role's code is taken, so the new one is numbered: %+v %v", manager, err)
+	}
+	for _, tc := range []struct {
+		name  string
+		role  string
+		codes []string
+		want  error
+	}{
+		{"name taken by a listed role, any case", "data  clerk!", nil, repository.ErrDuplicateRole},
+		{"blank name", " ", nil, repository.ErrInvalidRoleName},
+		{"privileges the creator lacks", "Claims", []string{"CLAIM_APPROVE"}, repository.ErrPrivilegeNotHeld},
+	} {
+		if _, err := roles.CreateRole(ctxAs, model.Role{RoleName: tc.role}, tc.codes, admin, "auditor"); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	var claims int
+	if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM role WHERE role_name = 'Claims'`).Scan(&claims); err != nil || claims != 0 {
+		t.Fatalf("a refused create must not leave a role behind: %d %v", claims, err)
+	}
+	listed, err = roles.List(ctx)
+	if err != nil || len(listed) != 4 {
+		t.Fatalf("the new roles are listed and old ones stay hidden: %+v %v", listed, err)
+	}
+
+	// The new role can be assigned, and then cannot be deleted until nobody holds it.
+	var userUUID pgtype.UUID
+	if err := tx.QueryRow(ctx, `SELECT uuid FROM "user" WHERE id = $1`, user).Scan(&userUUID); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.AssignPrimary(ctxAs, userUUID, "Data  Clerk!", "auditor"); err != nil {
+		t.Fatalf("assign the new role: %v", err)
+	}
+	var inUse repository.RoleInUseError
+	if err := roles.DeleteRole(ctxAs, clerk.ID, "auditor"); !errors.As(err, &inUse) || inUse.Users != 1 {
+		t.Fatalf("delete a held role: %v", err)
+	}
+	if err := roles.AssignPrimary(ctxAs, userUUID, "Scheme Operator", "auditor"); err != nil {
+		t.Fatal(err)
+	}
+	if err := roles.DeleteRole(ctxAs, clerk.ID, "auditor"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	for _, tc := range []struct {
+		name string
+		id   int64
+		want error
+	}{
+		{"already deleted", clerk.ID, repository.ErrRoleNotFound},
+		{"system role", schemeUserRole, repository.ErrSystemRole},
+		{"hidden role", retiredRole, repository.ErrRoleNotFound},
+	} {
+		if err := roles.DeleteRole(ctxAs, tc.id, "auditor"); !errors.Is(err, tc.want) {
+			t.Fatalf("%s: got %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	if err := roles.AssignPrimary(ctxAs, userUUID, "Data  Clerk!", "auditor"); !errors.Is(err, repository.ErrRoleNotFound) {
+		t.Fatalf("a deleted role cannot be assigned: %v", err)
+	}
+	// A deleted role's name is free again, and its code is not reused.
+	again, err := roles.CreateRole(ctxAs, model.Role{RoleName: "Data  Clerk!"}, nil, admin, "auditor")
+	if err != nil || again.RoleCode != "DATA_CLERK_2" {
+		t.Fatalf("recreate: %+v %v", again, err)
+	}
+
 	privileges, err := roles.ListPrivileges(ctx)
 	if err != nil || len(privileges) == 0 || privileges[0].Code == "" || privileges[0].Name == "" {
 		t.Fatalf("privilege catalogue: %d %v", len(privileges), err)

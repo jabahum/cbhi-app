@@ -37,7 +37,9 @@ type RoleLister interface {
 type RoleManager interface {
 	ListPrivileges(context.Context) ([]model.Privilege, error)
 	RolePrivileges(context.Context, int64) ([]string, error)
+	CreateRole(context.Context, model.Role, []string, int64, string) (*model.Role, error)
 	UpdateRole(context.Context, model.Role, string) (*model.Role, error)
+	DeleteRole(context.Context, int64, string) error
 	ReplaceRolePrivileges(context.Context, int64, []string, int64, string) error
 }
 

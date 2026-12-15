@@ -353,6 +353,47 @@ func (h *Handler) GetRolePrivileges(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"role_id": id, "privilege_codes": codes})
 }
 
+// CreateRole adds a role with the privileges it grants; you can only grant privileges your roles grant.
+func (h *Handler) CreateRole(w http.ResponseWriter, r *http.Request) {
+	if !h.roleManagerReady(w) {
+		return
+	}
+	var request struct {
+		RoleName       string   `json:"role_name"`
+		Description    *string  `json:"description"`
+		PrivilegeCodes []string `json:"privilege_codes"`
+	}
+	if !decodeOne(w, r, &request) {
+		return
+	}
+	principal, ok := middleware.PrincipalFromContext(r.Context())
+	if !ok || principal.UserID <= 0 {
+		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
+		return
+	}
+	created, err := h.roleManager.CreateRole(r.Context(), model.Role{RoleName: request.RoleName, Description: request.Description}, privilegeCodes(request.PrivilegeCodes), principal.UserID, principal.Username)
+	if writeRoleError(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusCreated, created)
+}
+
+// DeleteRole removes a role nobody holds.
+func (h *Handler) DeleteRole(w http.ResponseWriter, r *http.Request) {
+	id, ok := roleID(w, r)
+	if !ok || !h.roleManagerReady(w) {
+		return
+	}
+	username, ok := actor(w, r)
+	if !ok {
+		return
+	}
+	if writeRoleError(w, h.roleManager.DeleteRole(r.Context(), id, username)) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]bool{"is_current": false})
+}
+
 // UpdateRole changes a role's name and description.
 func (h *Handler) UpdateRole(w http.ResponseWriter, r *http.Request) {
 	id, ok := roleID(w, r)
@@ -398,18 +439,24 @@ func (h *Handler) ReplaceRolePrivileges(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusUnauthorized, map[string]string{"error": "authentication is required"})
 		return
 	}
-	codes := make([]string, 0, len(request.PrivilegeCodes))
-	for _, code := range request.PrivilegeCodes {
-		if code = strings.ToUpper(strings.TrimSpace(code)); code != "" && !slices.Contains(codes, code) {
-			codes = append(codes, code)
-		}
-	}
+	codes := privilegeCodes(request.PrivilegeCodes)
 	if writeRoleError(w, h.roleManager.ReplaceRolePrivileges(r.Context(), id, codes, principal.UserID, principal.Username)) {
 		return
 	}
 	sorted := slices.Clone(codes)
 	slices.Sort(sorted)
 	writeJSON(w, http.StatusOK, map[string]any{"role_id": id, "privilege_codes": sorted})
+}
+
+// privilegeCodes upper-cases the codes and drops blanks and repeats.
+func privilegeCodes(requested []string) []string {
+	codes := make([]string, 0, len(requested))
+	for _, code := range requested {
+		if code = strings.ToUpper(strings.TrimSpace(code)); code != "" && !slices.Contains(codes, code) {
+			codes = append(codes, code)
+		}
+	}
+	return codes
 }
 
 func roleID(w http.ResponseWriter, r *http.Request) (int64, bool) {
@@ -450,7 +497,7 @@ func writeRoleError(w http.ResponseWriter, err error) bool {
 		return false
 	case errors.Is(err, repository.ErrRoleNotFound):
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "role not found"})
-	case errors.Is(err, repository.ErrDuplicateRole):
+	case errors.Is(err, repository.ErrDuplicateRole), errors.Is(err, repository.ErrSystemRole), errors.As(err, new(repository.RoleInUseError)):
 		writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 	case errors.Is(err, repository.ErrPrivilegeNotHeld):
 		writeJSON(w, http.StatusForbidden, map[string]string{"error": err.Error()})

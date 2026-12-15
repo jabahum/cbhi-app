@@ -387,6 +387,8 @@ test('Roles & Privileges opens its own page, and only privileges your roles gran
  assert.deepEqual([...heldPrivileges(roles, grants, [' scheme_administrator '])].sort(), ['MEMBER_VIEW','POLICY_VIEW']);
  assert.deepEqual([...heldPrivileges(roles, grants, [])], []);
  assert.equal(privilegeGroup('MEMBER_SEARCH'), 'Member');
+ assert.match(html, />New role</);
+ assert.match(html, /Privileges are not enforced yet/);
 });
 
 import { login } from '../src/api/auth';

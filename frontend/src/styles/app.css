@@ -860,3 +860,4 @@ fieldset:has(input[type="radio"][required]) > legend::after { content: "*"; marg
 .role-privilege-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem 1.5rem; align-items: start; }
 .role-privilege-group { margin: 0; padding: 0; border: 0; min-width: 0; }
 .role-privilege-group legend { margin-bottom: 0.35rem; font-weight: 600; }
+.role-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }

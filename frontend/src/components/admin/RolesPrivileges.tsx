@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { Button, Checkbox, InlineNotification, TextArea, TextInput } from "@carbon/react";
-import { ArrowRight, Edit, UserRole } from "@carbon/icons-react";
+import { Add, ArrowRight, Edit, TrashCan, UserRole } from "@carbon/icons-react";
 import { useConfirm, useToast } from "../layout/AppLayout";
 import { ListPage, PageHeading, TableSearch } from "../layout/ListPage";
 import { FormActions, FormSection, RegistrationForm, RegistrationHeader, RegistrationModal, useGuardedClose } from "../layout/Registration";
-import { getRolePrivileges, listPrivileges, listRoles, replaceRolePrivileges, updateRole, type APIPrivilege, type APIRole } from "../../api/users";
+import { createRole, deleteRole, getRolePrivileges, listPrivileges, listRoles, replaceRolePrivileges, updateRole, type APIPrivilege, type APIRole } from "../../api/users";
 
 // Privileges are grouped by the first word of their code, such as MEMBER_ or ROLE_.
 export const privilegeGroup = (code: string) => { const word = code.split("_")[0]; return word.charAt(0) + word.slice(1).toLowerCase(); };
@@ -15,14 +15,17 @@ export function heldPrivileges(roles: APIRole[], grants: Record<number, string[]
   return new Set(roles.filter((role) => mine.has((role.role_code ?? "").toUpperCase())).flatMap((role) => grants[role.id] ?? []));
 }
 
-/** Roles & Privileges: what each active role grants. Scheme Administrators edit names, descriptions and privileges. */
+/** Roles & Privileges: what each active role grants. Scheme Administrators create, edit and delete roles. */
 export function RolesPrivileges({ searchQuery, onSearchChange, myRoleCodes }: { searchQuery: string; onSearchChange: (value: string) => void; myRoleCodes: readonly string[] }) {
   const toast = useToast();
+  const confirm = useConfirm();
   const [roles, setRoles] = useState<APIRole[]>([]);
   const [privileges, setPrivileges] = useState<APIPrivilege[]>([]);
   const [grants, setGrants] = useState<Record<number, string[]>>({});
   const [selectedID, setSelectedID] = useState<number | null>(null);
-  const [editing, setEditing] = useState<APIRole | null>(null);
+  // A role being edited, or "new" while creating one.
+  const [editing, setEditing] = useState<APIRole | "new" | null>(null);
+  const [deleting, setDeleting] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const load = useCallback(async () => {
@@ -42,11 +45,22 @@ export function RolesPrivileges({ searchQuery, onSearchChange, myRoleCodes }: { 
   const visible = roles.filter((role) => `${role.role_name} ${role.role_code ?? ""} ${role.description ?? ""}`.toLowerCase().includes(query));
   const selected = roles.find((role) => role.id === selectedID) ?? null;
   const selectedCodes = selected ? grants[selected.id] ?? [] : [];
+  const editingRole = editing === "new" ? null : editing;
+
+  async function remove(role: APIRole) {
+    if (deleting || !await confirm({ title: `Delete ${role.role_name}?`, body: "Users can no longer be given this role. A role can only be deleted once nobody holds it.", confirmLabel: "Delete", danger: true })) return;
+    setDeleting(true);
+    try { await deleteRole(role.id); setSelectedID(null); toast.success(`${role.role_name} deleted.`); void load(); }
+    catch (cause) { toast.error(cause instanceof Error ? cause.message : "Could not delete the role."); }
+    finally { setDeleting(false); }
+  }
 
   return <ListPage className="actions-table-page">
     <PageHeading><div><h1>Roles &amp; Privileges</h1><p>What each role allows. A change applies to everyone who holds the role.</p></div><div className="users-heading-actions">
       <TableSearch id="roles-search" label="Search roles" value={searchQuery} onChange={onSearchChange} />
+      <Button kind="primary" size="md" renderIcon={Add} disabled={loading} onClick={() => setEditing("new")}>New role</Button>
     </div></PageHeading>
+    <InlineNotification kind="info" lowContrast hideCloseButton title="Privileges are not enforced yet." subtitle="Access still depends on the role: Scheme Administrators can use the administration pages, and every other role works like Scheme User." />
     {error && <><InlineNotification kind="error" title="Could not load roles" subtitle={error} hideCloseButton /><Button kind="ghost" onClick={() => void load()}>Retry</Button></>}
     <div className="resource-master-detail"><div className="resource-table-wrap"><table className="resource-table"><thead><tr><th>Role</th><th>Code</th><th>Privileges</th><th>Description</th></tr></thead><tbody>
       {!loading && visible.map((role) => <tr key={role.id} className={selectedID === role.id ? "selected" : ""} onClick={() => setSelectedID(role.id)}>
@@ -59,16 +73,18 @@ export function RolesPrivileges({ searchQuery, onSearchChange, myRoleCodes }: { 
       <header><h2>{selected.role_name}</h2><button aria-label="Close details" onClick={() => setSelectedID(null)}>×</button></header>
       <dl>{[["Code", selected.role_code ?? "—"], ["Description", selected.description || "—"], ["Privileges", String(selectedCodes.length)]].map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       {selectedCodes.length ? <ul className="role-privilege-list">{selectedCodes.map((code) => <li key={code} title={code}>{names.get(code) ?? code}</li>)}</ul> : <p>This role grants no privileges.</p>}
-      <Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(selected)}>Edit role</Button>
+      <div className="role-actions"><Button kind="tertiary" size="sm" renderIcon={Edit} onClick={() => setEditing(selected)}>Edit role</Button>
+        {!selected.is_system && <Button kind="danger--ghost" size="sm" renderIcon={TrashCan} disabled={deleting} onClick={() => void remove(selected)}>{deleting ? "Deleting…" : "Delete role"}</Button>}</div>
     </> : <div className="context-empty"><div><UserRole size={34} /></div><h2>No role selected</h2><p>Select a role to see the privileges it grants.</p></div>}</aside></div>
     <RegistrationModal layout="entity" open={!!editing} size="lg" preventCloseOnClickOutside onClose={() => setEditing(null)}>
-      {editing && <RoleForm role={editing} privileges={privileges} codes={grants[editing.id] ?? []} held={held} heldElsewhere={heldPrivileges(roles.filter((role) => role.id !== editing.id), grants, myRoleCodes)}
+      {editing && <RoleForm role={editingRole} privileges={privileges} codes={editingRole ? grants[editingRole.id] ?? [] : []} held={held} heldElsewhere={heldPrivileges(roles.filter((role) => role.id !== editingRole?.id), grants, myRoleCodes)}
         onClose={() => setEditing(null)} onSaved={(message) => { setEditing(null); toast.success(message); void load(); }} />}
     </RegistrationModal>
   </ListPage>;
 }
 
-function RoleForm({ role, privileges, codes: initialCodes, held, heldElsewhere, onClose, onSaved }: { role: APIRole; privileges: APIPrivilege[]; codes: string[]; held: Set<string>; heldElsewhere: Set<string>; onClose: () => void; onSaved: (message: string) => void }) {
+/** Edits a role, or creates one when role is null. */
+function RoleForm({ role, privileges, codes: initialCodes, held, heldElsewhere, onClose, onSaved }: { role: APIRole | null; privileges: APIPrivilege[]; codes: string[]; held: Set<string>; heldElsewhere: Set<string>; onClose: () => void; onSaved: (message: string) => void }) {
   const confirm = useConfirm();
   const guardClose = useGuardedClose();
   const [codes, setCodes] = useState(initialCodes);
@@ -100,6 +116,7 @@ function RoleForm({ role, privileges, codes: initialCodes, held, heldElsewhere, 
     if (lost.length && !await confirm({ title: "Remove privileges you hold?", body: <>Your own role grants {lost.length === 1 ? "this privilege" : `these ${lost.length} privileges`}. Once removed, you will not be able to add {lost.length === 1 ? "it" : "them"} back to any role.</>, confirmLabel: "Remove", danger: true })) return;
     setSaving(true); setError("");
     try {
+      if (!role) { await createRole({ role_name: name, description, privilege_codes: codes }); onSaved(`${name} created.`); return; }
       if (name !== role.role_name || description !== (role.description || null)) await updateRole(role.id, { role_name: name, description });
       if (privilegesChanged) await replaceRolePrivileges(role.id, codes);
       onSaved(`${name} saved.`);
@@ -108,14 +125,14 @@ function RoleForm({ role, privileges, codes: initialCodes, held, heldElsewhere, 
   }
 
   return <div className="member-create-panel entity-registration-panel">
-    <RegistrationHeader eyebrow="Roles & Privileges" title={`Edit ${role.role_name}`} description="Changes apply to everyone who holds this role. You can only add privileges that one of your roles grants." busy={saving} onClose={onClose} />
+    <RegistrationHeader eyebrow="Roles & Privileges" title={role ? `Edit ${role.role_name}` : "New role"} description={role ? "Changes apply to everyone who holds this role. You can only add privileges that one of your roles grants." : "Users can be given the role once it is created. You can only add privileges that one of your roles grants."} busy={saving} onClose={onClose} />
     {error && <InlineNotification kind="error" lowContrast title="Could not save the role" subtitle={error} onClose={() => setError("")} />}
     <RegistrationForm className="entity-registration-form" onSubmit={save}>
       <div className="member-form-sections">
         <FormSection id="role-details" title={<> Role details </>} icon={<UserRole size={19} />}><div className="member-section-grid">
-          <TextInput size="sm" id="role-code" labelText="Code" value={role.role_code ?? ""} readOnly helperText="The code identifies the role for sign-in and cannot change." />
-          <TextInput size="sm" id="role-name" name="role_name" labelText="Name" defaultValue={role.role_name} maxLength={100} required disabled={saving} />
-          <TextArea id="role-description" name="description" labelText="Description (optional)" rows={2} defaultValue={role.description} disabled={saving} />
+          {role && <TextInput size="sm" id="role-code" labelText="Code" value={role.role_code ?? ""} readOnly helperText="The code identifies the role for sign-in and cannot change." />}
+          <TextInput size="sm" id="role-name" name="role_name" labelText="Name" defaultValue={role?.role_name} maxLength={100} required disabled={saving} helperText={role ? undefined : "The role's code is made from its name and cannot change later."} />
+          <TextArea id="role-description" name="description" labelText="Description (optional)" rows={2} defaultValue={role?.description} disabled={saving} />
         </div></FormSection>
         <FormSection id="role-privileges" title={<> Privileges ({codes.length}) </>} icon={<Edit size={19} />}>
           {/* Filtering is not an edit, so it stays out of the unsaved-changes check. */}
@@ -135,7 +152,7 @@ function RoleForm({ role, privileges, codes: initialCodes, held, heldElsewhere, 
           </div>
         </FormSection>
       </div>
-      <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving}>{saving ? "Saving…" : "Save role"}</Button></FormActions>
+      <FormActions><Button type="button" kind="secondary" disabled={saving} onClick={guardClose(onClose)}>Cancel</Button><Button type="submit" renderIcon={ArrowRight} disabled={saving}>{saving ? "Saving…" : role ? "Save role" : "Create role"}</Button></FormActions>
     </RegistrationForm>
   </div>;
 }
