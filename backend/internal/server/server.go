@@ -126,6 +126,8 @@ func New(address string, db *pgxpool.Pool, tokens *service.TokenManager, nationa
 	handleProtected("GET /api/v1/auth/me", h.CurrentUser)
 	handleProtected("POST /api/v1/auth/password", h.ChangePassword)
 	handleProtected("POST /api/v1/auth/refresh", h.RefreshToken)
+	handleProtected("POST /api/v1/auth/logout", h.Logout)
+	handleSchemeAdmin("DELETE /api/v1/users/{uuid}/sessions", h.RevokeUserSessions)
 
 	handleSchemeAdmin("DELETE /api/v1/users/{uuid}", h.DeleteResource("users"))
 	handleProtected("DELETE /api/v1/members/{id}", h.DeleteResource("members"))

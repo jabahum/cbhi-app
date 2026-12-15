@@ -12,6 +12,7 @@ import './validation.test';
 import './dependants.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { logout } from "../src/api/auth";
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { DashboardPage, DemographicsChart, FinancialSummary } from '../src/components/reports/DashboardPage';
@@ -296,6 +297,25 @@ test('a new scheme collects packages inline and sends them with the scheme', () 
  assert.match(card, /Add to scheme/);
 });
 
+test("logging out clears the stored session and ends it on the server", async () => {
+  const sent: { path: string; auth: string | null }[] = [];
+  const store = new Map([["cbhi_access_token", "tok"], ["cbhi_user", "{}"]]);
+  const storage = { getItem: (name: string) => store.get(name) ?? null, removeItem: (name: string) => { store.delete(name); } };
+  const saved = { fetch: globalThis.fetch, localStorage: (globalThis as Record<string, unknown>).localStorage, sessionStorage: (globalThis as Record<string, unknown>).sessionStorage };
+  Object.assign(globalThis, { localStorage: storage, sessionStorage: storage });
+  globalThis.fetch = (async (path: string, init?: RequestInit) => {
+    sent.push({ path, auth: new Headers(init?.headers).get("Authorization") });
+    throw new Error("offline");
+  }) as typeof fetch;
+  try {
+    await logout();
+  } finally {
+    Object.assign(globalThis, saved);
+  }
+  assert.deepEqual(sent, [{ path: "/api/v1/auth/logout", auth: "Bearer tok" }]);
+  assert.equal(store.size, 0, "a network failure must not keep the user signed in locally");
+});
+
 import { changedFields } from '../src/components/admin/AuditLogs';
 
 test('the audit log shows only fields that changed', () => {
@@ -352,6 +372,35 @@ test('a breadcrumb leads back from each page, using the menu name for the sectio
  assert.match(member, /<a href="#"[^>]*>Members<\/a>/);
  assert.match(member, /cds--breadcrumb-item--current"><span aria-current="true"[^>]*>KISE-000023-A</);
  assert.ok(!renderToStaticMarkup(h(AdminUsersPage,{currentUser:admin,initialSection:'Dashboard'})).includes('admin-breadcrumb'), 'no breadcrumb on the dashboard');
+});
+import { login } from '../src/api/auth';
+import { ApiError, SIGNED_OUT_REASON } from '../src/api/client';
+import { LoginPage } from '../src/pages/LoginPage';
+
+test('sign-in asks the API to replace the other session only when confirmed, and surfaces it', async () => {
+  const storage = () => { const items = new Map<string, string>(); return { getItem: (k: string) => items.get(k) ?? null, setItem: (k: string, v: string) => void items.set(k, v), removeItem: (k: string) => void items.delete(k) }; };
+  const realFetch = globalThis.fetch;
+  Object.assign(globalThis, { localStorage: storage(), sessionStorage: storage() });
+  const bodies: unknown[] = [];
+  globalThis.fetch = (async (_: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body)));
+    return new Response(JSON.stringify({ error: 'This account is already signed in on another device.', code: 'SESSION_ACTIVE', session: { device: 'Chrome on Windows', signed_in_at: '2026-12-10T09:12:00Z', last_active_at: '2026-12-10T10:41:00Z' } }), { status: 409 });
+  }) as typeof fetch;
+  try {
+    const failure = await login('kisenyi', 'secret').catch((cause) => cause);
+    assert.ok(failure instanceof ApiError && failure.status === 409);
+    assert.equal(failure.body?.code, 'SESSION_ACTIVE');
+    assert.equal((failure.body?.session as { device: string }).device, 'Chrome on Windows');
+    await login('kisenyi', 'secret', true).catch(() => undefined);
+    assert.deepEqual(bodies, [{ identifier: 'kisenyi', password: 'secret' }, { identifier: 'kisenyi', password: 'secret', replace_session: true }]);
+
+    sessionStorage.setItem(SIGNED_OUT_REASON, 'You were signed out because your account was used to sign in on another device.');
+    const html = renderToStaticMarkup(<LoginPage onLogin={() => undefined} />);
+    assert.match(html, /Signed out/);
+    assert.match(html, /used to sign in on another device/);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });
 
 test("package creation defaults only to a single accessible active scheme", () => {

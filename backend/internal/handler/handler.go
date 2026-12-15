@@ -121,17 +121,23 @@ type GroupMemberAssigner interface {
 }
 
 type Authenticator interface {
-	Login(context.Context, string, string) (*model.LoginResult, error)
+	Login(context.Context, model.LoginRequest) (*model.LoginResult, error)
 }
 
 // AccountChecker re-validates an authenticated user on every request.
 type AccountChecker interface {
-	IsActiveAccount(context.Context, int64) (bool, error)
+	SessionStatus(ctx context.Context, userID int64, sessionID string) (string, error)
 	ListActiveRoleCodes(context.Context, int64) ([]string, error)
+}
+
+// SessionRevoker ends another user's sessions.
+type SessionRevoker interface {
+	RevokeUserSessions(ctx context.Context, userUUID pgtype.UUID, revokedBy int64, reason string) (int64, error)
 }
 
 type Handler struct {
 	accounts             AccountChecker
+	sessions             SessionRevoker
 	auditLog             AuditLogReader
 	administrativeCosts  AdministrativeCostManager
 	softDeleter          SoftDeleter
@@ -209,6 +215,7 @@ func New(db *pgxpool.Pool, tokens *service.TokenManager) *Handler {
 	}
 	return &Handler{
 		accounts:             accounts,
+		sessions:             repository.NewAuthRepository(db),
 		auditLog:             repository.NewAuditLogRepository(db),
 		db:                   db,
 		administrativeCosts:  repository.NewAdministrativeCostRepository(db),
@@ -251,6 +258,10 @@ func NewWithUserCreatorAndOrganisationAccess(users UserCreator, access Organisat
 
 func NewWithAccountChecker(accounts AccountChecker) *Handler {
 	return &Handler{accounts: accounts}
+}
+
+func NewWithSessionRevoker(sessions SessionRevoker) *Handler {
+	return &Handler{sessions: sessions}
 }
 
 func NewWithSchemeManager(schemes SchemeManager) *Handler {

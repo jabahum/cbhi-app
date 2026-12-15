@@ -40,7 +40,7 @@ func main() {
 	}
 	defer db.Close()
 
-	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL)
+	tokens := service.NewTokenManager(cfg.JWTSecret, cfg.AccessTokenTTL).WithSessionMaxAge(cfg.SessionMaxAge)
 	api := server.New(cfg.HTTPAddr, db, tokens, cfg.Nationalities, cfg.RateLimits)
 	go func() {
 		slog.Info("API listening", "address", api.Addr)

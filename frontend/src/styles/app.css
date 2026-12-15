@@ -801,6 +801,7 @@ input:is([type="date"], [type="datetime-local"], [type="month"], [type="week"], 
   .admin-nav-backdrop { inset: 56px 0 0 0; }
 }
 
+.user-sessions { display: grid; gap: 0.5rem; justify-items: start; margin-top: 1rem; }
 /* Required fields: a red star after the label. Carbon fields get it from their
    native required attribute; custom controls render a .required-mark. */
 .required-mark { margin-left: 3px; color: #da1e28; font-weight: 600; }
